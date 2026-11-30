@@ -19,6 +19,7 @@ import 'package:mangayomi/repositories/source_repository.dart';
 import 'package:mangayomi/repositories/track_repository.dart';
 import 'package:mangayomi/repositories/update_repository.dart';
 import 'package:mangayomi/services/backup_password_storage.dart';
+import 'package:mangayomi/utils/error_toast.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/utils/share.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -191,21 +192,21 @@ Future<String> writeMangayomiBackupZip({
     if (encoderOpened) {
       try {
         await zipEncoder.close();
-      } catch (_) {
-        // Best-effort close so the output handle doesn't leak or mask errors.
+      } catch (e, st) {
+        recordError(e, stack: st, source: 'backup cleanup');
       }
     }
     if (!completed) {
       try {
         if (await zipFile.exists()) await zipFile.delete();
-      } catch (_) {
-        // Best-effort cleanup of incomplete ZIP; preserve original error.
+      } catch (e, st) {
+        recordError(e, stack: st, source: 'backup cleanup');
       }
     }
     try {
       if (await file.exists()) await file.delete();
-    } catch (_) {
-      // Best-effort cleanup of plaintext .backup.db; preserve original error.
+    } catch (e, st) {
+      recordError(e, stack: st, source: 'backup cleanup');
     }
   }
   return zipPath;
