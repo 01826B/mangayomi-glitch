@@ -46,12 +46,6 @@ Get the app from our [releases page](https://github.com/kodjodevf/mangayomi/rele
 
 Note: Only future releases (> 0.5.2) will be signed (and therefore have AltStore/SideStore compatibility).
 
-# Contributing
-
-Contributions are welcome!
-
-To get started with extension development, see [CONTRIBUTING-DART.md](https://github.com/kodjodevf/mangayomi-extensions/blob/main/CONTRIBUTING-DART.md) for create sources in Dart or [CONTRIBUTING-JS.md](https://github.com/kodjodevf/mangayomi-extensions/blob/main/CONTRIBUTING-JS.md) for create sources in JavaScript.
-
 ## Using flutter_rust_bridge
 
 To run and build this app, you need to have
