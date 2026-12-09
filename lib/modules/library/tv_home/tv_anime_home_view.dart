@@ -1,3 +1,7 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/modules/library/widgets/continue_shelf.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/providers/library_counts_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/main_view/tv_back_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter/services.dart';
@@ -268,6 +272,7 @@ class _TvAnimeHomeViewState extends ConsumerState<TvAnimeHomeView> {
                   .map((h) => h.mangaId)
                   .whereType<int>()
                   .toSet();
+          if (!ref.watch(continueShelfProvider)) historyIds.clear(); // GLITCH
           // New Episodes = the library-update feed (new episodes a refresh
           // detected), limited to unwatched ones.
           final updatedIds =
@@ -287,12 +292,13 @@ class _TvAnimeHomeViewState extends ConsumerState<TvAnimeHomeView> {
           final continueList =
               entries.where((m) => historyIds.contains(m.id)).toList()
                 ..sort((a, b) => (b.lastRead ?? 0).compareTo(a.lastRead ?? 0));
+          final counts = ref.watch(libraryCountsGlitchProvider).asData?.value; // GLITCH
           final newEpisodes =
               entries
                   .where(
                     (m) =>
                         updatedIds.contains(m.id) &&
-                        m.chapters.any((c) => !(c.isRead ?? true)),
+                        (counts?.of(m.id).unreadTotal ?? 0) > 0, // GLITCH
                   )
                   .toList()
                 ..sort(
@@ -566,6 +572,19 @@ class _TvAnimeHomeViewState extends ConsumerState<TvAnimeHomeView> {
                   ),
                 ),
               ],
+            ),
+          ).wrapGlitch( // GLITCH
+            (child) => TvBackKeysGlitch(
+              onBack: () {
+                if (_selected == null && _query.isEmpty) return false;
+                _searchController.clear();
+                setState(() {
+                  _selected = null;
+                  _query = '';
+                });
+                return true;
+              },
+              child: child,
             ),
           );
         },

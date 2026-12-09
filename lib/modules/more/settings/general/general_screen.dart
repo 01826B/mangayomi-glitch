@@ -19,6 +19,8 @@ import 'package:mangayomi/services/http/doh/doh_providers.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/modules/onboarding/providers/onboarding_state_provider.dart';
 
+part '../../../../glitch/modules/more/settings/general/general_screen_glitch.dart'; // GLITCH
+
 class GeneralScreen extends ConsumerStatefulWidget {
   const GeneralScreen({super.key});
 
@@ -47,6 +49,7 @@ class _GeneralStateScreen extends ConsumerState<GeneralScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _listenWeightsGlitch(); // GLITCH
     final l10n = context.l10n;
     final customDns = ref.watch(customDnsStateProvider);
     final userAgent = ref.watch(userAgentStateProvider);

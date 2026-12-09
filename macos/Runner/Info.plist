@@ -11,6 +11,13 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<!-- GLITCH -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Chromecast 기기를 찾아 만화와 영상을 전송합니다.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_googlecast._tcp</string>
+	</array>
 	<key>NSDocumentUsageDescription</key>
 	<string>Mangayomi needs access to your files to create and restore backups.</string>
 	<key>NSDownloadsFolderUsageDescription</key>

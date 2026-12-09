@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/reader_common/reader_keyboard_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -148,11 +149,9 @@ class ReaderKeyboardHandler {
     bool isReverseHorizontal = false,
     FocusNode? focusNode,
   }) {
-    return KeyboardListener(
-      autofocus: true,
-      focusNode: focusNode ?? FocusNode(),
-      onKeyEvent: (event) =>
-          handleKeyEvent(event, isReverseHorizontal: isReverseHorizontal),
+    return readerKeyboardGlitch(this, // GLITCH
+      focusNode: focusNode,
+      isReverseHorizontal: isReverseHorizontal,
       child: child,
     );
   }

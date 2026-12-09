@@ -4,6 +4,9 @@
 // changes to upload lives in ChangedRows (services/sync/*) - this class only
 // sequences those three pieces and turns their results into UI-facing state
 // (toasts, progress, invalidated providers).
+import 'package:mangayomi/glitch/services/sync_server_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/sync/sync_worker_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/reader/reading_session_glitch.dart'; // GLITCH
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -142,7 +145,7 @@ class SyncServer extends _$SyncServer {
         return (false, "Auth failed");
       }
 
-      ref
+      await ref // GLITCH
           .read(synchingProvider(syncId: syncId).notifier)
           .login(server, username, accessToken);
       botToast(l10n.sync_logged);
@@ -183,6 +186,8 @@ class SyncServer extends _$SyncServer {
     bool bypassRestoreGuard = false,
   }) async {
     if (!ref.mounted) return false;
+    // GLITCH
+    if (glitchSyncAlreadyRunning(ref, syncId)) return false;
     // A restore in progress owns the sync server state until its own
     // post-restore upload runs (that call passes bypassRestoreGuard: true).
     // Anything else - the periodic timer or a manual trigger - must wait,
@@ -193,6 +198,12 @@ class SyncServer extends _$SyncServer {
       }
       return false;
     }
+    // GLITCH
+    final liveSync = await glitchBeginLegacySync(
+      ref,
+      bypassRestoreGuard: bypassRestoreGuard,
+    );
+    if (liveSync == null) return false;
     if (!silent && l10n != null) {
       botToast(l10n.sync_starting, second: 500);
     }
@@ -212,6 +223,10 @@ class SyncServer extends _$SyncServer {
       // session, which the once-at-launch sweep in main.dart couldn't have
       // seen yet. See lib/utils/client_id.dart.
       await backfillMissingClientIds();
+      if (!ref.mounted) return false;
+
+      // GLITCH
+      GlitchSyncWorker.active ??= await GlitchSyncWorker.start();
       if (!ref.mounted) return false;
 
       final notifier = ref.read(synchingProvider(syncId: syncId).notifier);
@@ -269,8 +284,7 @@ class SyncServer extends _$SyncServer {
       }
       return false;
     } finally {
-      progress.finish();
-      BackgroundWork.end(BackgroundWorkKind.sync);
+      await glitchEndLegacySync(liveSync, progress.finish); // GLITCH
     }
   }
 
@@ -280,12 +294,12 @@ class SyncServer extends _$SyncServer {
   // until every entity has fully caught up, then saves the new `since`.
   // ------------------------------------------------------------------
 
-  Future<bool> _incrementalSync(Synching notifier) {
+  Future<bool> _incrementalSync(Synching notifier) async { // GLITCH
     final prefs = ref.read(synchingProvider(syncId: syncId));
     return _syncLoop(
       notifier,
       since: prefs.since ?? 0,
-      changed: ChangedRows.collect(prefs, notifier),
+      changed: await glitchCollectChangedRows(prefs, notifier), // GLITCH
     );
   }
 
@@ -384,13 +398,13 @@ class SyncServer extends _$SyncServer {
   // traded for not being a one-click way to destroy real data by accident.
   // ------------------------------------------------------------------
 
-  Future<bool> _forceUpload(Synching notifier) {
+  Future<bool> _forceUpload(Synching notifier) async { // GLITCH
     final prefs = ref.read(synchingProvider(syncId: syncId));
     final now = DateTime.now().millisecondsSinceEpoch;
     return _syncLoop(
       notifier,
       since: prefs.since ?? 0,
-      changed: ChangedRows.collectAll(forcedUpdatedAt: now),
+      changed: await glitchCollectAllRows(forcedUpdatedAt: now), // GLITCH
     );
   }
 
@@ -486,6 +500,7 @@ class SyncServer extends _$SyncServer {
 /// and enough time has elapsed since lastSync.
 Future<void> autoSyncIfDue(dynamic ref, {int syncId = 1}) async {
   if (!ref.read(appUnlockedStateProvider)) return;
+  if (readingSessionActiveGlitch) return; // GLITCH
 
   final syncPrefs = ref.read(synchingProvider(syncId: syncId));
   if (!syncPrefs.syncOn) return;

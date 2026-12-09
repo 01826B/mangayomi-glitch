@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/library/tv_home_options_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
@@ -71,7 +72,7 @@ class _CategoryPillsState extends State<TvCategoryPills> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   TvPill(
-                    label: 'All',
+                    label: tvPillLabelGlitch(context, 'All'), // GLITCH
                     focusNode: _allNode,
                     selected: widget.selected == null,
                     autofocus: true,
@@ -85,7 +86,7 @@ class _CategoryPillsState extends State<TvCategoryPills> {
                     Padding(
                       padding: const EdgeInsets.only(left: 8),
                       child: TvPill(
-                        label: c.name ?? '',
+                        label: tvPillLabelGlitch(context, c.name ?? '', c), // GLITCH
                         selected: widget.selected == c.id,
                         onTap: () => widget.onSelect(c.id),
                         onLongPress: () => _hide(c),

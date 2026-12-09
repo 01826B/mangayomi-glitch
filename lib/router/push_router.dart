@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/reader/reading_session_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/player_orientation_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
@@ -17,6 +19,7 @@ Future<void> pushMangaReaderView({
     chapter.manga.value!.source!,
   );
   if (sourceExist || chapter.manga.value!.isLocalArchive!) {
+    readingSessionActiveGlitch = true; // GLITCH
     switch (chapter.manga.value!.itemType) {
       case ItemType.manga:
         await context.push('/mangaReaderView', extra: chapter.id!);
@@ -28,6 +31,7 @@ Future<void> pushMangaReaderView({
         await context.push('/novelReaderView', extra: chapter.id!);
         break;
     }
+    readingSessionActiveGlitch = false; // GLITCH
   } else {
     // A tap that opened nothing used to say nothing: the series' source is
     // not installed. Say so, and offer to move the series to one that is.
@@ -55,6 +59,7 @@ void pushReplacementMangaReaderView({
       context.pushReplacement('/mangaReaderView', extra: chapter.id!);
       break;
     case ItemType.anime:
+      PlayerOrientationGlitch.handoff = true; // GLITCH
       context.pushReplacement('/animePlayerView', extra: chapter.id!);
       break;
     case ItemType.novel:

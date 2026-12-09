@@ -1,0 +1,163 @@
+import 'dart:io';
+
+import 'package:bot_toast/bot_toast.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mangayomi/models/chapter.dart';
+import 'package:mangayomi/glitch/services/translate/ai_api_glitch.dart';
+import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shiori/shiori.dart';
+import 'package:mangayomi/glitch/modules/reader_common/translation_summary_glitch.dart';
+
+class _FailedPaths extends PathProviderPlatform {
+  @override
+  Future<String?> getApplicationSupportPath() async {
+    throw const FileSystemException('fixture read failure');
+  }
+}
+
+void main() {
+  for (final novel in [false, true]) {
+    testWidgets('compatible manga summary lookup is disabled, novel=$novel', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            effectivePageTranslateProviderGlitch(7).overrideWithValue(
+              const AsyncData(
+                PageTranslateSettingGlitch(
+                  compatible: true,
+                  consistencySummary: true,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: TranslationSummaryTileGlitch(
+                chapter: Chapter(id: 42, mangaId: 7, name: 'fixture'),
+                novel: novel,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ShioriSettingRow>(find.byType(ShioriSettingRow)).enabled,
+        novel,
+      );
+      if (!novel) {
+        await tester.tap(find.text('View current summary'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TranslationSummaryBodyGlitch), findsNothing);
+      }
+    });
+  }
+  testWidgets('lookup failure is reported instead of an empty summary', (
+    tester,
+  ) async {
+    final oldPaths = PathProviderPlatform.instance;
+    final oldFile = aiApiSettingGlitch.file;
+    aiApiSettingGlitch.file = () async =>
+        throw const FileSystemException('missing fixture settings');
+    await tester.runAsync(aiApiSettingGlitch.load);
+    final paths = _FailedPaths();
+    PathProviderPlatform.instance = paths;
+    aiApiPresetKeyGlitch('openai', 'fixture');
+    addTearDown(() {
+      PathProviderPlatform.instance = oldPaths;
+      aiApiSettingGlitch.file = oldFile;
+      aiApiPresetKeyGlitch(null);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          effectivePageTranslateProviderGlitch(7).overrideWithValue(
+            const AsyncData(
+              PageTranslateSettingGlitch(
+                translator: 'openai',
+                consistencySummary: true,
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          builder: BotToastInit(),
+          home: Scaffold(
+            body: TranslationSummaryTileGlitch(
+              chapter: Chapter(id: 42, mangaId: 7, name: 'fixture'),
+              page: 24,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await tester.tap(find.text('View current summary'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load summary.'), findsOneWidget);
+    expect(find.text('No saved summary.'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 7));
+  });
+
+  for (final populated in [false, true]) {
+    testWidgets(
+      'summary sheet is readable and dismissible on a small screen: $populated',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showShioriSheet<void>(
+                    context,
+                    title: 'View current summary',
+                    builder: (_) => TranslationSummaryBodyGlitch(
+                      snapshot: populated
+                          ? {
+                              'character_profiles': List.filled(
+                                80,
+                                'Mina is an archivist.',
+                              ).join('\n'),
+                              'speech_style': 'Mina speaks politely.',
+                              'past_story': 'Mina found a key.',
+                            }
+                          : null,
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(find.text('View current summary'), findsOneWidget);
+        expect(
+          find.text('No saved summary.'),
+          populated ? findsNothing : findsOneWidget,
+        );
+        if (populated) {
+          expect(find.text('Characters'), findsOneWidget);
+          expect(find.text('Story'), findsOneWidget);
+          expect(find.textContaining('character_profiles'), findsNothing);
+        }
+        await tester.ensureVisible(find.text('Close'));
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+        expect(find.text('View current summary'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/utils/duo_glitch.dart'; // GLITCH
 import 'package:mangayomi/utils/constant.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,6 +121,8 @@ class _TabletLayoutState extends State<MainTabletLayout> {
 
   @override
   Widget build(BuildContext context) {
+    final duoLayout = tabletLayoutGlitch(context, widget.child); // GLITCH
+    if (duoLayout != null) return duoLayout;
     final destinations = widget.buildNavigationWidgetsDesktop(
       widget.ref,
       widget.dest,

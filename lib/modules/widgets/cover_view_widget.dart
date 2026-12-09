@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/widgets/cover_hero_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mangayomi/modules/widgets/tv_pill.dart';
@@ -78,7 +79,7 @@ class _CoverViewWidgetState extends State<CoverViewWidget> {
 
   Widget _hero(Widget child) {
     final tag = widget.heroTag;
-    return tag == null ? child : Hero(tag: tag, child: child);
+    return tag == null ? child : Hero(tag: tag, flightShuttleBuilder: coverFlightShuttleGlitch, child: child); // GLITCH
   }
 
   void _onHighlightModeChanged(FocusHighlightMode mode) {

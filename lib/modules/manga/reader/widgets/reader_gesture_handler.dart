@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/modules/reader_common/widgets/l_shaped_navigation_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/widgets/both_edges_navigation_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/reader_common/scroll_stop_tap_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/utils/extensions/build_context_extensions.dart';
 
@@ -145,6 +148,10 @@ class ReaderGestureHandler extends StatelessWidget {
     }
 
     return switch (navigationLayout) {
+      bothEdgesNavigationGlitch => BothEdgesNavigationGlitch( // GLITCH
+        next: _zone(onNextPage), previous: _zone(onPreviousPage),
+        menu: _uiZone(), invertVertical: _shouldInvertVertical,
+      ),
       1 => _buildLShaped(context),
       2 => _buildKindle(context),
       3 => _buildEdge(context),
@@ -231,28 +238,8 @@ class ReaderGestureHandler extends StatelessWidget {
     final action2 = (_shouldInvertHorizontal ^ _shouldInvertVertical)
         ? _prev()
         : _next();
-    return Column(
-      children: [
-        Expanded(
-          flex: 1,
-          child: Row(
-            children: [
-              Expanded(flex: 1, child: _zone(action1)),
-              Expanded(flex: 2, child: _uiZone()),
-            ],
-          ),
-        ),
-        Expanded(flex: 2, child: _uiZone()),
-        Expanded(
-          flex: 1,
-          child: Row(
-            children: [
-              Expanded(flex: 2, child: _uiZone()),
-              Expanded(flex: 1, child: _zone(action2)),
-            ],
-          ),
-        ),
-      ],
+    return LShapedNavigationGlitch( // GLITCH
+      leading: _zone(action1), trailing: _zone(action2), menu: _uiZone(),
     );
   }
 
@@ -345,7 +332,7 @@ class _ZoneGestureDetector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    Widget detectorGlitch(VoidCallback onTap) => GestureDetector( // GLITCH
       behavior: HitTestBehavior.translucent,
       onTap: onTap,
       onDoubleTapDown: onDoubleTapDown != null
@@ -357,5 +344,6 @@ class _ZoneGestureDetector extends StatelessWidget {
           : null,
       onSecondaryTap: onSecondaryTap,
     );
+    return ReaderStopTapGlitch(onTap: onTap, builder: detectorGlitch); // GLITCH
   }
 }

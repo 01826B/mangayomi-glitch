@@ -28,6 +28,13 @@ class MainActivity: FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        BackgroundDownloadsGlitch.attach(this, flutterEngine) // GLITCH
+        VolumeKeysGlitch.attach(flutterEngine.dartExecutor.binaryMessenger) // GLITCH
+        MediaRemoteGlitch.attach(this, flutterEngine.dartExecutor.binaryMessenger) // GLITCH
+        PageTranslateGlitch.attach(this, flutterEngine) // GLITCH
+        PageOcrGlitch.attach(this, flutterEngine) // GLITCH
+        NpuUpscaleGlitch.attach(this, flutterEngine) // GLITCH
+        TtsEnginesGlitch.attach(this, flutterEngine.dartExecutor.binaryMessenger) // GLITCH
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.kodjodevf.mangayomi.libmtorrentserver",
@@ -146,6 +153,18 @@ class MainActivity: FlutterFragmentActivity() {
         }
     }
 
+    // GLITCH
+    override fun provideFlutterEngine(context: Context): FlutterEngine? = BackgroundDownloadsGlitch.retainedEngine
+    override fun shouldDestroyEngineWithHost(): Boolean = false
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        BackgroundDownloadsGlitch.detach(this)
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        BackgroundDownloadsGlitch.open(intent)
+    }
+
     // The window's own brightness when one is set, else the system's.
     private fun currentBrightness(): Double {
         val own = window.attributes.screenBrightness
@@ -170,6 +189,7 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (VolumeKeysGlitch.dispatch(event)) return true // GLITCH
         val keyCode = event.keyCode
         if (interceptVolumeKeys &&
             (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)

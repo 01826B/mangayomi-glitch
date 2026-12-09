@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/library/widgets/tv_library_refresh_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/hangul_keyboard_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter/services.dart';
@@ -52,7 +54,7 @@ class TvHomeTopBar extends StatelessWidget {
                 }
                 return KeyEventResult.ignored;
               },
-              child: TextField(
+              child: HangulKeyboardGlitch(controller: controller, onChanged: onChanged, child: TextField( // GLITCH
                 controller: controller,
                 onChanged: onChanged,
                 textInputAction: TextInputAction.search,
@@ -85,11 +87,12 @@ class TvHomeTopBar extends StatelessWidget {
                     borderSide: BorderSide.none,
                   ),
                 ),
-              ),
+              )), // GLITCH
             ),
           ),
           const SizedBox(width: 12),
           _LibrarySettingsButton(settings: settings, entries: entries),
+          const TvLibraryRefreshGlitch(), // GLITCH
         ],
       ),
     );

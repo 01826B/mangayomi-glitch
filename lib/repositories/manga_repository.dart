@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:isar_community/isar.dart';
@@ -67,6 +68,8 @@ class MangaRepository {
       .nameEqualTo(name)
       .sourceEqualTo(source)
       .findAll();
+
+  Future<List<int>> getAllIds() => isar.mangas.where().idProperty().findAll(); // GLITCH
 
   List<Manga> getAll() => isar.mangas.where().findAllSync();
 
@@ -325,20 +328,20 @@ class MangaRepository {
       } else {
         manga.favorite = false;
         manga.updatedAt = DateTime.now().millisecondsSinceEpoch;
-        isar.mangas.putSync(manga);
+        isar.mangas.liveGlitch.putSync(manga);
       }
     });
   });
 
   Future<void> putAll(List<Manga> mangas) =>
-      dbWriteQueue.run(() => isar.writeTxn(() => isar.mangas.putAll(mangas)));
+      dbWriteQueue.run(() => isar.writeTxn(() => isar.mangas.liveGlitch.putAll(mangas)));
 
   // Stamps updatedAt for callers that just want to persist a mutated Manga
   // they already hold, without setting the timestamp themselves.
   Future<void> save(Manga manga) => dbWriteQueue.run(
     () => isar.writeTxn(() async {
       manga.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      await isar.mangas.put(manga);
+      await isar.mangas.liveGlitch.put(manga);
     }),
   );
 
@@ -347,27 +350,27 @@ class MangaRepository {
   Future<int> put(Manga manga) => dbWriteQueue.run(() {
     late final int id;
     isar.writeTxnSync(() {
-      id = isar.mangas.putSync(manga);
+      id = isar.mangas.liveGlitch.putSync(manga);
     });
     return id;
   });
 
   Future<void> delete(int id) =>
-      dbWriteQueue.run(() => isar.writeTxn(() => isar.mangas.delete(id)));
+      dbWriteQueue.run(() => isar.writeTxn(() => isar.mangas.liveGlitch.delete(id)));
 
   // Sync primitive below is for callers already inside a write transaction
   // opened by transaction()/writeTransaction() — it doesn't queue on its own.
-  int putSync(Manga manga) => isar.mangas.putSync(manga);
+  int putSync(Manga manga) => isar.mangas.liveGlitch.putSync(manga);
 
-  void deleteSync(int id) => isar.mangas.deleteSync(id);
+  void deleteSync(int id) => isar.mangas.liveGlitch.deleteSync(id);
 
-  void putAllSync(List<Manga> mangas) => isar.mangas.putAllSync(mangas);
+  void putAllSync(List<Manga> mangas) => isar.mangas.liveGlitch.putAllSync(mangas);
 
-  void clearSync() => isar.mangas.clearSync();
+  void clearSync() => isar.mangas.liveGlitch.clearSync();
 
-  Future<int> putAsync(Manga manga) => isar.mangas.put(manga);
+  Future<int> putAsync(Manga manga) => isar.mangas.liveGlitch.put(manga);
 
-  Future<bool> deleteAsync(int id) => isar.mangas.delete(id);
+  Future<bool> deleteAsync(int id) => isar.mangas.liveGlitch.delete(id);
 
   // Escape hatch for manga-rooted transactions too specific to name (diffing
   // a source refresh against existing chapters, importing a new manga with
@@ -411,7 +414,7 @@ class MangaRepository {
         .mangaIdEqualTo(manga.id)
         .findAllSync();
     for (var history in histories) {
-      isar.historys.deleteSync(history.id!);
+      isar.historys.liveGlitch.deleteSync(history.id!);
       changedPartRepository.recordIfSyncOn(
         ActionType.removeHistory,
         history.id,
@@ -435,7 +438,7 @@ class MangaRepository {
 
     for (var chapter in manga.chapters) {
       isar.downloads.deleteSync(chapter.id!);
-      isar.chapters.deleteSync(chapter.id!);
+      isar.chapters.liveGlitch.deleteSync(chapter.id!);
       changedPartRepository.recordIfSyncOn(
         ActionType.removeChapter,
         chapter.id,
@@ -444,7 +447,7 @@ class MangaRepository {
         clientId: chapter.clientId,
       );
     }
-    isar.mangas.deleteSync(manga.id!);
+    isar.mangas.liveGlitch.deleteSync(manga.id!);
     changedPartRepository.recordIfSyncOn(
       ActionType.removeItem,
       manga.id,
@@ -472,7 +475,7 @@ class MangaRepository {
             .toList();
         if (chapterIds.isNotEmpty) {
           if (!keepDownloads) isar.downloads.deleteAllSync(chapterIds);
-          isar.chapters.deleteAllSync(chapterIds);
+          isar.chapters.liveGlitch.deleteAllSync(chapterIds);
         }
       }
       final mangaIds = mangaList.map((m) => m.id!).toList();
@@ -487,7 +490,7 @@ class MangaRepository {
             .filter()
             .anyOf(mangaIds, (q, id) => q.mangaIdEqualTo(id))
             .deleteAllSync();
-        isar.mangas.deleteAllSync(mangaIds);
+        isar.mangas.liveGlitch.deleteAllSync(mangaIds);
       }
       if (removeSourceId != null) {
         isar.sources.deleteSync(removeSourceId);
@@ -536,27 +539,27 @@ class MangaRepository {
               } else {
                 chapter.mangaId = primary.id;
                 chapter.manga.value = primary;
-                isar.chapters.putSync(chapter);
+                isar.chapters.liveGlitch.putSync(chapter);
                 chapter.manga.saveSync();
                 if (key != null) primaryByUrl[key] = chapter;
                 remap[chapter.id!] = chapter;
               }
             }
             if (chaptersToUpdate.isNotEmpty) {
-              isar.chapters.putAllSync(chaptersToUpdate);
+              isar.chapters.liveGlitch.putAllSync(chaptersToUpdate);
             }
 
             final historyEntries = historyRepository.getAllByMangaId(otherId);
             for (final h in historyEntries) {
               final kept = h.chapterId != null ? remap[h.chapterId] : null;
               if (kept == null) {
-                isar.historys.deleteSync(h.id!);
+                isar.historys.liveGlitch.deleteSync(h.id!);
                 continue;
               }
               h.mangaId = primary.id;
               h.chapterId = kept.id;
               h.chapter.value = kept;
-              isar.historys.putSync(h);
+              isar.historys.liveGlitch.putSync(h);
               h.chapter.saveSync();
             }
 
@@ -591,9 +594,9 @@ class MangaRepository {
 
             if (chaptersToDelete.isNotEmpty) {
               isar.downloads.deleteAllSync(chaptersToDelete);
-              isar.chapters.deleteAllSync(chaptersToDelete);
+              isar.chapters.liveGlitch.deleteAllSync(chaptersToDelete);
             }
-            isar.mangas.deleteSync(otherId);
+            isar.mangas.liveGlitch.deleteSync(otherId);
           }
         });
       });

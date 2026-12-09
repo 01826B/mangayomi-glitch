@@ -1,10 +1,12 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/detail/tv/episode_download_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/detail/tv/episode_menu_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:shiori/shiori.dart';
 
-import 'tv_key_utils.dart';
 
 class TvDetailEpisodesPanel extends StatelessWidget {
   const TvDetailEpisodesPanel({
@@ -14,8 +16,14 @@ class TvDetailEpisodesPanel extends StatelessWidget {
     required this.loading,
     required this.onExitLeft,
     required this.onOpen,
+    this.sortControlGlitch, // GLITCH
+    this.downloadsGlitch = false, // GLITCH
+    this.onMenuGlitch, // GLITCH
   });
 
+  final ValueChanged<Chapter>? onMenuGlitch; // GLITCH
+  final bool downloadsGlitch; // GLITCH
+  final Widget? sortControlGlitch; // GLITCH
   final List<Chapter> episodes;
   final int? resumeId;
   final bool loading;
@@ -42,6 +50,7 @@ class TvDetailEpisodesPanel extends StatelessWidget {
             ),
           ),
         ),
+        ?sortControlGlitch, // GLITCH
         Expanded(
           child: loading
               ? const SizedBox.shrink()
@@ -64,8 +73,9 @@ class TvDetailEpisodesPanel extends StatelessWidget {
                         index: i,
                         isResume: ep.id != null && ep.id == resumeId,
                         onOpen: () => onOpen(ep),
+                        onMenuGlitch: onMenuGlitch == null ? null : () => onMenuGlitch!(ep), // GLITCH
                         onExitLeft: onExitLeft,
-                      );
+                      ).wrapGlitch((child) => TvEpisodeDownloadRowGlitch(key: ValueKey(ep.id), chapter: ep, enabled: downloadsGlitch, child: child)); // GLITCH
                     },
                   ),
                 ),
@@ -84,8 +94,10 @@ class TvDetailEpisodeRow extends StatefulWidget {
     required this.isResume,
     required this.onOpen,
     required this.onExitLeft,
+    this.onMenuGlitch, // GLITCH
   });
 
+  final VoidCallback? onMenuGlitch; // GLITCH
   final Color accent;
   final Chapter episode;
   final int index;
@@ -98,6 +110,7 @@ class TvDetailEpisodeRow extends StatefulWidget {
 }
 
 class _TvDetailEpisodeRowState extends State<TvDetailEpisodeRow> {
+  final _holdGlitch = TvHoldGlitch(); // GLITCH
   bool _focused = false;
 
   @override
@@ -117,10 +130,13 @@ class _TvDetailEpisodeRowState extends State<TvDetailEpisodeRow> {
             return KeyEventResult.handled;
           }
         }
-        if (event is KeyDownEvent && isTvSelectKey(event.logicalKey)) {
-          widget.onOpen();
-          return KeyEventResult.handled;
-        }
+        final resultGlitch = _holdGlitch.handle(
+          // GLITCH
+          event,
+          tap: widget.onOpen,
+          hold: widget.onMenuGlitch,
+        );
+        if (resultGlitch != null) return resultGlitch;
         return KeyEventResult.ignored;
       },
       child: GestureDetector(

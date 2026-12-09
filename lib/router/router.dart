@@ -1,3 +1,20 @@
+// GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
+import 'package:mangayomi/glitch/modules/main_view/menu_always_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/exit_sources_screen_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/wireguard_screen_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/webview/webview_exit_gate_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/router/shell_hero_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/custom_fonts_screen_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/router/route_extra_codec_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/providers/library_activity_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/settings_screen_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/assistant_screen_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/ai_api_screen_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/live_sync_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/novel/novel_route_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/downloaded_works_glitch.dart'; // GLITCH
 import 'package:mangayomi/modules/more/settings/keyboard_shortcuts/keyboard_shortcuts_screen.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:bot_toast/bot_toast.dart';
@@ -102,6 +119,7 @@ GoRouter router(Ref ref) {
     initialLocation: initLocation,
     debugLogDiagnostics: kDebugMode,
     refreshListenable: router,
+    extraCodec: const RouteExtraCodecGlitch(), // GLITCH
     routes: router._routes,
     navigatorKey: navigatorKey,
     onException: (context, state, router) => router.go(initLocation),
@@ -141,6 +159,7 @@ class RouterCurrentLocationState extends _$RouterCurrentLocationState {
             ? lastMatch.matches
             : matches;
         state = matchList.uri.toString();
+        ref.read(libraryActivityGlitchProvider.notifier).setLocation(state!); // GLITCH
       });
     });
   }
@@ -188,7 +207,7 @@ class RouterNotifier extends ChangeNotifier {
                     listen: false,
                   ).read(visibleNavDestinationsProvider),
                 ),
-                children: children,
+                children: shellHeroChildrenGlitch(children, navigationShell.currentIndex), // GLITCH
               );
       },
       branches: [
@@ -249,16 +268,26 @@ class RouterNotifier extends ChangeNotifier {
       builder: (id) =>
           AnimePlayerView(key: ValueKey('animePlayer-$id'), episodeId: id),
     ),
-    _genericRoute<int>(
-      name: "novelReaderView",
-      builder: (id) =>
-          NovelReaderView(key: ValueKey('novelReader-$id'), chapterId: id),
+    novelReaderRouteGlitch( // GLITCH
+      (id) => NovelReaderView(key: ValueKey('novelReader-$id'), chapterId: id),
     ),
     _genericRoute<ItemType>(
       name: "ExtensionLang",
       builder: (itemType) => ExtensionsLang(itemType: itemType),
     ),
     _genericRoute(name: "settings", child: const SettingsScreen()),
+    _genericRoute(name: "glitch", child: const GlitchSettingsScreen()),
+    // GLITCH
+    _genericRoute(name: "glitchModels", child: const ModelSettingsScreenGlitch()),
+    _genericRoute(name: "glitchLiveSync", child: const LiveSyncScreenGlitch()),
+    _genericRoute<String>(name: "glitchSection", builder: (id) => GlitchSectionScreenGlitch(id)), // GLITCH
+    _genericRoute(name: "glitchAssistant", child: const GlitchAssistantScreen()), // GLITCH
+    _genericRoute(name: "glitchAiApi", child: const AiApiScreenGlitch()), // GLITCH
+    _genericRoute(name: "glitchCustomFonts", child: const CustomFontsScreenGlitch()), // GLITCH
+    _genericRoute(name: "glitchWireguard", child: const WireguardScreenGlitch()), // GLITCH
+    _genericRoute(name: "glitchExitSources", child: const ExitSourcesScreenGlitch()), // GLITCH
+    _genericRoute(name: "glitchDownloads", child: const DownloadedWorksScreenGlitch()), // GLITCH
+    _genericRoute<int>(name: "glitchDownloadedChapters", builder: (id) => DownloadedChaptersScreenGlitch(mangaId: id)), // GLITCH
     _genericRoute(name: "appearance", child: const AppearanceScreen()),
     _genericRoute<Source>(
       name: "extension_detail",
@@ -281,7 +310,7 @@ class RouterNotifier extends ChangeNotifier {
     _genericRoute(name: "downloadQueue", child: const DownloadQueueScreen()),
     _genericRoute<Map<String, dynamic>>(
       name: "mangawebview",
-      builder: (data) => MangaWebView(url: data["url"]!, title: data['title']!),
+      builder: (data) => MangaWebView(url: data["url"]!, title: data['title']!).wrapGlitch((child) => WebviewExitGateGlitch(data: data, child: child)), // GLITCH
     ),
     _genericRoute<(bool, int)>(
       name: "categories",
@@ -436,7 +465,7 @@ Widget routeChild<T>({
 /// shared axis) everywhere but Apple, which keeps Cupertino's and its edge
 /// swipe back. A MaterialPage and a MaterialPageRoute both follow it.
 Page transitionPage({required LocalKey key, required child}) {
-  return MaterialPage(key: key, child: child);
+  return MaterialPage(key: key, child: menuPageGlitch(child)); // GLITCH
 }
 
 Route createRoute({required Widget page}) {

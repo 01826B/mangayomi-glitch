@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:isar_community/isar.dart';
@@ -55,23 +56,24 @@ class CategoryRepository {
       .forItemTypeEqualTo(itemType)
       .watch(fireImmediately: true);
 
-  Future<void> setHidden(Category category, bool hidden) => dbWriteQueue.run(
-    () {
-      isar.writeTxnSync(() => isar.categorys.putSync(category..hide = hidden));
-    },
-  );
+  Future<void> setHidden(Category category, bool hidden) =>
+      dbWriteQueue.run(() {
+        isar.writeTxnSync(
+          () => isar.categorys.liveGlitch.putSync(category..hide = hidden),
+        );
+      });
 
   // Stamps updatedAt for callers that just want to persist a mutated Category
   // they already hold, without setting the timestamp themselves.
   Future<void> save(Category category) => dbWriteQueue.run(() {
     isar.writeTxnSync(() {
       category.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      isar.categorys.putSync(category);
+      isar.categorys.liveGlitch.putSync(category);
     });
   });
 
   Future<void> putAll(List<Category> categories) => dbWriteQueue.run(
-    () => isar.writeTxn(() => isar.categorys.putAll(categories)),
+    () => isar.writeTxn(() => isar.categorys.liveGlitch.putAll(categories)),
   );
 
   // Uncategorizes every manga that had this category, then deletes it.
@@ -87,20 +89,20 @@ class CategoryRepository {
         manga.categories = cats;
         return manga;
       }).toList();
-      await isar.mangas.putAll(updatedItems);
-      await isar.categorys.delete(category.id!);
+      await isar.mangas.liveGlitch.putAll(updatedItems);
+      await isar.categorys.liveGlitch.delete(category.id!);
     }),
   );
 
   Future<void> create(Category category) => dbWriteQueue.run(() {
     isar.writeTxnSync(() {
-      isar.categorys.putSync(category..pos = category.id);
+      isar.categorys.liveGlitch.putSync(category..pos = category.id);
       final nulls = isar.categorys.filter().posIsNull().findAllSync();
       for (final c in nulls) {
         c.pos = c.id;
       }
       if (nulls.isNotEmpty) {
-        isar.categorys.putAllSync(nulls);
+        isar.categorys.liveGlitch.putAllSync(nulls);
       }
     });
   });
@@ -108,18 +110,19 @@ class CategoryRepository {
   // Sync/async primitives below are for callers already inside a write
   // transaction opened by transaction()/writeTransaction() — they don't
   // queue on their own.
-  Future<int> putAsync(Category category) => isar.categorys.put(category);
+  Future<int> putAsync(Category category) =>
+      isar.categorys.liveGlitch.put(category);
 
-  Future<bool> deleteAsync(int id) => isar.categorys.delete(id);
+  Future<bool> deleteAsync(int id) => isar.categorys.liveGlitch.delete(id);
 
-  int putSync(Category category) => isar.categorys.putSync(category);
+  int putSync(Category category) => isar.categorys.liveGlitch.putSync(category);
 
   void deleteSync(int id) => isar.categorys.deleteSync(id);
 
   void putAllSync(List<Category> categories) =>
-      isar.categorys.putAllSync(categories);
+      isar.categorys.liveGlitch.putAllSync(categories);
 
-  void clearSync() => isar.categorys.clearSync();
+  void clearSync() => isar.categorys.liveGlitch.clearSync();
 
   // Escape hatch for category-rooted transactions too specific to name.
   Future<T> transaction<T>(FutureOr<T> Function() body) =>

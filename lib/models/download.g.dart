@@ -17,23 +17,37 @@ const DownloadSchema = CollectionSchema(
   name: r'Download',
   id: 5905484153212786579,
   properties: {
-    r'failed': PropertySchema(id: 0, name: r'failed', type: IsarType.long),
+    r'attempts': PropertySchema(id: 0, name: r'attempts', type: IsarType.long),
+    r'detail': PropertySchema(id: 1, name: r'detail', type: IsarType.string),
+    r'failed': PropertySchema(id: 2, name: r'failed', type: IsarType.long),
+    r'generation': PropertySchema(
+      id: 3,
+      name: r'generation',
+      type: IsarType.long,
+    ),
     r'isDownload': PropertySchema(
-      id: 1,
+      id: 4,
       name: r'isDownload',
       type: IsarType.bool,
     ),
     r'isStartDownload': PropertySchema(
-      id: 2,
+      id: 5,
       name: r'isStartDownload',
       type: IsarType.bool,
     ),
+    r'phase': PropertySchema(id: 6, name: r'phase', type: IsarType.string),
+    r'retryAt': PropertySchema(id: 7, name: r'retryAt', type: IsarType.long),
     r'succeeded': PropertySchema(
-      id: 3,
+      id: 8,
       name: r'succeeded',
       type: IsarType.long,
     ),
-    r'total': PropertySchema(id: 4, name: r'total', type: IsarType.long),
+    r'total': PropertySchema(id: 9, name: r'total', type: IsarType.long),
+    r'transferPlan': PropertySchema(
+      id: 10,
+      name: r'transferPlan',
+      type: IsarType.string,
+    ),
   },
 
   estimateSize: _downloadEstimateSize,
@@ -78,6 +92,24 @@ int _downloadEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.detail;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  {
+    final value = object.phase;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  {
+    final value = object.transferPlan;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   return bytesCount;
 }
 
@@ -87,11 +119,17 @@ void _downloadSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeLong(offsets[0], object.failed);
-  writer.writeBool(offsets[1], object.isDownload);
-  writer.writeBool(offsets[2], object.isStartDownload);
-  writer.writeLong(offsets[3], object.succeeded);
-  writer.writeLong(offsets[4], object.total);
+  writer.writeLong(offsets[0], object.attempts);
+  writer.writeString(offsets[1], object.detail);
+  writer.writeLong(offsets[2], object.failed);
+  writer.writeLong(offsets[3], object.generation);
+  writer.writeBool(offsets[4], object.isDownload);
+  writer.writeBool(offsets[5], object.isStartDownload);
+  writer.writeString(offsets[6], object.phase);
+  writer.writeLong(offsets[7], object.retryAt);
+  writer.writeLong(offsets[8], object.succeeded);
+  writer.writeLong(offsets[9], object.total);
+  writer.writeString(offsets[10], object.transferPlan);
 }
 
 Download _downloadDeserialize(
@@ -101,13 +139,19 @@ Download _downloadDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = Download(
-    failed: reader.readLongOrNull(offsets[0]),
+    failed: reader.readLongOrNull(offsets[2]),
+    generation: reader.readLongOrNull(offsets[3]) ?? 0,
     id: id,
-    isDownload: reader.readBoolOrNull(offsets[1]),
-    isStartDownload: reader.readBoolOrNull(offsets[2]),
-    succeeded: reader.readLongOrNull(offsets[3]),
-    total: reader.readLongOrNull(offsets[4]),
+    isDownload: reader.readBoolOrNull(offsets[4]),
+    isStartDownload: reader.readBoolOrNull(offsets[5]),
+    succeeded: reader.readLongOrNull(offsets[8]),
+    total: reader.readLongOrNull(offsets[9]),
   );
+  object.attempts = reader.readLong(offsets[0]);
+  object.detail = reader.readStringOrNull(offsets[1]);
+  object.phase = reader.readStringOrNull(offsets[6]);
+  object.retryAt = reader.readLong(offsets[7]);
+  object.transferPlan = reader.readStringOrNull(offsets[10]);
   return object;
 }
 
@@ -119,15 +163,27 @@ P _downloadDeserializeProp<P>(
 ) {
   switch (propertyId) {
     case 0:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 1:
-      return (reader.readBoolOrNull(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 2:
-      return (reader.readBoolOrNull(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 3:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readLongOrNull(offset) ?? 0) as P;
     case 4:
+      return (reader.readBoolOrNull(offset)) as P;
+    case 5:
+      return (reader.readBoolOrNull(offset)) as P;
+    case 6:
+      return (reader.readStringOrNull(offset)) as P;
+    case 7:
+      return (reader.readLong(offset)) as P;
+    case 8:
       return (reader.readLongOrNull(offset)) as P;
+    case 9:
+      return (reader.readLongOrNull(offset)) as P;
+    case 10:
+      return (reader.readStringOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -309,6 +365,227 @@ extension DownloadQueryWhere on QueryBuilder<Download, Download, QWhereClause> {
 
 extension DownloadQueryFilter
     on QueryBuilder<Download, Download, QFilterCondition> {
+  QueryBuilder<Download, Download, QAfterFilterCondition> attemptsEqualTo(
+    int value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'attempts', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> attemptsGreaterThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'attempts',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> attemptsLessThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'attempts',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> attemptsBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'attempts',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'detail'),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'detail'),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'detail',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'detail',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'detail',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'detail',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'detail',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'detail',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'detail',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'detail',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'detail', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> detailIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'detail', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Download, Download, QAfterFilterCondition> failedIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -375,6 +652,65 @@ extension DownloadQueryFilter
       return query.addFilterCondition(
         FilterCondition.between(
           property: r'failed',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> generationEqualTo(
+    int value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'generation', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> generationGreaterThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'generation',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> generationLessThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'generation',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> generationBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'generation',
           lower: lower,
           includeLower: includeLower,
           upper: upper,
@@ -507,6 +843,227 @@ extension DownloadQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.equalTo(property: r'isStartDownload', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'phase'),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'phase'),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'phase',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'phase',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'phase',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'phase',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'phase',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'phase',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'phase',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'phase',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'phase', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> phaseIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'phase', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> retryAtEqualTo(
+    int value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'retryAt', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> retryAtGreaterThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'retryAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> retryAtLessThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'retryAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> retryAtBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'retryAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
       );
     });
   }
@@ -660,6 +1217,170 @@ extension DownloadQueryFilter
       );
     });
   }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> transferPlanIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'transferPlan'),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition>
+  transferPlanIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'transferPlan'),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> transferPlanEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'transferPlan',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition>
+  transferPlanGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'transferPlan',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> transferPlanLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'transferPlan',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> transferPlanBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'transferPlan',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition>
+  transferPlanStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'transferPlan',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> transferPlanEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'transferPlan',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> transferPlanContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'transferPlan',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition> transferPlanMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'transferPlan',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition>
+  transferPlanIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'transferPlan', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterFilterCondition>
+  transferPlanIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'transferPlan', value: ''),
+      );
+    });
+  }
 }
 
 extension DownloadQueryObject
@@ -683,6 +1404,30 @@ extension DownloadQueryLinks
 }
 
 extension DownloadQuerySortBy on QueryBuilder<Download, Download, QSortBy> {
+  QueryBuilder<Download, Download, QAfterSortBy> sortByAttempts() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'attempts', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByAttemptsDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'attempts', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByDetail() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'detail', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByDetailDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'detail', Sort.desc);
+    });
+  }
+
   QueryBuilder<Download, Download, QAfterSortBy> sortByFailed() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'failed', Sort.asc);
@@ -692,6 +1437,18 @@ extension DownloadQuerySortBy on QueryBuilder<Download, Download, QSortBy> {
   QueryBuilder<Download, Download, QAfterSortBy> sortByFailedDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'failed', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByGeneration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'generation', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByGenerationDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'generation', Sort.desc);
     });
   }
 
@@ -719,6 +1476,30 @@ extension DownloadQuerySortBy on QueryBuilder<Download, Download, QSortBy> {
     });
   }
 
+  QueryBuilder<Download, Download, QAfterSortBy> sortByPhase() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'phase', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByPhaseDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'phase', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByRetryAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'retryAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByRetryAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'retryAt', Sort.desc);
+    });
+  }
+
   QueryBuilder<Download, Download, QAfterSortBy> sortBySucceeded() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'succeeded', Sort.asc);
@@ -742,10 +1523,46 @@ extension DownloadQuerySortBy on QueryBuilder<Download, Download, QSortBy> {
       return query.addSortBy(r'total', Sort.desc);
     });
   }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByTransferPlan() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'transferPlan', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> sortByTransferPlanDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'transferPlan', Sort.desc);
+    });
+  }
 }
 
 extension DownloadQuerySortThenBy
     on QueryBuilder<Download, Download, QSortThenBy> {
+  QueryBuilder<Download, Download, QAfterSortBy> thenByAttempts() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'attempts', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByAttemptsDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'attempts', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByDetail() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'detail', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByDetailDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'detail', Sort.desc);
+    });
+  }
+
   QueryBuilder<Download, Download, QAfterSortBy> thenByFailed() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'failed', Sort.asc);
@@ -755,6 +1572,18 @@ extension DownloadQuerySortThenBy
   QueryBuilder<Download, Download, QAfterSortBy> thenByFailedDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'failed', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByGeneration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'generation', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByGenerationDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'generation', Sort.desc);
     });
   }
 
@@ -794,6 +1623,30 @@ extension DownloadQuerySortThenBy
     });
   }
 
+  QueryBuilder<Download, Download, QAfterSortBy> thenByPhase() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'phase', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByPhaseDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'phase', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByRetryAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'retryAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByRetryAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'retryAt', Sort.desc);
+    });
+  }
+
   QueryBuilder<Download, Download, QAfterSortBy> thenBySucceeded() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'succeeded', Sort.asc);
@@ -817,13 +1670,45 @@ extension DownloadQuerySortThenBy
       return query.addSortBy(r'total', Sort.desc);
     });
   }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByTransferPlan() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'transferPlan', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Download, Download, QAfterSortBy> thenByTransferPlanDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'transferPlan', Sort.desc);
+    });
+  }
 }
 
 extension DownloadQueryWhereDistinct
     on QueryBuilder<Download, Download, QDistinct> {
+  QueryBuilder<Download, Download, QDistinct> distinctByAttempts() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'attempts');
+    });
+  }
+
+  QueryBuilder<Download, Download, QDistinct> distinctByDetail({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'detail', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Download, Download, QDistinct> distinctByFailed() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'failed');
+    });
+  }
+
+  QueryBuilder<Download, Download, QDistinct> distinctByGeneration() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'generation');
     });
   }
 
@@ -839,6 +1724,20 @@ extension DownloadQueryWhereDistinct
     });
   }
 
+  QueryBuilder<Download, Download, QDistinct> distinctByPhase({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'phase', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Download, Download, QDistinct> distinctByRetryAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'retryAt');
+    });
+  }
+
   QueryBuilder<Download, Download, QDistinct> distinctBySucceeded() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'succeeded');
@@ -848,6 +1747,14 @@ extension DownloadQueryWhereDistinct
   QueryBuilder<Download, Download, QDistinct> distinctByTotal() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'total');
+    });
+  }
+
+  QueryBuilder<Download, Download, QDistinct> distinctByTransferPlan({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'transferPlan', caseSensitive: caseSensitive);
     });
   }
 }
@@ -860,9 +1767,27 @@ extension DownloadQueryProperty
     });
   }
 
+  QueryBuilder<Download, int, QQueryOperations> attemptsProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'attempts');
+    });
+  }
+
+  QueryBuilder<Download, String?, QQueryOperations> detailProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'detail');
+    });
+  }
+
   QueryBuilder<Download, int?, QQueryOperations> failedProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'failed');
+    });
+  }
+
+  QueryBuilder<Download, int, QQueryOperations> generationProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'generation');
     });
   }
 
@@ -878,6 +1803,18 @@ extension DownloadQueryProperty
     });
   }
 
+  QueryBuilder<Download, String?, QQueryOperations> phaseProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'phase');
+    });
+  }
+
+  QueryBuilder<Download, int, QQueryOperations> retryAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'retryAt');
+    });
+  }
+
   QueryBuilder<Download, int?, QQueryOperations> succeededProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'succeeded');
@@ -887,6 +1824,12 @@ extension DownloadQueryProperty
   QueryBuilder<Download, int?, QQueryOperations> totalProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'total');
+    });
+  }
+
+  QueryBuilder<Download, String?, QQueryOperations> transferPlanProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'transferPlan');
     });
   }
 }

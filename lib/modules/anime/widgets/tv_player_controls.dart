@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/anime/widgets/tv_seek_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -35,6 +36,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.buildQualityOptions,
     required this.speedListenable,
     required this.onSetSpeed,
+    required this.onSetSubtitleGlitch, // GLITCH
   });
 
   final Player player;
@@ -54,6 +56,7 @@ class TvPlayerControls extends StatefulWidget {
   // the hold-to-2x gesture) stays in sync rather than calling setRate directly.
   final ValueListenable<double> speedListenable;
   final ValueChanged<double> onSetSpeed;
+  final ValueChanged<SubtitleTrack> onSetSubtitleGlitch; // GLITCH
 
   @override
   State<TvPlayerControls> createState() => _TvPlayerControlsState();
@@ -180,6 +183,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
           if (_visible) return KeyEventResult.ignored;
           if (event is KeyDownEvent || event is KeyRepeatEvent) {
             final k = event.logicalKey;
+            if (TvSeekGlitch.of(widget.player).handleKey(event)) return KeyEventResult.handled; // GLITCH
             // OK while hidden reveals the panel *and* toggles play/pause, so a
             // blind press does the obvious thing without a second keystroke.
             if (event is KeyDownEvent && isTvPlayerSelectKey(k)) {
@@ -205,7 +209,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
           // visible. Otherwise the seek/time streams rebuild ~4x/sec during
           // playback and jank the Fire TV — hidden means nothing to render.
           child: !_visible
-              ? const SizedBox.expand()
+              ? TvSeekIndicatorGlitch(controller: TvSeekGlitch.of(widget.player)) // GLITCH
               : Stack(
                   children: [
                     // Only the top is shaded, for the title; the controls at
@@ -365,6 +369,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                                       onSettings: widget.onSettings,
                                       speedListenable: widget.speedListenable,
                                       onSetSpeed: widget.onSetSpeed,
+                                      onSetSubtitleGlitch: widget.onSetSubtitleGlitch, // GLITCH
                                     ),
                                   ),
                                 ),

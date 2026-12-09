@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:mangayomi/services/http/doh/doh_providers.dart';
+part '../../../glitch/services/http/doh_cache_glitch.dart'; // GLITCH
 
 /// Cache entry with dynamic TTL
 class _CacheEntry {
@@ -64,6 +65,7 @@ class DoHResolver {
       return [];
     }
 
+    if (dohCachedGlitch('$host:${provider.id}') case final ips?) return ips; // GLITCH
     // Rate limiting check
     if (!_checkRateLimit(host)) {
       _log('Rate limit exceeded for $host', isError: true);
@@ -97,12 +99,12 @@ class DoHResolver {
 
       // If primary provider fails, try fallback
       _log('Resolution failed with ${provider.name}, trying fallback');
-      return await _resolveWithFallback(host, provider, ipv6: ipv6);
+      return dohRememberGlitch(cacheKey, await _resolveWithFallback(host, provider, ipv6: ipv6)); // GLITCH
     } catch (e) {
       _getProviderStats(provider.id).failureCount++;
       _getProviderStats(provider.id).lastFailure = DateTime.now();
       _log('Error resolving $host: $e', isError: true);
-      return [];
+      return dohRememberGlitch(cacheKey, []); // GLITCH
     }
   }
 

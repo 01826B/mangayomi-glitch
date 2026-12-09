@@ -1,3 +1,4 @@
+import '../../../glitch/utils/close_toasts_glitch.dart'; // GLITCH
 import 'dart:io';
 import 'dart:convert';
 
@@ -253,6 +254,7 @@ void main() {
         );
         expect(await localFile.readAsBytes(), originalBytes);
       });
+      await closeToastsGlitch(tester); // GLITCH
     },
   );
 
@@ -282,6 +284,7 @@ void main() {
     });
 
     expect(_library(), ['New']);
+    await closeToastsGlitch(tester); // GLITCH
   });
 
   testWidgets('replace with a Mihon backup swaps the library', (tester) async {
@@ -312,6 +315,7 @@ void main() {
     });
 
     expect(_library(), ['New']);
+    await closeToastsGlitch(tester); // GLITCH
   });
 
   testWidgets('a restore that fails says so, and keeps the library', (
@@ -344,5 +348,6 @@ void main() {
 
     expect(error, isNotNull);
     expect(_library(), ['Old']);
+    await closeToastsGlitch(tester); // GLITCH
   });
 }

@@ -1,3 +1,4 @@
+// shiori-file: the token values are defined here
 // Shiori, the design system the interface is written against. The contract,
 // and the reasoning behind each value, is docs/design/DESIGN.md in the app.
 //
@@ -434,6 +435,14 @@ abstract final class ShioriSpace {
   static const double s48 = 48;
 }
 
+abstract final class ShioriLayout {
+  static const double columnCenter = ShioriSpace.s48;
+  static const double statusBand = 112;
+  static const double foldedBackTop = 160;
+  static const double bandExtra = ShioriSpace.s12;
+  static const double contentWidth = 640;
+}
+
 /// Corner radii, one per role.
 abstract final class ShioriShape {
   /// Pills and badges.
@@ -454,6 +463,9 @@ abstract final class ShioriShape {
 
 /// Motion: four durations and the curve each one moves on.
 abstract final class ShioriMotion {
+  static const Duration readerTurn = Duration(milliseconds: 180);
+  static const Curve readerCurve = Curves.easeOutCubic;
+
   /// State changes: press, hover, focus, toggles.
   static const Duration fast = Duration(milliseconds: 120);
 
@@ -606,4 +618,10 @@ extension ShioriContext on BuildContext {
           density: ShioriDensity.phone,
         );
   }
+}
+
+class ShioriStatusColors {
+  static const ready = Colors.greenAccent;
+  static const failed = Colors.redAccent;
+  static const processing = Colors.lightBlueAccent;
 }

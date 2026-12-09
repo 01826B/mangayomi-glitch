@@ -9,6 +9,7 @@ class AppLogger {
   static File? _logFile;
   static IOSink? _sink;
   static bool _initialized = false;
+  static bool get enabledGlitch => _initialized; // GLITCH
   static bool _busy = false;
 
   // Startup errors are raised before the settings are read, so they are held

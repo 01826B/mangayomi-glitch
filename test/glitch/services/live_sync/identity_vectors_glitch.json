@@ -1,0 +1,3504 @@
+{
+  "cases": [
+    {
+      "app_0_9_445": "123",
+      "hidden": false,
+      "lenient": "123",
+      "raw": "123",
+      "strict": "123"
+    },
+    {
+      "app_0_9_445": "/manga/a?x=1&y=2",
+      "hidden": false,
+      "lenient": "/manga/a?x=1&y=2",
+      "raw": "/manga/a?x=1&y=2#part",
+      "strict": "/manga/a?x=1&y=2"
+    },
+    {
+      "app_0_9_445": "https://example.com/a?x=1&y=2",
+      "hidden": false,
+      "lenient": "https://example.com/a?x=1&y=2",
+      "raw": "HTTPS://EXAMPLE.COM:443/a?x=1&y=2#part",
+      "strict": "https://example.com/a?x=1&y=2"
+    },
+    {
+      "app_0_9_445": "http://example.com",
+      "hidden": false,
+      "lenient": "http://example.com",
+      "raw": "http://EXAMPLE.COM:80",
+      "strict": "http://example.com"
+    },
+    {
+      "app_0_9_445": "https://example.com",
+      "hidden": false,
+      "lenient": "https://example.com",
+      "raw": "https://example.com",
+      "strict": "https://example.com"
+    },
+    {
+      "app_0_9_445": "/a/../b",
+      "hidden": false,
+      "lenient": "/a/../b",
+      "raw": "/a/../b",
+      "strict": "/a/../b"
+    },
+    {
+      "app_0_9_445": "/%ED%95%9C%EA%B8%80",
+      "hidden": false,
+      "lenient": "/%ED%95%9C%EA%B8%80",
+      "raw": "/한글",
+      "strict": "/%ED%95%9C%EA%B8%80"
+    },
+    {
+      "app_0_9_445": "https://example.com/%ED%95%9C%EA%B8%80",
+      "hidden": false,
+      "lenient": "https://example.com/%ED%95%9C%EA%B8%80",
+      "raw": "https://example.com/한글",
+      "strict": "https://example.com/%ED%95%9C%EA%B8%80"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "//example.com/a",
+      "raw": "//example.com/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "https://u:p@example.com/a",
+      "raw": "https://u:p@example.com/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "https://[::1]/a",
+      "hidden": false,
+      "lenient": "https://[::1]/a",
+      "raw": "https://[::1]:443/a",
+      "strict": "https://[::1]/a"
+    },
+    {
+      "app_0_9_445": "http://example.com/a%2Fb",
+      "hidden": false,
+      "lenient": "http://example.com/a%2Fb",
+      "raw": "http://example.com/a%2Fb",
+      "strict": "http://example.com/a%2Fb"
+    },
+    {
+      "app_0_9_445": "/a%2fb",
+      "hidden": false,
+      "lenient": "/a%2fb",
+      "raw": "/a%2fb",
+      "strict": "/a%2fb"
+    },
+    {
+      "app_0_9_445": "/a?",
+      "hidden": false,
+      "lenient": "/a?",
+      "raw": "/a?",
+      "strict": "/a?"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "https://example.com/%25zz",
+      "raw": "https://example.com/%zz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "https://example.com/a%20b",
+      "hidden": false,
+      "lenient": "https://example.com/a%20b",
+      "raw": "https://example.com/a b",
+      "strict": "https://example.com/a%20b"
+    },
+    {
+      "app_0_9_445": "/a\\b",
+      "hidden": false,
+      "lenient": "/a%5Cb",
+      "raw": "/a\\b",
+      "strict": "/a%5Cb"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": null,
+      "lenient": null,
+      "raw": "",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "file:///a",
+      "raw": "file:///a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "https://example.com/a%0A",
+      "raw": "https://example.com/a\n",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "https://example.com:80/a",
+      "hidden": false,
+      "lenient": "https://example.com:080/a",
+      "raw": "https://EXAMPLE.COM:080/a",
+      "strict": "https://example.com:080/a"
+    },
+    {
+      "app_0_9_445": "https://example.com:99999/a",
+      "hidden": false,
+      "lenient": "https://example.com:99999/a",
+      "raw": "https://EXAMPLE.COM:99999/a",
+      "strict": "https://example.com:99999/a"
+    },
+    {
+      "app_0_9_445": "https://127.1/a",
+      "hidden": false,
+      "lenient": "https://127.1/a",
+      "raw": "https://127.1/a",
+      "strict": "https://127.1/a"
+    },
+    {
+      "app_0_9_445": "https://0127.0.0.1/a",
+      "hidden": false,
+      "lenient": "https://0127.0.0.1/a",
+      "raw": "https://0127.0.0.1/a",
+      "strict": "https://0127.0.0.1/a"
+    },
+    {
+      "app_0_9_445": "https://%ED%95%9C%EA%B8%80.example/a",
+      "hidden": false,
+      "lenient": "https://%ED%95%9C%EA%B8%80.example/a",
+      "raw": "https://한글.example/a",
+      "strict": "https://%ED%95%9C%EA%B8%80.example/a"
+    },
+    {
+      "app_0_9_445": "https://a_b.example/a",
+      "hidden": false,
+      "lenient": "https://a_b.example/a",
+      "raw": "https://a_b.example/a",
+      "strict": "https://a_b.example/a"
+    },
+    {
+      "app_0_9_445": "https://example.com/a",
+      "hidden": false,
+      "lenient": "https://example.com/a",
+      "raw": "https://example.com:/a",
+      "strict": "https://example.com/a"
+    },
+    {
+      "app_0_9_445": "https://[::1]/a",
+      "hidden": false,
+      "lenient": "https://[::1]:00443/a",
+      "raw": "https://[::1]:00443/a",
+      "strict": "https://[::1]:00443/a"
+    },
+    {
+      "app_0_9_445": "https://[fe80::1%25en0]/a",
+      "hidden": false,
+      "lenient": "https://[fe80::1%25en0]/a",
+      "raw": "https://[fe80::1%25en0]/a",
+      "strict": "https://[fe80::1%25en0]/a"
+    },
+    {
+      "app_0_9_445": "https://example.com%25x/a",
+      "hidden": false,
+      "lenient": "https://example.com%25x/a",
+      "raw": "https://example.com%25x/a",
+      "strict": "https://example.com%25x/a"
+    },
+    {
+      "app_0_9_445": "https://example.coma/a",
+      "hidden": true,
+      "lenient": "https://example.com%41/a",
+      "raw": "https://example.com%41/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "https://a%20b/a",
+      "hidden": true,
+      "lenient": "https://a b/a",
+      "raw": "https://a b/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "https://[not-ip]/a",
+      "raw": "https://[not-ip]/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%01b",
+      "raw": "/a\u0001b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%01",
+      "raw": "/a?q=\u0001",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0001",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%02b",
+      "raw": "/a\u0002b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%02",
+      "raw": "/a?q=\u0002",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0002",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%03b",
+      "raw": "/a\u0003b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%03",
+      "raw": "/a?q=\u0003",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0003",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%04b",
+      "raw": "/a\u0004b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%04",
+      "raw": "/a?q=\u0004",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0004",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%05b",
+      "raw": "/a\u0005b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%05",
+      "raw": "/a?q=\u0005",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0005",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%06b",
+      "raw": "/a\u0006b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%06",
+      "raw": "/a?q=\u0006",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0006",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%07b",
+      "raw": "/a\u0007b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%07",
+      "raw": "/a?q=\u0007",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0007",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%08b",
+      "raw": "/a\bb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%08",
+      "raw": "/a?q=\b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\b",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%09b",
+      "raw": "/a\tb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%09",
+      "raw": "/a?q=\t",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\t",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%0Ab",
+      "raw": "/a\nb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%0A",
+      "raw": "/a?q=\n",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\n",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%0Bb",
+      "raw": "/a\u000bb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%0B",
+      "raw": "/a?q=\u000b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u000b",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%0Cb",
+      "raw": "/a\fb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%0C",
+      "raw": "/a?q=\f",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\f",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%0Db",
+      "raw": "/a\rb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%0D",
+      "raw": "/a?q=\r",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\r",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%0Eb",
+      "raw": "/a\u000eb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%0E",
+      "raw": "/a?q=\u000e",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u000e",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%0Fb",
+      "raw": "/a\u000fb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%0F",
+      "raw": "/a?q=\u000f",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u000f",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%10b",
+      "raw": "/a\u0010b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%10",
+      "raw": "/a?q=\u0010",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0010",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%11b",
+      "raw": "/a\u0011b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%11",
+      "raw": "/a?q=\u0011",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0011",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%12b",
+      "raw": "/a\u0012b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%12",
+      "raw": "/a?q=\u0012",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0012",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%13b",
+      "raw": "/a\u0013b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%13",
+      "raw": "/a?q=\u0013",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0013",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%14b",
+      "raw": "/a\u0014b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%14",
+      "raw": "/a?q=\u0014",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0014",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%15b",
+      "raw": "/a\u0015b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%15",
+      "raw": "/a?q=\u0015",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0015",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%16b",
+      "raw": "/a\u0016b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%16",
+      "raw": "/a?q=\u0016",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0016",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%17b",
+      "raw": "/a\u0017b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%17",
+      "raw": "/a?q=\u0017",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0017",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%18b",
+      "raw": "/a\u0018b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%18",
+      "raw": "/a?q=\u0018",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0018",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%19b",
+      "raw": "/a\u0019b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%19",
+      "raw": "/a?q=\u0019",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u0019",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%1Ab",
+      "raw": "/a\u001ab",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%1A",
+      "raw": "/a?q=\u001a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u001a",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%1Bb",
+      "raw": "/a\u001bb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%1B",
+      "raw": "/a?q=\u001b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u001b",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%1Cb",
+      "raw": "/a\u001cb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%1C",
+      "raw": "/a?q=\u001c",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u001c",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%1Db",
+      "raw": "/a\u001db",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%1D",
+      "raw": "/a?q=\u001d",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u001d",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%1Eb",
+      "raw": "/a\u001eb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%1E",
+      "raw": "/a?q=\u001e",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u001e",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%1Fb",
+      "raw": "/a\u001fb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a?q=%1F",
+      "raw": "/a?q=\u001f",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\u001f",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a%20b",
+      "hidden": false,
+      "lenient": "/a%20b",
+      "raw": "/a b",
+      "strict": "/a%20b"
+    },
+    {
+      "app_0_9_445": "/a?q= ",
+      "hidden": false,
+      "lenient": "/a?q= ",
+      "raw": "/a?q= ",
+      "strict": "/a?q= "
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a# ",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a!b",
+      "hidden": false,
+      "lenient": "/a!b",
+      "raw": "/a!b",
+      "strict": "/a!b"
+    },
+    {
+      "app_0_9_445": "/a?q=!",
+      "hidden": false,
+      "lenient": "/a?q=!",
+      "raw": "/a?q=!",
+      "strict": "/a?q=!"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#!",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a\"b",
+      "hidden": false,
+      "lenient": "/a%22b",
+      "raw": "/a\"b",
+      "strict": "/a%22b"
+    },
+    {
+      "app_0_9_445": "/a?q=\"",
+      "hidden": false,
+      "lenient": "/a?q=\"",
+      "raw": "/a?q=\"",
+      "strict": "/a?q=\""
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\"",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#b",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a?q=",
+      "hidden": false,
+      "lenient": "/a?q=",
+      "raw": "/a?q=#",
+      "strict": "/a?q="
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a##",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a$b",
+      "hidden": false,
+      "lenient": "/a$b",
+      "raw": "/a$b",
+      "strict": "/a$b"
+    },
+    {
+      "app_0_9_445": "/a?q=$",
+      "hidden": false,
+      "lenient": "/a?q=$",
+      "raw": "/a?q=$",
+      "strict": "/a?q=$"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#$",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%25b",
+      "raw": "/a%b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "/a?q=%",
+      "raw": "/a?q=%",
+      "strict": "/a?q=%"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#%",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "/a&b",
+      "hidden": false,
+      "lenient": "/a&b",
+      "raw": "/a&b",
+      "strict": "/a&b"
+    },
+    {
+      "app_0_9_445": "/a?q=&",
+      "hidden": false,
+      "lenient": "/a?q=&",
+      "raw": "/a?q=&",
+      "strict": "/a?q=&"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#&",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a'b",
+      "hidden": false,
+      "lenient": "/a'b",
+      "raw": "/a'b",
+      "strict": "/a'b"
+    },
+    {
+      "app_0_9_445": "/a?q='",
+      "hidden": false,
+      "lenient": "/a?q='",
+      "raw": "/a?q='",
+      "strict": "/a?q='"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#'",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a(b",
+      "hidden": false,
+      "lenient": "/a(b",
+      "raw": "/a(b",
+      "strict": "/a(b"
+    },
+    {
+      "app_0_9_445": "/a?q=(",
+      "hidden": false,
+      "lenient": "/a?q=(",
+      "raw": "/a?q=(",
+      "strict": "/a?q=("
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#(",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a)b",
+      "hidden": false,
+      "lenient": "/a)b",
+      "raw": "/a)b",
+      "strict": "/a)b"
+    },
+    {
+      "app_0_9_445": "/a?q=)",
+      "hidden": false,
+      "lenient": "/a?q=)",
+      "raw": "/a?q=)",
+      "strict": "/a?q=)"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#)",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a*b",
+      "hidden": false,
+      "lenient": "/a*b",
+      "raw": "/a*b",
+      "strict": "/a*b"
+    },
+    {
+      "app_0_9_445": "/a?q=*",
+      "hidden": false,
+      "lenient": "/a?q=*",
+      "raw": "/a?q=*",
+      "strict": "/a?q=*"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#*",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a+b",
+      "hidden": false,
+      "lenient": "/a+b",
+      "raw": "/a+b",
+      "strict": "/a+b"
+    },
+    {
+      "app_0_9_445": "/a?q=+",
+      "hidden": false,
+      "lenient": "/a?q=+",
+      "raw": "/a?q=+",
+      "strict": "/a?q=+"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#+",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a,b",
+      "hidden": false,
+      "lenient": "/a,b",
+      "raw": "/a,b",
+      "strict": "/a,b"
+    },
+    {
+      "app_0_9_445": "/a?q=,",
+      "hidden": false,
+      "lenient": "/a?q=,",
+      "raw": "/a?q=,",
+      "strict": "/a?q=,"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#,",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a-b",
+      "hidden": false,
+      "lenient": "/a-b",
+      "raw": "/a-b",
+      "strict": "/a-b"
+    },
+    {
+      "app_0_9_445": "/a?q=-",
+      "hidden": false,
+      "lenient": "/a?q=-",
+      "raw": "/a?q=-",
+      "strict": "/a?q=-"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#-",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a.b",
+      "hidden": false,
+      "lenient": "/a.b",
+      "raw": "/a.b",
+      "strict": "/a.b"
+    },
+    {
+      "app_0_9_445": "/a?q=.",
+      "hidden": false,
+      "lenient": "/a?q=.",
+      "raw": "/a?q=.",
+      "strict": "/a?q=."
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#.",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a/b",
+      "hidden": false,
+      "lenient": "/a/b",
+      "raw": "/a/b",
+      "strict": "/a/b"
+    },
+    {
+      "app_0_9_445": "/a?q=/",
+      "hidden": false,
+      "lenient": "/a?q=/",
+      "raw": "/a?q=/",
+      "strict": "/a?q=/"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#/",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a0b",
+      "hidden": false,
+      "lenient": "/a0b",
+      "raw": "/a0b",
+      "strict": "/a0b"
+    },
+    {
+      "app_0_9_445": "/a?q=0",
+      "hidden": false,
+      "lenient": "/a?q=0",
+      "raw": "/a?q=0",
+      "strict": "/a?q=0"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#0",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a1b",
+      "hidden": false,
+      "lenient": "/a1b",
+      "raw": "/a1b",
+      "strict": "/a1b"
+    },
+    {
+      "app_0_9_445": "/a?q=1",
+      "hidden": false,
+      "lenient": "/a?q=1",
+      "raw": "/a?q=1",
+      "strict": "/a?q=1"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#1",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a2b",
+      "hidden": false,
+      "lenient": "/a2b",
+      "raw": "/a2b",
+      "strict": "/a2b"
+    },
+    {
+      "app_0_9_445": "/a?q=2",
+      "hidden": false,
+      "lenient": "/a?q=2",
+      "raw": "/a?q=2",
+      "strict": "/a?q=2"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#2",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a3b",
+      "hidden": false,
+      "lenient": "/a3b",
+      "raw": "/a3b",
+      "strict": "/a3b"
+    },
+    {
+      "app_0_9_445": "/a?q=3",
+      "hidden": false,
+      "lenient": "/a?q=3",
+      "raw": "/a?q=3",
+      "strict": "/a?q=3"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#3",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a4b",
+      "hidden": false,
+      "lenient": "/a4b",
+      "raw": "/a4b",
+      "strict": "/a4b"
+    },
+    {
+      "app_0_9_445": "/a?q=4",
+      "hidden": false,
+      "lenient": "/a?q=4",
+      "raw": "/a?q=4",
+      "strict": "/a?q=4"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#4",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a5b",
+      "hidden": false,
+      "lenient": "/a5b",
+      "raw": "/a5b",
+      "strict": "/a5b"
+    },
+    {
+      "app_0_9_445": "/a?q=5",
+      "hidden": false,
+      "lenient": "/a?q=5",
+      "raw": "/a?q=5",
+      "strict": "/a?q=5"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#5",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a6b",
+      "hidden": false,
+      "lenient": "/a6b",
+      "raw": "/a6b",
+      "strict": "/a6b"
+    },
+    {
+      "app_0_9_445": "/a?q=6",
+      "hidden": false,
+      "lenient": "/a?q=6",
+      "raw": "/a?q=6",
+      "strict": "/a?q=6"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#6",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a7b",
+      "hidden": false,
+      "lenient": "/a7b",
+      "raw": "/a7b",
+      "strict": "/a7b"
+    },
+    {
+      "app_0_9_445": "/a?q=7",
+      "hidden": false,
+      "lenient": "/a?q=7",
+      "raw": "/a?q=7",
+      "strict": "/a?q=7"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#7",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a8b",
+      "hidden": false,
+      "lenient": "/a8b",
+      "raw": "/a8b",
+      "strict": "/a8b"
+    },
+    {
+      "app_0_9_445": "/a?q=8",
+      "hidden": false,
+      "lenient": "/a?q=8",
+      "raw": "/a?q=8",
+      "strict": "/a?q=8"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#8",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a9b",
+      "hidden": false,
+      "lenient": "/a9b",
+      "raw": "/a9b",
+      "strict": "/a9b"
+    },
+    {
+      "app_0_9_445": "/a?q=9",
+      "hidden": false,
+      "lenient": "/a?q=9",
+      "raw": "/a?q=9",
+      "strict": "/a?q=9"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#9",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a:b",
+      "hidden": false,
+      "lenient": "/a:b",
+      "raw": "/a:b",
+      "strict": "/a:b"
+    },
+    {
+      "app_0_9_445": "/a?q=:",
+      "hidden": false,
+      "lenient": "/a?q=:",
+      "raw": "/a?q=:",
+      "strict": "/a?q=:"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#:",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a;b",
+      "hidden": false,
+      "lenient": "/a;b",
+      "raw": "/a;b",
+      "strict": "/a;b"
+    },
+    {
+      "app_0_9_445": "/a?q=;",
+      "hidden": false,
+      "lenient": "/a?q=;",
+      "raw": "/a?q=;",
+      "strict": "/a?q=;"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#;",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a<b",
+      "hidden": false,
+      "lenient": "/a%3Cb",
+      "raw": "/a<b",
+      "strict": "/a%3Cb"
+    },
+    {
+      "app_0_9_445": "/a?q=<",
+      "hidden": false,
+      "lenient": "/a?q=<",
+      "raw": "/a?q=<",
+      "strict": "/a?q=<"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#<",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a=b",
+      "hidden": false,
+      "lenient": "/a=b",
+      "raw": "/a=b",
+      "strict": "/a=b"
+    },
+    {
+      "app_0_9_445": "/a?q==",
+      "hidden": false,
+      "lenient": "/a?q==",
+      "raw": "/a?q==",
+      "strict": "/a?q=="
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#=",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a>b",
+      "hidden": false,
+      "lenient": "/a%3Eb",
+      "raw": "/a>b",
+      "strict": "/a%3Eb"
+    },
+    {
+      "app_0_9_445": "/a?q=>",
+      "hidden": false,
+      "lenient": "/a?q=>",
+      "raw": "/a?q=>",
+      "strict": "/a?q=>"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#>",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a?b",
+      "hidden": false,
+      "lenient": "/a?b",
+      "raw": "/a?b",
+      "strict": "/a?b"
+    },
+    {
+      "app_0_9_445": "/a?q=?",
+      "hidden": false,
+      "lenient": "/a?q=?",
+      "raw": "/a?q=?",
+      "strict": "/a?q=?"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#?",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a@b",
+      "hidden": false,
+      "lenient": "/a@b",
+      "raw": "/a@b",
+      "strict": "/a@b"
+    },
+    {
+      "app_0_9_445": "/a?q=@",
+      "hidden": false,
+      "lenient": "/a?q=@",
+      "raw": "/a?q=@",
+      "strict": "/a?q=@"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#@",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aAb",
+      "hidden": false,
+      "lenient": "/aAb",
+      "raw": "/aAb",
+      "strict": "/aAb"
+    },
+    {
+      "app_0_9_445": "/a?q=A",
+      "hidden": false,
+      "lenient": "/a?q=A",
+      "raw": "/a?q=A",
+      "strict": "/a?q=A"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#A",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aBb",
+      "hidden": false,
+      "lenient": "/aBb",
+      "raw": "/aBb",
+      "strict": "/aBb"
+    },
+    {
+      "app_0_9_445": "/a?q=B",
+      "hidden": false,
+      "lenient": "/a?q=B",
+      "raw": "/a?q=B",
+      "strict": "/a?q=B"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#B",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aCb",
+      "hidden": false,
+      "lenient": "/aCb",
+      "raw": "/aCb",
+      "strict": "/aCb"
+    },
+    {
+      "app_0_9_445": "/a?q=C",
+      "hidden": false,
+      "lenient": "/a?q=C",
+      "raw": "/a?q=C",
+      "strict": "/a?q=C"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#C",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aDb",
+      "hidden": false,
+      "lenient": "/aDb",
+      "raw": "/aDb",
+      "strict": "/aDb"
+    },
+    {
+      "app_0_9_445": "/a?q=D",
+      "hidden": false,
+      "lenient": "/a?q=D",
+      "raw": "/a?q=D",
+      "strict": "/a?q=D"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#D",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aEb",
+      "hidden": false,
+      "lenient": "/aEb",
+      "raw": "/aEb",
+      "strict": "/aEb"
+    },
+    {
+      "app_0_9_445": "/a?q=E",
+      "hidden": false,
+      "lenient": "/a?q=E",
+      "raw": "/a?q=E",
+      "strict": "/a?q=E"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#E",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aFb",
+      "hidden": false,
+      "lenient": "/aFb",
+      "raw": "/aFb",
+      "strict": "/aFb"
+    },
+    {
+      "app_0_9_445": "/a?q=F",
+      "hidden": false,
+      "lenient": "/a?q=F",
+      "raw": "/a?q=F",
+      "strict": "/a?q=F"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#F",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aGb",
+      "hidden": false,
+      "lenient": "/aGb",
+      "raw": "/aGb",
+      "strict": "/aGb"
+    },
+    {
+      "app_0_9_445": "/a?q=G",
+      "hidden": false,
+      "lenient": "/a?q=G",
+      "raw": "/a?q=G",
+      "strict": "/a?q=G"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#G",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aHb",
+      "hidden": false,
+      "lenient": "/aHb",
+      "raw": "/aHb",
+      "strict": "/aHb"
+    },
+    {
+      "app_0_9_445": "/a?q=H",
+      "hidden": false,
+      "lenient": "/a?q=H",
+      "raw": "/a?q=H",
+      "strict": "/a?q=H"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#H",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aIb",
+      "hidden": false,
+      "lenient": "/aIb",
+      "raw": "/aIb",
+      "strict": "/aIb"
+    },
+    {
+      "app_0_9_445": "/a?q=I",
+      "hidden": false,
+      "lenient": "/a?q=I",
+      "raw": "/a?q=I",
+      "strict": "/a?q=I"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#I",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aJb",
+      "hidden": false,
+      "lenient": "/aJb",
+      "raw": "/aJb",
+      "strict": "/aJb"
+    },
+    {
+      "app_0_9_445": "/a?q=J",
+      "hidden": false,
+      "lenient": "/a?q=J",
+      "raw": "/a?q=J",
+      "strict": "/a?q=J"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#J",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aKb",
+      "hidden": false,
+      "lenient": "/aKb",
+      "raw": "/aKb",
+      "strict": "/aKb"
+    },
+    {
+      "app_0_9_445": "/a?q=K",
+      "hidden": false,
+      "lenient": "/a?q=K",
+      "raw": "/a?q=K",
+      "strict": "/a?q=K"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#K",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aLb",
+      "hidden": false,
+      "lenient": "/aLb",
+      "raw": "/aLb",
+      "strict": "/aLb"
+    },
+    {
+      "app_0_9_445": "/a?q=L",
+      "hidden": false,
+      "lenient": "/a?q=L",
+      "raw": "/a?q=L",
+      "strict": "/a?q=L"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#L",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aMb",
+      "hidden": false,
+      "lenient": "/aMb",
+      "raw": "/aMb",
+      "strict": "/aMb"
+    },
+    {
+      "app_0_9_445": "/a?q=M",
+      "hidden": false,
+      "lenient": "/a?q=M",
+      "raw": "/a?q=M",
+      "strict": "/a?q=M"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#M",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aNb",
+      "hidden": false,
+      "lenient": "/aNb",
+      "raw": "/aNb",
+      "strict": "/aNb"
+    },
+    {
+      "app_0_9_445": "/a?q=N",
+      "hidden": false,
+      "lenient": "/a?q=N",
+      "raw": "/a?q=N",
+      "strict": "/a?q=N"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#N",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aOb",
+      "hidden": false,
+      "lenient": "/aOb",
+      "raw": "/aOb",
+      "strict": "/aOb"
+    },
+    {
+      "app_0_9_445": "/a?q=O",
+      "hidden": false,
+      "lenient": "/a?q=O",
+      "raw": "/a?q=O",
+      "strict": "/a?q=O"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#O",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aPb",
+      "hidden": false,
+      "lenient": "/aPb",
+      "raw": "/aPb",
+      "strict": "/aPb"
+    },
+    {
+      "app_0_9_445": "/a?q=P",
+      "hidden": false,
+      "lenient": "/a?q=P",
+      "raw": "/a?q=P",
+      "strict": "/a?q=P"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#P",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aQb",
+      "hidden": false,
+      "lenient": "/aQb",
+      "raw": "/aQb",
+      "strict": "/aQb"
+    },
+    {
+      "app_0_9_445": "/a?q=Q",
+      "hidden": false,
+      "lenient": "/a?q=Q",
+      "raw": "/a?q=Q",
+      "strict": "/a?q=Q"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#Q",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aRb",
+      "hidden": false,
+      "lenient": "/aRb",
+      "raw": "/aRb",
+      "strict": "/aRb"
+    },
+    {
+      "app_0_9_445": "/a?q=R",
+      "hidden": false,
+      "lenient": "/a?q=R",
+      "raw": "/a?q=R",
+      "strict": "/a?q=R"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#R",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aSb",
+      "hidden": false,
+      "lenient": "/aSb",
+      "raw": "/aSb",
+      "strict": "/aSb"
+    },
+    {
+      "app_0_9_445": "/a?q=S",
+      "hidden": false,
+      "lenient": "/a?q=S",
+      "raw": "/a?q=S",
+      "strict": "/a?q=S"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#S",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aTb",
+      "hidden": false,
+      "lenient": "/aTb",
+      "raw": "/aTb",
+      "strict": "/aTb"
+    },
+    {
+      "app_0_9_445": "/a?q=T",
+      "hidden": false,
+      "lenient": "/a?q=T",
+      "raw": "/a?q=T",
+      "strict": "/a?q=T"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#T",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aUb",
+      "hidden": false,
+      "lenient": "/aUb",
+      "raw": "/aUb",
+      "strict": "/aUb"
+    },
+    {
+      "app_0_9_445": "/a?q=U",
+      "hidden": false,
+      "lenient": "/a?q=U",
+      "raw": "/a?q=U",
+      "strict": "/a?q=U"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#U",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aVb",
+      "hidden": false,
+      "lenient": "/aVb",
+      "raw": "/aVb",
+      "strict": "/aVb"
+    },
+    {
+      "app_0_9_445": "/a?q=V",
+      "hidden": false,
+      "lenient": "/a?q=V",
+      "raw": "/a?q=V",
+      "strict": "/a?q=V"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#V",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aWb",
+      "hidden": false,
+      "lenient": "/aWb",
+      "raw": "/aWb",
+      "strict": "/aWb"
+    },
+    {
+      "app_0_9_445": "/a?q=W",
+      "hidden": false,
+      "lenient": "/a?q=W",
+      "raw": "/a?q=W",
+      "strict": "/a?q=W"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#W",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aXb",
+      "hidden": false,
+      "lenient": "/aXb",
+      "raw": "/aXb",
+      "strict": "/aXb"
+    },
+    {
+      "app_0_9_445": "/a?q=X",
+      "hidden": false,
+      "lenient": "/a?q=X",
+      "raw": "/a?q=X",
+      "strict": "/a?q=X"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#X",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aYb",
+      "hidden": false,
+      "lenient": "/aYb",
+      "raw": "/aYb",
+      "strict": "/aYb"
+    },
+    {
+      "app_0_9_445": "/a?q=Y",
+      "hidden": false,
+      "lenient": "/a?q=Y",
+      "raw": "/a?q=Y",
+      "strict": "/a?q=Y"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#Y",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aZb",
+      "hidden": false,
+      "lenient": "/aZb",
+      "raw": "/aZb",
+      "strict": "/aZb"
+    },
+    {
+      "app_0_9_445": "/a?q=Z",
+      "hidden": false,
+      "lenient": "/a?q=Z",
+      "raw": "/a?q=Z",
+      "strict": "/a?q=Z"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#Z",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a[b",
+      "hidden": false,
+      "lenient": "/a[b",
+      "raw": "/a[b",
+      "strict": "/a[b"
+    },
+    {
+      "app_0_9_445": "/a?q=[",
+      "hidden": false,
+      "lenient": "/a?q=[",
+      "raw": "/a?q=[",
+      "strict": "/a?q=["
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#[",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a?q=\\",
+      "hidden": false,
+      "lenient": "/a?q=\\",
+      "raw": "/a?q=\\",
+      "strict": "/a?q=\\"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#\\",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a]b",
+      "hidden": false,
+      "lenient": "/a]b",
+      "raw": "/a]b",
+      "strict": "/a]b"
+    },
+    {
+      "app_0_9_445": "/a?q=]",
+      "hidden": false,
+      "lenient": "/a?q=]",
+      "raw": "/a?q=]",
+      "strict": "/a?q=]"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#]",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a^b",
+      "hidden": false,
+      "lenient": "/a%5Eb",
+      "raw": "/a^b",
+      "strict": "/a%5Eb"
+    },
+    {
+      "app_0_9_445": "/a?q=^",
+      "hidden": false,
+      "lenient": "/a?q=^",
+      "raw": "/a?q=^",
+      "strict": "/a?q=^"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#^",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a_b",
+      "hidden": false,
+      "lenient": "/a_b",
+      "raw": "/a_b",
+      "strict": "/a_b"
+    },
+    {
+      "app_0_9_445": "/a?q=_",
+      "hidden": false,
+      "lenient": "/a?q=_",
+      "raw": "/a?q=_",
+      "strict": "/a?q=_"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#_",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a`b",
+      "hidden": false,
+      "lenient": "/a%60b",
+      "raw": "/a`b",
+      "strict": "/a%60b"
+    },
+    {
+      "app_0_9_445": "/a?q=`",
+      "hidden": false,
+      "lenient": "/a?q=`",
+      "raw": "/a?q=`",
+      "strict": "/a?q=`"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#`",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aab",
+      "hidden": false,
+      "lenient": "/aab",
+      "raw": "/aab",
+      "strict": "/aab"
+    },
+    {
+      "app_0_9_445": "/a?q=a",
+      "hidden": false,
+      "lenient": "/a?q=a",
+      "raw": "/a?q=a",
+      "strict": "/a?q=a"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#a",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/abb",
+      "hidden": false,
+      "lenient": "/abb",
+      "raw": "/abb",
+      "strict": "/abb"
+    },
+    {
+      "app_0_9_445": "/a?q=b",
+      "hidden": false,
+      "lenient": "/a?q=b",
+      "raw": "/a?q=b",
+      "strict": "/a?q=b"
+    },
+    {
+      "app_0_9_445": "/acb",
+      "hidden": false,
+      "lenient": "/acb",
+      "raw": "/acb",
+      "strict": "/acb"
+    },
+    {
+      "app_0_9_445": "/a?q=c",
+      "hidden": false,
+      "lenient": "/a?q=c",
+      "raw": "/a?q=c",
+      "strict": "/a?q=c"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#c",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/adb",
+      "hidden": false,
+      "lenient": "/adb",
+      "raw": "/adb",
+      "strict": "/adb"
+    },
+    {
+      "app_0_9_445": "/a?q=d",
+      "hidden": false,
+      "lenient": "/a?q=d",
+      "raw": "/a?q=d",
+      "strict": "/a?q=d"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#d",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aeb",
+      "hidden": false,
+      "lenient": "/aeb",
+      "raw": "/aeb",
+      "strict": "/aeb"
+    },
+    {
+      "app_0_9_445": "/a?q=e",
+      "hidden": false,
+      "lenient": "/a?q=e",
+      "raw": "/a?q=e",
+      "strict": "/a?q=e"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#e",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/afb",
+      "hidden": false,
+      "lenient": "/afb",
+      "raw": "/afb",
+      "strict": "/afb"
+    },
+    {
+      "app_0_9_445": "/a?q=f",
+      "hidden": false,
+      "lenient": "/a?q=f",
+      "raw": "/a?q=f",
+      "strict": "/a?q=f"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#f",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/agb",
+      "hidden": false,
+      "lenient": "/agb",
+      "raw": "/agb",
+      "strict": "/agb"
+    },
+    {
+      "app_0_9_445": "/a?q=g",
+      "hidden": false,
+      "lenient": "/a?q=g",
+      "raw": "/a?q=g",
+      "strict": "/a?q=g"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#g",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/ahb",
+      "hidden": false,
+      "lenient": "/ahb",
+      "raw": "/ahb",
+      "strict": "/ahb"
+    },
+    {
+      "app_0_9_445": "/a?q=h",
+      "hidden": false,
+      "lenient": "/a?q=h",
+      "raw": "/a?q=h",
+      "strict": "/a?q=h"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#h",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aib",
+      "hidden": false,
+      "lenient": "/aib",
+      "raw": "/aib",
+      "strict": "/aib"
+    },
+    {
+      "app_0_9_445": "/a?q=i",
+      "hidden": false,
+      "lenient": "/a?q=i",
+      "raw": "/a?q=i",
+      "strict": "/a?q=i"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#i",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/ajb",
+      "hidden": false,
+      "lenient": "/ajb",
+      "raw": "/ajb",
+      "strict": "/ajb"
+    },
+    {
+      "app_0_9_445": "/a?q=j",
+      "hidden": false,
+      "lenient": "/a?q=j",
+      "raw": "/a?q=j",
+      "strict": "/a?q=j"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#j",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/akb",
+      "hidden": false,
+      "lenient": "/akb",
+      "raw": "/akb",
+      "strict": "/akb"
+    },
+    {
+      "app_0_9_445": "/a?q=k",
+      "hidden": false,
+      "lenient": "/a?q=k",
+      "raw": "/a?q=k",
+      "strict": "/a?q=k"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#k",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/alb",
+      "hidden": false,
+      "lenient": "/alb",
+      "raw": "/alb",
+      "strict": "/alb"
+    },
+    {
+      "app_0_9_445": "/a?q=l",
+      "hidden": false,
+      "lenient": "/a?q=l",
+      "raw": "/a?q=l",
+      "strict": "/a?q=l"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#l",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/amb",
+      "hidden": false,
+      "lenient": "/amb",
+      "raw": "/amb",
+      "strict": "/amb"
+    },
+    {
+      "app_0_9_445": "/a?q=m",
+      "hidden": false,
+      "lenient": "/a?q=m",
+      "raw": "/a?q=m",
+      "strict": "/a?q=m"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#m",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/anb",
+      "hidden": false,
+      "lenient": "/anb",
+      "raw": "/anb",
+      "strict": "/anb"
+    },
+    {
+      "app_0_9_445": "/a?q=n",
+      "hidden": false,
+      "lenient": "/a?q=n",
+      "raw": "/a?q=n",
+      "strict": "/a?q=n"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#n",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aob",
+      "hidden": false,
+      "lenient": "/aob",
+      "raw": "/aob",
+      "strict": "/aob"
+    },
+    {
+      "app_0_9_445": "/a?q=o",
+      "hidden": false,
+      "lenient": "/a?q=o",
+      "raw": "/a?q=o",
+      "strict": "/a?q=o"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#o",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/apb",
+      "hidden": false,
+      "lenient": "/apb",
+      "raw": "/apb",
+      "strict": "/apb"
+    },
+    {
+      "app_0_9_445": "/a?q=p",
+      "hidden": false,
+      "lenient": "/a?q=p",
+      "raw": "/a?q=p",
+      "strict": "/a?q=p"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#p",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aqb",
+      "hidden": false,
+      "lenient": "/aqb",
+      "raw": "/aqb",
+      "strict": "/aqb"
+    },
+    {
+      "app_0_9_445": "/a?q=q",
+      "hidden": false,
+      "lenient": "/a?q=q",
+      "raw": "/a?q=q",
+      "strict": "/a?q=q"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#q",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/arb",
+      "hidden": false,
+      "lenient": "/arb",
+      "raw": "/arb",
+      "strict": "/arb"
+    },
+    {
+      "app_0_9_445": "/a?q=r",
+      "hidden": false,
+      "lenient": "/a?q=r",
+      "raw": "/a?q=r",
+      "strict": "/a?q=r"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#r",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/asb",
+      "hidden": false,
+      "lenient": "/asb",
+      "raw": "/asb",
+      "strict": "/asb"
+    },
+    {
+      "app_0_9_445": "/a?q=s",
+      "hidden": false,
+      "lenient": "/a?q=s",
+      "raw": "/a?q=s",
+      "strict": "/a?q=s"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#s",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/atb",
+      "hidden": false,
+      "lenient": "/atb",
+      "raw": "/atb",
+      "strict": "/atb"
+    },
+    {
+      "app_0_9_445": "/a?q=t",
+      "hidden": false,
+      "lenient": "/a?q=t",
+      "raw": "/a?q=t",
+      "strict": "/a?q=t"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#t",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/aub",
+      "hidden": false,
+      "lenient": "/aub",
+      "raw": "/aub",
+      "strict": "/aub"
+    },
+    {
+      "app_0_9_445": "/a?q=u",
+      "hidden": false,
+      "lenient": "/a?q=u",
+      "raw": "/a?q=u",
+      "strict": "/a?q=u"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#u",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/avb",
+      "hidden": false,
+      "lenient": "/avb",
+      "raw": "/avb",
+      "strict": "/avb"
+    },
+    {
+      "app_0_9_445": "/a?q=v",
+      "hidden": false,
+      "lenient": "/a?q=v",
+      "raw": "/a?q=v",
+      "strict": "/a?q=v"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#v",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/awb",
+      "hidden": false,
+      "lenient": "/awb",
+      "raw": "/awb",
+      "strict": "/awb"
+    },
+    {
+      "app_0_9_445": "/a?q=w",
+      "hidden": false,
+      "lenient": "/a?q=w",
+      "raw": "/a?q=w",
+      "strict": "/a?q=w"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#w",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/axb",
+      "hidden": false,
+      "lenient": "/axb",
+      "raw": "/axb",
+      "strict": "/axb"
+    },
+    {
+      "app_0_9_445": "/a?q=x",
+      "hidden": false,
+      "lenient": "/a?q=x",
+      "raw": "/a?q=x",
+      "strict": "/a?q=x"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#x",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/ayb",
+      "hidden": false,
+      "lenient": "/ayb",
+      "raw": "/ayb",
+      "strict": "/ayb"
+    },
+    {
+      "app_0_9_445": "/a?q=y",
+      "hidden": false,
+      "lenient": "/a?q=y",
+      "raw": "/a?q=y",
+      "strict": "/a?q=y"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#y",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/azb",
+      "hidden": false,
+      "lenient": "/azb",
+      "raw": "/azb",
+      "strict": "/azb"
+    },
+    {
+      "app_0_9_445": "/a?q=z",
+      "hidden": false,
+      "lenient": "/a?q=z",
+      "raw": "/a?q=z",
+      "strict": "/a?q=z"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#z",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a{b",
+      "hidden": false,
+      "lenient": "/a%7Bb",
+      "raw": "/a{b",
+      "strict": "/a%7Bb"
+    },
+    {
+      "app_0_9_445": "/a?q={",
+      "hidden": false,
+      "lenient": "/a?q={",
+      "raw": "/a?q={",
+      "strict": "/a?q={"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#{",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a|b",
+      "hidden": false,
+      "lenient": "/a%7Cb",
+      "raw": "/a|b",
+      "strict": "/a%7Cb"
+    },
+    {
+      "app_0_9_445": "/a?q=|",
+      "hidden": false,
+      "lenient": "/a?q=|",
+      "raw": "/a?q=|",
+      "strict": "/a?q=|"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#|",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a}b",
+      "hidden": false,
+      "lenient": "/a%7Db",
+      "raw": "/a}b",
+      "strict": "/a%7Db"
+    },
+    {
+      "app_0_9_445": "/a?q=}",
+      "hidden": false,
+      "lenient": "/a?q=}",
+      "raw": "/a?q=}",
+      "strict": "/a?q=}"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#}",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a~b",
+      "hidden": false,
+      "lenient": "/a~b",
+      "raw": "/a~b",
+      "strict": "/a~b"
+    },
+    {
+      "app_0_9_445": "/a?q=~",
+      "hidden": false,
+      "lenient": "/a?q=~",
+      "raw": "/a?q=~",
+      "strict": "/a?q=~"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#~",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#%zz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "/a?x=%zz",
+      "raw": "/a?x=%zz",
+      "strict": "/a?x=%zz"
+    },
+    {
+      "app_0_9_445": "/a",
+      "hidden": false,
+      "lenient": "/a",
+      "raw": "/a#한글",
+      "strict": "/a"
+    },
+    {
+      "app_0_9_445": "/a%20b!",
+      "hidden": false,
+      "lenient": "/a%20b!",
+      "raw": "/a%20b!",
+      "strict": "/a%20b!"
+    },
+    {
+      "app_0_9_445": "/a!%20b",
+      "hidden": false,
+      "lenient": "/a%21%20b",
+      "raw": "/a! b",
+      "strict": "/a%21%20b"
+    },
+    {
+      "app_0_9_445": "https://example.com/!'",
+      "hidden": false,
+      "lenient": "https://example.com/!'",
+      "raw": "https://example.com/!'",
+      "strict": "https://example.com/!'"
+    },
+    {
+      "app_0_9_445": "/manga/123",
+      "hidden": false,
+      "lenient": "/manga/123",
+      "raw": "/manga/123",
+      "strict": "/manga/123"
+    },
+    {
+      "app_0_9_445": "/manga/%ED%95%9C%EA%B8%80-%EC%A0%9C%EB%AA%A9",
+      "hidden": false,
+      "lenient": "/manga/%ED%95%9C%EA%B8%80-%EC%A0%9C%EB%AA%A9",
+      "raw": "/manga/한글-제목",
+      "strict": "/manga/%ED%95%9C%EA%B8%80-%EC%A0%9C%EB%AA%A9"
+    },
+    {
+      "app_0_9_445": "/series/abc/chapter-12.5",
+      "hidden": false,
+      "lenient": "/series/abc/chapter-12.5",
+      "raw": "/series/abc/chapter-12.5",
+      "strict": "/series/abc/chapter-12.5"
+    },
+    {
+      "app_0_9_445": "https://example.com/manga/123",
+      "hidden": false,
+      "lenient": "https://example.com/manga/123",
+      "raw": "https://example.com/manga/123",
+      "strict": "https://example.com/manga/123"
+    },
+    {
+      "app_0_9_445": "https://example.com/Manga/ABC?id=1&x=2",
+      "hidden": false,
+      "lenient": "https://example.com/Manga/ABC?id=1&x=2",
+      "raw": "https://EXAMPLE.com:443/Manga/ABC?id=1&x=2",
+      "strict": "https://example.com/Manga/ABC?id=1&x=2"
+    },
+    {
+      "app_0_9_445": "http://example.com:8080/a/b",
+      "hidden": false,
+      "lenient": "http://example.com:8080/a/b",
+      "raw": "http://example.com:8080/a/b",
+      "strict": "http://example.com:8080/a/b"
+    },
+    {
+      "app_0_9_445": "/a%20b/c",
+      "hidden": false,
+      "lenient": "/a%20b/c",
+      "raw": "/a b/c",
+      "strict": "/a%20b/c"
+    },
+    {
+      "app_0_9_445": "/viewer?mid=10&cid=20",
+      "hidden": false,
+      "lenient": "/viewer?mid=10&cid=20",
+      "raw": "/viewer?mid=10&cid=20",
+      "strict": "/viewer?mid=10&cid=20"
+    },
+    {
+      "app_0_9_445": "12345",
+      "hidden": false,
+      "lenient": "12345",
+      "raw": "12345",
+      "strict": "12345"
+    },
+    {
+      "app_0_9_445": "/manga/a%20b",
+      "hidden": false,
+      "lenient": "/manga/a%20b",
+      "raw": "/manga/a%20b",
+      "strict": "/manga/a%20b"
+    },
+    {
+      "app_0_9_445": "/manga/a%2Fb",
+      "hidden": false,
+      "lenient": "/manga/a%2Fb",
+      "raw": "/manga/a%2Fb",
+      "strict": "/manga/a%2Fb"
+    },
+    {
+      "app_0_9_445": "https://example.com/%ED%95%9C%EA%B8%80/1%ED%99%94",
+      "hidden": false,
+      "lenient": "https://example.com/%ED%95%9C%EA%B8%80/1%ED%99%94",
+      "raw": "https://example.com/한글/1화",
+      "strict": "https://example.com/%ED%95%9C%EA%B8%80/1%ED%99%94"
+    },
+    {
+      "app_0_9_445": "/title/[group]%20name%20(2024)",
+      "hidden": false,
+      "lenient": "/title/%5Bgroup%5D%20name%20%282024%29",
+      "raw": "/title/[group] name (2024)",
+      "strict": "/title/%5Bgroup%5D%20name%20%282024%29"
+    },
+    {
+      "app_0_9_445": "/t/a,b;c=d",
+      "hidden": false,
+      "lenient": "/t/a,b;c=d",
+      "raw": "/t/a,b;c=d",
+      "strict": "/t/a,b;c=d"
+    },
+    {
+      "app_0_9_445": "/ch/1",
+      "hidden": false,
+      "lenient": "/ch/1",
+      "raw": "/ch/1#top",
+      "strict": "/ch/1"
+    },
+    {
+      "app_0_9_445": "https://sub.example.co.kr/webtoon/detail?titleId=1&no=3",
+      "hidden": false,
+      "lenient": "https://sub.example.co.kr/webtoon/detail?titleId=1&no=3",
+      "raw": "https://sub.example.co.kr/webtoon/detail?titleId=1&no=3",
+      "strict": "https://sub.example.co.kr/webtoon/detail?titleId=1&no=3"
+    },
+    {
+      "app_0_9_445": "/manga/a+b",
+      "hidden": false,
+      "lenient": "/manga/a+b",
+      "raw": "/manga/a+b",
+      "strict": "/manga/a+b"
+    },
+    {
+      "app_0_9_445": "/x/~user/1",
+      "hidden": false,
+      "lenient": "/x/~user/1",
+      "raw": "/x/~user/1",
+      "strict": "/x/~user/1"
+    },
+    {
+      "app_0_9_445": "/a/b/",
+      "hidden": false,
+      "lenient": "/a/b/",
+      "raw": "/a/b/",
+      "strict": "/a/b/"
+    },
+    {
+      "app_0_9_445": "/",
+      "hidden": false,
+      "lenient": "/",
+      "raw": "/",
+      "strict": "/"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "manga/123",
+      "raw": "manga/123",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "series/abc?x=1",
+      "raw": "series/abc?x=1",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "//cdn.example.com/a",
+      "raw": "//cdn.example.com/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "ftp://example.com/a",
+      "raw": "ftp://example.com/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "content://provider/book/1",
+      "raw": "content://provider/book/1",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "file:///storage/emulated/0/a.cbz",
+      "raw": "file:///storage/emulated/0/a.cbz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "https://user:pw@example.com/a",
+      "raw": "https://user:pw@example.com/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%25zz",
+      "raw": "/a%zz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%25",
+      "raw": "/a%",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "/ab",
+      "hidden": false,
+      "lenient": "/a%7Fb",
+      "raw": "/ab",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "mailto:x",
+      "raw": "mailto:x",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "?id=5",
+      "raw": "?id=5",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "id=5&ch=2",
+      "raw": "id=5&ch=2",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "urn:isbn:123",
+      "raw": "urn:isbn:123",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "https://example.com/a%25zz",
+      "raw": "https://example.com/a%zz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "https://example.com/a%25zz",
+      "raw": "HTTPS://Example.COM/a%zz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%20b%25zz",
+      "raw": "/a b%zz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "a b",
+      "raw": "a b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "한글/1",
+      "raw": "한글/1",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "#frag",
+      "raw": "#frag",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "javascript:void(0)",
+      "raw": "javascript:void(0)",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "https://exa%20mple.com/a",
+      "hidden": true,
+      "lenient": "https://exa mple.com/a",
+      "raw": "https://exa mple.com/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "http:///a",
+      "raw": "http:///a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "https://example.com:abc/a",
+      "raw": "https://example.com:abc/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": " /manga/1",
+      "raw": " /manga/1",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "/manga/1%20",
+      "hidden": false,
+      "lenient": "/manga/1%20",
+      "raw": "/manga/1 ",
+      "strict": "/manga/1%20"
+    },
+    {
+      "app_0_9_445": "/a%2fb%20c",
+      "hidden": false,
+      "lenient": "/a/b%20c",
+      "raw": "/a%2fb c",
+      "strict": "/a/b%20c"
+    },
+    {
+      "app_0_9_445": "https://example.com/a|b",
+      "hidden": false,
+      "lenient": "https://example.com/a%7Cb",
+      "raw": "https://example.com/a|b",
+      "strict": "https://example.com/a%7Cb"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": null,
+      "lenient": null,
+      "raw": "",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": null,
+      "lenient": null,
+      "raw": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hidden": null,
+      "lenient": null,
+      "raw": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": null,
+      "lenient": null,
+      "raw": "x%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "%41",
+      "raw": "%41",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": false,
+      "lenient": "/a%252",
+      "raw": "/a%2",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "manga/한글 제목?x=%25",
+      "raw": "manga/한글 제목?x=%",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "a%0D%0Ab",
+      "raw": "a\r\nb",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "a%00b",
+      "raw": "a\u0000b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "//host/a b",
+      "raw": "//host/a b",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "HTTP://User@Example.COM:80/A",
+      "raw": "HTTP://User@Example.COM:80/A",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "raw": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "strict": null
+    },
+    {
+      "app_0_9_445": "https://a%3Cb/x",
+      "hidden": false,
+      "lenient": "https://a<b/x",
+      "raw": "https://a<b/x",
+      "strict": "https://a<b/x"
+    },
+    {
+      "app_0_9_445": "https://a%22b/x",
+      "hidden": false,
+      "lenient": "https://a\"b/x",
+      "raw": "https://a\"b/x",
+      "strict": "https://a\"b/x"
+    },
+    {
+      "app_0_9_445": "https://a!b/x",
+      "hidden": false,
+      "lenient": "https://a!b/x",
+      "raw": "https://a!b/x",
+      "strict": "https://a!b/x"
+    },
+    {
+      "app_0_9_445": "https://a'b/x",
+      "hidden": false,
+      "lenient": "https://a'b/x",
+      "raw": "https://a'b/x",
+      "strict": "https://a'b/x"
+    },
+    {
+      "app_0_9_445": "https://a(b)/x",
+      "hidden": false,
+      "lenient": "https://a(b)/x",
+      "raw": "https://a(b)/x",
+      "strict": "https://a(b)/x"
+    },
+    {
+      "app_0_9_445": "https://a*b/x",
+      "hidden": false,
+      "lenient": "https://a*b/x",
+      "raw": "https://a*b/x",
+      "strict": "https://a*b/x"
+    },
+    {
+      "app_0_9_445": "https://a+b/x",
+      "hidden": false,
+      "lenient": "https://a+b/x",
+      "raw": "https://a+b/x",
+      "strict": "https://a+b/x"
+    },
+    {
+      "app_0_9_445": "https://a,b/x",
+      "hidden": false,
+      "lenient": "https://a,b/x",
+      "raw": "https://a,b/x",
+      "strict": "https://a,b/x"
+    },
+    {
+      "app_0_9_445": "https://a;b/x",
+      "hidden": false,
+      "lenient": "https://a;b/x",
+      "raw": "https://a;b/x",
+      "strict": "https://a;b/x"
+    },
+    {
+      "app_0_9_445": "https://a=b/x",
+      "hidden": false,
+      "lenient": "https://a=b/x",
+      "raw": "https://a=b/x",
+      "strict": "https://a=b/x"
+    },
+    {
+      "app_0_9_445": "https://a~b/x",
+      "hidden": false,
+      "lenient": "https://a~b/x",
+      "raw": "https://a~b/x",
+      "strict": "https://a~b/x"
+    },
+    {
+      "app_0_9_445": "https://a$b/x",
+      "hidden": false,
+      "lenient": "https://a$b/x",
+      "raw": "https://a$b/x",
+      "strict": "https://a$b/x"
+    },
+    {
+      "app_0_9_445": "https://a&b/x",
+      "hidden": false,
+      "lenient": "https://a&b/x",
+      "raw": "https://a&b/x",
+      "strict": "https://a&b/x"
+    },
+    {
+      "app_0_9_445": "https://a%3Eb/x",
+      "hidden": false,
+      "lenient": "https://a>b/x",
+      "raw": "https://a>b/x",
+      "strict": "https://a>b/x"
+    },
+    {
+      "app_0_9_445": "https://a..b/x",
+      "hidden": false,
+      "lenient": "https://a..b/x",
+      "raw": "https://a..b/x",
+      "strict": "https://a..b/x"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "https://example.com?x=%zz",
+      "raw": "https://example.com?x=%zz",
+      "strict": "https://example.com?x=%zz"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "https://example.com/a?x=%",
+      "raw": "https://example.com/a?x=%",
+      "strict": "https://example.com/a?x=%"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "/a?x=%zz",
+      "raw": "/a?x=%zz#f",
+      "strict": "/a?x=%zz"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "/a?%",
+      "raw": "/a?%",
+      "strict": "/a?%"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "https://example.com/a?x=%2",
+      "raw": "https://example.com/a?x=%2",
+      "strict": "https://example.com/a?x=%2"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "http://[::1]/a?b=%g1",
+      "raw": "http://[::1]:80/a?b=%g1",
+      "strict": "http://[::1]/a?b=%g1"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "manga/a?x=%25zz",
+      "raw": "manga/a?x=%zz",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "/a?x=%41%",
+      "raw": "/a?x=%41%",
+      "strict": "/a?x=%41%"
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "user:pw@host/a",
+      "raw": "user:pw@host/a",
+      "strict": null
+    },
+    {
+      "app_0_9_445": null,
+      "hidden": true,
+      "lenient": "/a%20b?x=%zz",
+      "raw": "/a b?x=%zz",
+      "strict": "/a%20b?x=%zz"
+    }
+  ]
+}

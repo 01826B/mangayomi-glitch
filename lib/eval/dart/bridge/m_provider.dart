@@ -351,9 +351,9 @@ class MProviderBridged {
     );
     interpreter.registertopLevelFunction(
       'evaluateJavascriptViaWebview',
-      (visitor, positionalArgs, namedArgs, _) => http
+      (visitor, positionalArgs, namedArgs, _) async => http // GLITCH
           .post(
-            Uri.parse('http://localhost:$cfPort/evaluateJavascriptViaWebview'),
+            webviewBridgeUriGlitch('/evaluateJavascriptViaWebview'), // GLITCH
             headers: {HttpHeaders.contentTypeHeader: 'application/json'},
             body: jsonEncode({
               'url': positionalArgs[0] as String,

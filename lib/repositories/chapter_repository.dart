@@ -1,3 +1,5 @@
+import '../glitch/repositories/chapter_query_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 
@@ -65,7 +67,7 @@ class ChapterRepository {
 
   List<Chapter> getAllByMangaId(int? mangaId) => mangaId == null
       ? const []
-      : isar.chapters.where().mangaIdEqualToAnyIsRead(mangaId).findAllSync();
+      : loadChaptersForMangaGlitch(isar, mangaId);
 
   Chapter? findLatestByMangaId(int? mangaId) => isar.chapters
       .filter()
@@ -105,22 +107,19 @@ class ChapterRepository {
   List<Chapter> getAllByMangaIdIndex(int? mangaId) =>
       isar.chapters.where().mangaIdEqualToAnyIsRead(mangaId).findAllSync();
 
-  Stream<List<Chapter>> watchByMangaId(int mangaId) => isar.chapters
-      .filter()
-      .manga((q) => q.idEqualTo(mangaId))
-      .watch(fireImmediately: true);
+  Stream<List<Chapter>> watchByMangaId(int mangaId) => watchChaptersForMangaGlitch(isar, mangaId);
 
   // Stamps updatedAt for callers that just want to persist a mutated Chapter
   // they already hold, without setting the timestamp themselves.
   Future<void> save(Chapter chapter) => dbWriteQueue.run(() {
     isar.writeTxnSync(() {
       chapter.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      isar.chapters.putSync(chapter);
+      isar.chapters.liveGlitch.putSync(chapter);
     });
   });
 
   Future<void> putAll(List<Chapter> chapters) => dbWriteQueue.run(
-    () => isar.writeTxnSync(() => isar.chapters.putAllSync(chapters)),
+    () => isar.writeTxnSync(() => isar.chapters.liveGlitch.putAllSync(chapters)),
   );
 
   // Same transaction as putAll, plus the parent Manga (e.g. bumping its
@@ -128,26 +127,26 @@ class ChapterRepository {
   Future<void> putAllWithManga(List<Chapter> chapters, Manga manga) =>
       dbWriteQueue.run(() {
         isar.writeTxnSync(() {
-          isar.chapters.putAllSync(chapters);
-          isar.mangas.putSync(manga);
+          isar.chapters.liveGlitch.putAllSync(chapters);
+          isar.mangas.liveGlitch.putSync(manga);
         });
       });
 
   Future<void> deleteAll(List<int> ids) =>
-      dbWriteQueue.run(() => isar.writeTxn(() => isar.chapters.deleteAll(ids)));
+      dbWriteQueue.run(() => isar.writeTxn(() => isar.chapters.liveGlitch.deleteAll(ids)));
 
   // Sync primitives below are for callers already inside a write transaction
   // opened by transaction()/writeTransaction() — they don't queue on their own.
 
-  void deleteSync(int id) => isar.chapters.deleteSync(id);
+  void deleteSync(int id) => isar.chapters.liveGlitch.deleteSync(id);
 
-  int putSync(Chapter chapter) => isar.chapters.putSync(chapter);
+  int putSync(Chapter chapter) => isar.chapters.liveGlitch.putSync(chapter);
 
-  void putAllSync(List<Chapter> chapters) => isar.chapters.putAllSync(chapters);
+  void putAllSync(List<Chapter> chapters) => isar.chapters.liveGlitch.putAllSync(chapters);
 
   void clearSync() {
     clearChapterAliases(isar);
-    isar.chapters.clearSync();
+    isar.chapters.liveGlitch.clearSync();
   }
 
   Chapter resolveForReading(Chapter chapter) {
@@ -165,14 +164,14 @@ class ChapterRepository {
   void publishAliases(Map<int, Chapter> canonical) =>
       publishChapterAliases(isar, canonical);
 
-  Future<int> putAsync(Chapter chapter) => isar.chapters.put(chapter);
+  Future<int> putAsync(Chapter chapter) => isar.chapters.liveGlitch.put(chapter);
 
-  Future<bool> deleteAsync(int id) => isar.chapters.delete(id);
+  Future<bool> deleteAsync(int id) => isar.chapters.liveGlitch.delete(id);
 
   Future<void> putAllAsync(List<Chapter> chapters) =>
-      isar.chapters.putAll(chapters);
+      isar.chapters.liveGlitch.putAll(chapters);
 
-  Future<void> deleteAllAsync(List<int> ids) => isar.chapters.deleteAll(ids);
+  Future<void> deleteAllAsync(List<int> ids) => isar.chapters.liveGlitch.deleteAll(ids);
 
   // Part of the caller's existing catalog transaction; never opens another one.
   Future<ChapterConsolidation> consolidateDuplicatesAsync(
@@ -180,6 +179,7 @@ class ChapterRepository {
     required String mangaName,
     required int now,
     required bool Function(int) isScheduled,
+    Set<String> liveUrlsGlitch = const {}, // GLITCH
     Future<List<Directory>> Function(Chapter, {Settings? settings})?
     resolveDirectories,
   }) => consolidateChapterDuplicates(
@@ -188,6 +188,7 @@ class ChapterRepository {
     mangaName: mangaName,
     now: now,
     isScheduled: isScheduled,
+    liveUrlsGlitch: liveUrlsGlitch, // GLITCH
     resolveDirectories: resolveDirectories,
   );
 

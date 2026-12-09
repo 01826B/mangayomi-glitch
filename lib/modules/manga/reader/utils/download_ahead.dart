@@ -1,9 +1,9 @@
+import 'package:mangayomi/glitch/services/download_manager/download_ahead_queue_glitch.dart'; // GLITCH
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/modules/manga/download/providers/download_provider.dart';
 import 'package:mangayomi/repositories/download_repository.dart';
 import 'package:mangayomi/repositories/settings_repository.dart';
-import 'package:mangayomi/services/download_manager/next_downloads.dart';
 import 'package:mangayomi/utils/extensions/manga_extensions.dart';
 
 /// Starts downloading the chapters after [chapter], as many as the Download
@@ -18,12 +18,12 @@ void downloadAhead(WidgetRef ref, Chapter chapter) {
       (manga.isLocalArchive ?? false)) {
     return;
   }
-  final chapters = selectDownloadAhead(
+  final chapters = selectDownloadAheadGlitch(
     manga.getChapterListForReading(),
     chapter,
     count: count,
     downloads: downloadRepository.getAll(),
-  );
+  ); // GLITCH
   for (final next in chapters) {
     final provider = downloadChapterProvider(chapter: next);
     ref.invalidate(provider);

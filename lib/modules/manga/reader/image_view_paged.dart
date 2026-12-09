@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -275,6 +276,7 @@ class _ImageViewPagedState extends ConsumerState<ImageViewPaged> {
     }
 
     final bool isAnimated = _isAnimated;
+    final painterFilterGlitch = isAnimated || color != null ? null : buildReaderColorFilter(ref); // GLITCH
 
     final ssivScaleType = switch (scaleType) {
       ScaleType.fitScreen => ssiv.ScaleType.centerInside,
@@ -294,33 +296,37 @@ class _ImageViewPagedState extends ConsumerState<ImageViewPaged> {
         colorBlendMode: colorBlendMode,
       );
     } else {
-      content = ssiv.SubsamplingScaleImageView(
-        image: image,
-        resolvedFilePath: _resolvedFilePath,
-        preloadData: widget.data,
+      Widget viewGlitch(UChapDataPreload data, int scale, VoidCallback ready) => ssiv.SubsamplingScaleImageView( // GLITCH
+        imageIdentityGlitch: widget.data,
+        image: scale == 1 ? image : FileImage(File(data.localImagePath!)),
+        resolvedFilePath: scale == 1 ? _resolvedFilePath : data.resolvedFilePath,
+        preloadData: data,
         colorBlendMode: colorBlendMode,
         color: color,
+        colorFilterGlitch: painterFilterGlitch, // GLITCH
         minimumScaleType: ssivScaleType,
         filterQuality: FilterQuality.medium,
         zoomEnabled: widget.zoomEnabled,
         panEnabled: widget.panEnabled,
-        cropBorders: cropBorders,
-        srcRect: widget.data.srcRect,
-        onImageLoaded: widget.onImageLoaded,
+        cropBorders: cropBorders && data.srcRect == null, // GLITCH
+        srcRect: data.srcRect,
+        onImageLoaded: (width, height) => widget.onImageLoaded?.call(width ~/ scale, height ~/ scale),
         loadStateChanged: widget.loadStateChanged,
         pageController: widget.pageController,
         rotation: rotation,
         controller: widget.controller,
         isVisible: widget.isVisible,
         doubleTapZoomDuration: _doubleTapAnimationDuration(),
-        onReady: _checkLandscapeZoom,
+        onReady: () { ready(); _checkLandscapeZoom(); }, // GLITCH
       );
+      content = MangaUpscaleGlitch(data: widget.data, cropBorders: cropBorders, image: image, visible: widget.isVisible, controller: widget.controller, builder: viewGlitch); // GLITCH
     }
 
     if (pageBgColor != null) {
       content = Container(color: pageBgColor, child: content);
     }
 
+    if (painterFilterGlitch != null) return GestureDetector(onLongPress: () => widget.onLongPressData.call(widget.data), child: content); // GLITCH
     return applyReaderColorFilter(
       GestureDetector(
         onLongPress: () => widget.onLongPressData.call(widget.data),

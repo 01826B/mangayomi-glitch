@@ -1,3 +1,7 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import '../../../../glitch/modules/more/about/providers/desktop_update_dialog_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/shared_storage_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/download_stream_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -121,6 +125,7 @@ class _DownloadFileScreenState extends ConsumerState<DownloadFileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.currentVersion == null && (Platform.isMacOS || Platform.isWindows)) return DesktopUpdateDialogGlitch(version: widget.updateAvailable.version); // GLITCH
     final l10n = l10nLocalizations(context)!;
     final update = widget.updateAvailable;
     final notes = _notes(context, update.notes);
@@ -173,6 +178,7 @@ class _DownloadFileScreenState extends ConsumerState<DownloadFileScreen> {
         ),
         if (!_isDownloading)
           ShioriButton(
+            autofocus: isTv, // GLITCH
             icon: _errorMessage != null
                 ? Symbols.refresh_rounded
                 : _installsHere
@@ -331,7 +337,7 @@ class _DownloadFileScreenState extends ConsumerState<DownloadFileScreen> {
                           _section(context, section),
                       ],
                     ),
-            ),
+            ).wrapGlitch((child) => ExcludeFocus(excluding: isTv, child: child)), // GLITCH
           ),
         ),
       ),
@@ -521,7 +527,7 @@ class _DownloadFileScreenState extends ConsumerState<DownloadFileScreen> {
     if (!status.isGranted) {
       await Permission.storage.request();
     }
-    Directory? dir = Directory('/storage/emulated/0/Download');
+    Directory? dir = Directory('${await sharedStorageRootGlitch()}/Download'); // GLITCH
     if (!await dir.exists()) dir = await getExternalStorageDirectory();
     final file = File(
       '${dir!.path}/${url.split("/").lastOrNull ?? "Mangayomi.apk"}',
@@ -577,6 +583,25 @@ class _DownloadFileScreenState extends ConsumerState<DownloadFileScreen> {
     setState(() {
       _total = _response?.contentLength ?? 0;
     });
+    _subscription = downloadToFileGlitch( // GLITCH
+      _response!.stream,
+      file,
+      onProgress: (received) => setState(() => _received = received),
+      onError: (e, stackTrace) {
+        recordError(e, stack: stackTrace, source: 'download_file_screen');
+        _fail(l10n.update_network_error);
+      },
+      onWriteFailed: (e, stackTrace) {
+        recordError(e, stack: stackTrace, source: 'download_file_screen');
+        _fail(l10n.update_write_failed);
+      },
+      onDone: () async {
+        if (mounted) setState(() => _isInstalling = true);
+        await _install(file);
+      },
+    );
+    return;
+    // ignore: dead_code
     _subscription = _response?.stream.listen(
       (value) {
         setState(() {

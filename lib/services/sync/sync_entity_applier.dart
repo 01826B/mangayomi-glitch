@@ -9,6 +9,7 @@
 // can arrive even when the local copy is already newer) and leaves it to
 // the caller - which already deals in Riverpod state - to decide what to
 // invalidate.
+import 'package:mangayomi/glitch/services/sync/sync_worker_glitch.dart'; // GLITCH
 import 'package:mangayomi/models/category.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/history.dart';
@@ -44,6 +45,9 @@ class SyncEntityApplier {
   /// were newer than the local copy), so the caller can invalidate whatever
   /// depends on them.
   Future<bool> apply(Map<String, dynamic> response) async {
+    // GLITCH
+    return GlitchSyncWorker.applyPage(response);
+    // ignore: dead_code
     var settingsChanged = false;
     await mangaRepository.writeTransaction(() {
       final remaps = _MangaChapterRemaps(

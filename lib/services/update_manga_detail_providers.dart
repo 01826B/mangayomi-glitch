@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/update_manga_detail_glitch.dart'; // GLITCH
 import 'package:mangayomi/utils/chapter_recognition.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/update.dart';
@@ -31,7 +32,7 @@ Future<dynamic> updateMangaDetail(
     manga.chapters.loadSync();
 
     if ((manga.isLocalArchive ?? false) ||
-        (manga.chapters.isNotEmpty && isInit)) {
+        (glitchHasChapterCatalog(manga) && isInit)) { // GLITCH
       return;
     }
     final source = getSource(
@@ -108,9 +109,11 @@ Future<dynamic> updateMangaDetail(
         mangaName: current.name ?? '',
         now: now,
         isScheduled: isDownloadScheduled,
+        liveUrlsGlitch: claimedUrlKeysGlitch(chaps ?? const []), // GLITCH
         resolveDirectories: downloadedMangaDirectories,
       );
       aliases.addAll(consolidated.canonicalById);
+      final glitchBefore = MangaUpdateSnapshot.of(current); // GLITCH
       current
         ..imageUrl = metadata.imageUrl
         // Storage paths include the work/chapter labels. Metadata changes must
@@ -128,9 +131,12 @@ Future<dynamic> updateMangaDetail(
         ..lastUpdate = now
         ..updatedAt = now;
       manga = current;
-      final savedMangaId = await mangaRepository.putAsync(manga);
+      final savedMangaId = glitchBefore.differsFrom(manga) ? await mangaRepository.putAsync(manga) : manga.id!; // GLITCH
 
-      if (chaps == null || chaps.isEmpty) return;
+      if (chaps == null || chaps.isEmpty) {
+        await mangaRepository.putAsync(manga); // GLITCH
+        return;
+      }
 
       final existingChapters = consolidated.chapters;
       final recognition = ChapterRecognition();
@@ -153,11 +159,12 @@ Future<dynamic> updateMangaDetail(
 
       final existingByUrl = <String, Chapter>{};
       final existingByComposite = <String, Chapter>{};
+      final claimedGlitch = claimedUrlKeysGlitch(chaps); // GLITCH
       for (final c in originalChapters) {
         final candidate = consolidated.canonicalById[c.id] ?? c;
         final u = c.url?.trim();
         final urlKey = (u == null || u.isEmpty) ? null : u.getUrlWithoutDomain;
-        final compositeKey = identityOf(c);
+        final compositeKey = urlKey != null && claimedGlitch.contains(urlKey) ? null : identityOf(c); // GLITCH
 
         final prior =
             (urlKey != null ? existingByUrl[urlKey] : null) ??
@@ -181,6 +188,7 @@ Future<dynamic> updateMangaDetail(
       // for the same reason as above.
       final readByEpisode = <String, bool>{};
       for (final c in existingChapters) {
+        if (claimedGlitch.contains(c.url?.trim().getUrlWithoutDomain)) continue; // GLITCH
         final key = identityOf(c, withScanlator: false);
         if (key != null) {
           readByEpisode[key] =
@@ -257,6 +265,7 @@ Future<dynamic> updateMangaDetail(
           if (!active && existing.url != url) {
             ChapterCache().remove(existing);
           }
+          if (glitchChapterUnchanged(existing, chap, url)) continue; // GLITCH
           existing
             ..name = stored ? existing.name : chap.name
             ..url = active ? existing.url : url
@@ -325,7 +334,7 @@ Future<dynamic> updateMangaDetail(
         manga
           ..id = savedMangaId
           ..smartUpdateDays = interval;
-        await mangaRepository.putAsync(manga);
+        if (glitchBefore.shouldWriteAfterChapters(manga, newChapters: newChapters, chaptersToUpdate: chaptersToUpdate, duplicateIds: {for (final entry in aliases.entries) if (entry.key != entry.value.id) entry.key})) await mangaRepository.putAsync(manga); // GLITCH
       }
     }, afterCommit: () => chapterRepository.publishAliases(aliases));
   } catch (e, s) {

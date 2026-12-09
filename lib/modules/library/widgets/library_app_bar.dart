@@ -75,7 +75,7 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
   });
 
   @override
-  Size get preferredSize => Size.fromHeight(AppBar().preferredSize.height);
+  Size get preferredSize => AppBar().preferredSize; // GLITCH
 
   /// The library menu actions, shared by the popup off-TV and the centred TV
   /// menu.

@@ -1,3 +1,5 @@
+import '../../../../glitch/modules/browse/sources/widgets/source_latest_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/cover_image_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +10,6 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/modules/widgets/entry_badge_chip.dart';
 import 'package:mangayomi/modules/widgets/tv_row_button.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
-import 'package:mangayomi/utils/cached_network.dart';
 import 'package:mangayomi/utils/item_type_localization.dart';
 import 'package:mangayomi/utils/language.dart';
 
@@ -32,7 +33,7 @@ class SourceListTile extends StatelessWidget {
           if (!isLocal) {
             sourceRepository.markLastUsed(itemType, source.id);
           }
-          context.push('/mangaHome', extra: (source, false));
+          context.push('/mangaHome', extra: (source, swapPopularLatestGlitch(context))); // GLITCH
         },
         leading: SourceIcon(iconUrl: source.iconUrl),
         subtitle: SourceMeta(source: source),
@@ -48,9 +49,9 @@ class SourceListTile extends StatelessWidget {
           spacing: ShioriSpace.s4,
           children: [
             ShioriButton.quiet(
-              label: context.l10n.latest,
+              label: sourceLatestLabelGlitch(context, ref), // GLITCH
               onPressed: () =>
-                  context.push('/mangaHome', extra: (source, true)),
+                  openSourceLatestGlitch(context, source, itemType), // GLITCH
             ),
             if (!isLocal)
               IconButton(
@@ -109,7 +110,7 @@ class TvSourceRow extends StatelessWidget {
       }
       sourceRepository.putAll(sources);
     }
-    context.push('/mangaHome', extra: (source, false));
+    context.push('/mangaHome', extra: (source, swapPopularLatestGlitch(context))); // GLITCH
   }
 
   @override
@@ -155,14 +156,14 @@ class TvSourceRow extends StatelessWidget {
           const SizedBox(width: ShioriSpace.s8),
           TvRowButton(
             focusNode: latestNode,
-            onTap: () => context.push('/mangaHome', extra: (source, true)),
+            onTap: () => openSourceLatestGlitch(context, source, itemType), // GLITCH
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: ShioriSpace.s12,
                 vertical: ShioriSpace.s12,
               ),
               child: Text(
-                context.l10n.latest,
+                sourceLatestLabelGlitch(context, ref), // GLITCH
                 style: TextStyle(color: context.shiori.color.accentInk),
               ),
             ),
@@ -218,7 +219,7 @@ class SourceIcon extends StatelessWidget {
       ),
       child: url.isEmpty
           ? placeholder
-          : cachedNetworkImage(
+          : cachedCoverImageGlitch( // GLITCH
               imageUrl: url,
               fit: BoxFit.contain,
               width: size,

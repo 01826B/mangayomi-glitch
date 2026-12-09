@@ -1,3 +1,9 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/download/tv_download_menu_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/download/novel_translation_status_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/repositories/download_status_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/download/pretranslate_request_glitch.dart'; // GLITCH
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -97,7 +103,13 @@ class ChapterPageDownload extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nLocalizations(context)!;
-    final initialDownload = downloadRepository.getByChapterId(chapter.id);
+    final initialDownload = downloadByChapterIdGlitch(chapter.id); // GLITCH
+    final translationGlitch = novelTranslationStatusGlitch(
+      context,
+      ref,
+      chapter,
+      downloaded: l10n.downloaded,
+    ); // GLITCH
     return SizedBox(
       height: 41,
       width: 35,
@@ -105,7 +117,7 @@ class ChapterPageDownload extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: ShioriSpace.s4),
         child: StreamBuilder<List<Download>>(
           initialData: initialDownload != null ? [initialDownload] : const [],
-          stream: downloadRepository.watchByChapterId(chapter.id),
+          stream: watchDownloadByChapterIdGlitch(chapter.id), // GLITCH
           builder: (context, snapshot) {
             if (snapshot.hasData && snapshot.data!.isNotEmpty) {
               final entries = snapshot.data!;
@@ -115,18 +127,16 @@ class ChapterPageDownload extends ConsumerWidget {
               if (download.isDownload == true) {
                 return _statusMenu(
                   context,
-                  tooltip: l10n.downloaded,
-                  icon: Icon(
-                    Symbols.check_circle_rounded,
-                    fill: 1,
-                    color: context.shiori.color.fgMuted,
-                  ),
+                  tooltip: translationGlitch.tooltip, // GLITCH
+                  icon: translationGlitch.icon, // GLITCH
                   items: [
+                    ...translationGlitch.items, // GLITCH
                     ShioriMenuItem(
                       label: l10n.send,
                       icon: Symbols.send_rounded,
                       onSelected: () => _sendFile(context),
                     ),
+                    ...pretranslateMenuItemsGlitch(context, chapter), // GLITCH
                     ShioriMenuItem(
                       label: l10n.delete,
                       icon: Symbols.delete_rounded,
@@ -293,7 +303,7 @@ Widget _statusMenu(
     onPressed: () => controller.isOpen ? controller.close() : controller.open(),
     icon: icon,
   ),
-);
+).wrapGlitch((child) => tvDownloadMenuGlitch(context, tooltip: tooltip, icon: icon, items: items) ?? child); // GLITCH
 
 class _DownloadProgressIcon extends StatelessWidget {
   final bool isLoading;

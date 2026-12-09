@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/widgets/side_swipe_detector_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -70,12 +71,7 @@ class _SideSwipeDetectorState extends State<SideSwipeDetector> {
       // Bouncing pages, as on iOS: the pull shows as being out of range,
       // again the finger's only.
       if (notification.dragDetails == null) return false;
-      final m = notification.metrics;
-      if (m.pixels < m.minScrollExtent) {
-        _overscroll = m.minScrollExtent - m.pixels;
-      } else if (m.pixels > m.maxScrollExtent) {
-        _overscroll = m.maxScrollExtent - m.pixels;
-      }
+      _overscroll = bounceOverscrollGlitch(_overscroll, notification); // GLITCH
     } else if (notification is ScrollEndNotification) {
       final pulled = _overscroll;
       _overscroll = 0;

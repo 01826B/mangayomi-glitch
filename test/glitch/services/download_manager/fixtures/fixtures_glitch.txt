@@ -1,0 +1,9 @@
+Synthetic 32x24 RGB gradient: R=x*7, G=y*10, B=(x+y)*4, alpha=255.
+Encoded by mangayomi-remote-upscaler e55324d transcode() with default quality.
+Formats: PNG, JPEG, lossy WebP, AVIF. No third-party source image.
+Lossless WebP uses gen2brain/webp Lossless=true; pixel (3,5) is RGBA(100,150,200,80).
+Legacy PNG carries the exact v0.9.185 GlitchUpscale tEXt chunk.
+Tests compare decoded pixels before/after marking, preserve encoded AVIF bytes,
+and exercise download, atomic publication, crash recovery, CBZ and reader paths.
+AVIF image decoding in this test is checked on macOS; other hosts verify bytes/boxes.
+WebP container specification: https://developers.google.com/speed/webp/docs/riff_container

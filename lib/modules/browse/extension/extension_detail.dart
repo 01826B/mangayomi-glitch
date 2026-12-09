@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/browse/extension/extension_reading_tile_glitch.dart'; // GLITCH
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +32,9 @@ class ExtensionDetail extends ConsumerStatefulWidget {
 }
 
 class _ExtensionDetailState extends ConsumerState<ExtensionDetail> {
-  late Source source = sourceRepository.getById(widget.source.id!)!;
+  late Source? _sourceGlitch = widget.source.id == null ? null : sourceRepository.getById(widget.source.id!); // GLITCH
+  Source get source => _sourceGlitch!;
+  set source(Source value) => _sourceGlitch = value;
   late List<SourcePreference>? sourcePreference = () {
     try {
       if (source.sourceCodeLanguage == SourceCodeLanguage.mihon &&
@@ -56,6 +59,12 @@ class _ExtensionDetailState extends ConsumerState<ExtensionDetail> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nLocalizations(context)!;
+    if (_sourceGlitch == null) { // GLITCH
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.extension_detail)),
+        body: Center(child: Text(l10n.source_not_added)),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.extension_detail),
@@ -149,6 +158,7 @@ class _ExtensionDetailState extends ConsumerState<ExtensionDetail> {
                 ),
               ],
             ),
+            ExtensionReadingTileGlitch(source: source), // GLITCH
             if (sourcePreference?.isNotEmpty ?? false)
               ShioriSettingsGroup(
                 title: l10n.extension_settings,

@@ -1,4 +1,7 @@
-import 'dart:typed_data';
+// GLITCH
+import 'package:mangayomi/glitch/modules/library/widgets/custom_cover_image_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/browse_cover_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/repositories/browse_identity_glitch.dart'; // GLITCH
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/widgets/in_library_badge.dart';
@@ -50,16 +53,9 @@ class MangaImageCardWidget extends ConsumerWidget {
       ),
       isComfortableGrid: isComfortableGrid,
       image: hasData && libraryManga!.customCoverImage != null
-          ? MemoryImage(libraryManga!.customCoverImage as Uint8List)
-                as ImageProvider
+          ? glitchCustomCoverProvider(libraryManga!) // GLITCH
           : coverProvider(
-              toImgUrl(
-                hasData
-                    ? libraryManga!.customCoverFromTracker ??
-                          libraryManga!.imageUrl ??
-                          ""
-                    : getMangaDetail!.imageUrl ?? "",
-              ),
+              toImgUrl(browseCoverUrlGlitch(getMangaDetail, libraryManga)), // GLITCH
               headers: ref.watch(
                 headersProvider(
                   source: source.name!,
@@ -123,16 +119,9 @@ class MangaImageCardListTileWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hasData = libraryManga != null;
     final image = hasData && libraryManga!.customCoverImage != null
-        ? MemoryImage(libraryManga!.customCoverImage as Uint8List)
-              as ImageProvider
+        ? glitchCustomCoverProvider(libraryManga!) // GLITCH
         : coverProvider(
-            toImgUrl(
-              hasData
-                  ? libraryManga!.customCoverFromTracker ??
-                        libraryManga!.imageUrl ??
-                        ""
-                  : getMangaDetail!.imageUrl ?? "",
-            ),
+            toImgUrl(browseCoverUrlGlitch(getMangaDetail, libraryManga)), // GLITCH
             headers: ref.watch(
               headersProvider(
                 source: source.name!,
@@ -270,7 +259,8 @@ Future<void> pushToMangaReaderDetail({
           artist: getManga.artist ?? '',
           sourceId: sourceId,
         );
-    final empty = await mangaRepository.isEmptyByLangNameSource(
+    final byUrl = await browseIdentityGlitch(manga); // GLITCH
+    final empty = byUrl == null && await mangaRepository.isEmptyByLangNameSource(
       lang,
       manga.name,
       manga.source,
@@ -279,7 +269,7 @@ Future<void> pushToMangaReaderDetail({
       await mangaRepository.save(manga);
     }
 
-    final foundMangas = await mangaRepository.findAllByLangNameSource(
+    final foundMangas = byUrl != null ? [byUrl] : await mangaRepository.findAllByLangNameSource( // GLITCH
       lang,
       manga.name,
       manga.source,

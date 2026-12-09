@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/wireguard/exit_store_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/isolate_service_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:isolate';
 
@@ -10,6 +13,7 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/services/http/m_client.dart';
 import 'package:mangayomi/utils/log/log.dart';
+part '../glitch/services/isolate_pool_glitch.dart'; // GLITCH
 
 class _IsolateData {
   final SendPort sendPort;
@@ -151,6 +155,13 @@ class GetIsolateService {
                         return await service.getPageList(url!);
                       case 'getHtmlContent':
                         return await service.getHtmlContent(query ?? '', url!);
+                      // GLITCH
+                      case 'getBrowseMetadataGlitch':
+                        return glitchBrowseMetadata(service);
+                      case 'getFiltersGlitch':
+                        return service.getFilterList().filters;
+                      case 'getSupportsLatestGlitch':
+                        return service.supportsLatest;
                       case 'getHeaders':
                         return Future.value(service.getHeaders());
                       default:
@@ -207,7 +218,8 @@ class GetIsolateService {
     String? androidProxyServer,
     bool? useLogger,
   }) async {
-    if (source?.sourceCodeLanguage != SourceCodeLanguage.lnreader) {
+    if (!glitchRunsInWorker(source)) {
+      // GLITCH
       return withExtensionService(source!, proxyServer ?? '', (service) async {
         switch (serviceType) {
           case 'getDetail':
@@ -309,4 +321,4 @@ class GetIsolateService {
   }
 }
 
-final getIsolateService = GetIsolateService();
+final getIsolateService = GetIsolateServiceGlitch(); // GLITCH

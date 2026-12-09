@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/manga/download/providers/downloads_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
@@ -54,6 +55,8 @@ Future<void> downloadChapter(
   bool? useWifi,
   VoidCallback? callback,
 }) async {
+  return DownloadsGlitch.request(ref.container, chapter, wifiOnly: useWifi, callback: callback); // GLITCH
+  // ignore: dead_code
   final keepAlive = ref.keepAlive();
   Future<void> progressWrites = Future.value();
   // Enqueue under the same write queue as consolidation before claiming an ID.
@@ -590,6 +593,8 @@ Future<void> downloadChapter(
 /// where they are and stay queued. Downloads asked for while it is paused
 /// join the queue and wait; only [resumeDownloads] starts it again.
 void pauseDownloads() {
+  return DownloadsGlitch.pauseNow(); // GLITCH
+  // ignore: dead_code
   if (downloadsPaused.value) return;
   downloadsPaused.value = true;
   DownloadGate.instance.pause();
@@ -602,6 +607,8 @@ void pauseDownloads() {
 /// Resumes the queue after [pauseDownloads]: every queued download starts
 /// again, from the top of the list.
 void resumeDownloads(WidgetRef ref) {
+  return DownloadsGlitch.resumeNow(ref); // GLITCH
+  // ignore: dead_code
   downloadsPaused.value = false;
   ref.invalidate(processDownloadsProvider());
   ref.read(processDownloadsProvider());
@@ -609,6 +616,8 @@ void resumeDownloads(WidgetRef ref) {
 
 @riverpod
 Future<void> processDownloads(Ref ref, {bool? useWifi}) async {
+  return DownloadsGlitch.wake(ref.container); // GLITCH
+  // ignore: dead_code
   final keepAlive = ref.keepAlive();
   try {
     // Fire in the user's manual queue order (#514) so the initial slots go to

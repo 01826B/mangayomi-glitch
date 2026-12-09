@@ -1,3 +1,5 @@
+// GLITCH
+import 'package:mangayomi/glitch/repositories/track_preference_glitch.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/track.dart';
 import 'package:mangayomi/models/track_preference.dart';
@@ -14,10 +16,7 @@ class Tracks extends _$Tracks {
   }
 
   void setRefreshing(bool refreshing) {
-    if (state != null) {
-      state!.refreshing = refreshing;
-      trackRepository.savePreference(state!);
-    }
+    setTrackerRefreshingGlitch(syncId!, refreshing); // GLITCH
   }
 
   void login(TrackPreference trackPreference) {

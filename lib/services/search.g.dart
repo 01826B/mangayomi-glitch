@@ -17,7 +17,13 @@ final class SearchProvider
     with $FutureModifier<MPages?>, $FutureProvider<MPages?> {
   SearchProvider._({
     required SearchFamily super.from,
-    required ({Source source, String query, int page, List<dynamic> filterList})
+    required ({
+      Source source,
+      String query,
+      int page,
+      GlitchRequestCancellation? cancellation,
+      List<dynamic> filterList,
+    })
     super.argument,
   }) : super(
          retry: null,
@@ -50,6 +56,7 @@ final class SearchProvider
               Source source,
               String query,
               int page,
+              GlitchRequestCancellation? cancellation,
               List<dynamic> filterList,
             });
     return search(
@@ -57,6 +64,7 @@ final class SearchProvider
       source: argument.source,
       query: argument.query,
       page: argument.page,
+      cancellation: argument.cancellation,
       filterList: argument.filterList,
     );
   }
@@ -72,13 +80,19 @@ final class SearchProvider
   }
 }
 
-String _$searchHash() => r'165aa9dc4316efcbea768bad4b5f75499f8ed4a4';
+String _$searchHash() => r'28f39274013189033f54e73e029796f69ed763c2';
 
 final class SearchFamily extends $Family
     with
         $FunctionalFamilyOverride<
           FutureOr<MPages?>,
-          ({Source source, String query, int page, List<dynamic> filterList})
+          ({
+            Source source,
+            String query,
+            int page,
+            GlitchRequestCancellation? cancellation,
+            List<dynamic> filterList,
+          })
         > {
   SearchFamily._()
     : super(
@@ -93,12 +107,14 @@ final class SearchFamily extends $Family
     required Source source,
     required String query,
     required int page,
+    GlitchRequestCancellation? cancellation,
     required List<dynamic> filterList,
   }) => SearchProvider._(
     argument: (
       source: source,
       query: query,
       page: page,
+      cancellation: cancellation,
       filterList: filterList,
     ),
     from: this,

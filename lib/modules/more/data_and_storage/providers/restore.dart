@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/glitch_settings_restore_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:archive/archive_io.dart';
@@ -79,6 +81,7 @@ Future<void> doRestore(
         final backup =
             decodedMangayomiBackup ??
             await decodeMangayomiBackup(path, context);
+        await pauseLiveSyncForRestoreGlitch(ref); // GLITCH
         final restoreProvider = restoreBackupProvider(
           backup,
           merge: merge,
@@ -90,6 +93,7 @@ Future<void> doRestore(
         await ref.read(restoreProvider.future);
         break;
       case BackupType.kotatsu:
+        await pauseLiveSyncForRestoreGlitch(ref); // GLITCH
         final restoreProvider = restoreKotatsuBackupProvider(archive);
         ref.listen(restoreProvider, (_, _) {}, onError: (_, _) {});
         await ref.read(restoreProvider.future);
@@ -97,6 +101,7 @@ Future<void> doRestore(
       case BackupType.mihon:
       case BackupType.aniyomi:
       case BackupType.neko:
+        await pauseLiveSyncForRestoreGlitch(ref); // GLITCH
         final restoreProvider = restoreTachiBkBackupProvider(
           path,
           backupType,
@@ -116,14 +121,16 @@ Future<void> doRestore(
         // rather than leave it running, since the next sync would otherwise
         // pull the server's old data back down and undo the restore.
         final syncNotifier = ref.read(synchingProvider(syncId: 1).notifier);
-        syncNotifier.setSyncOn(false);
-        syncNotifier.setAutoSyncFrequency(0);
+        // GLITCH
+        await syncNotifier.setSyncOn(false);
+        await syncNotifier.setAutoSyncFrequency(0);
         if (l10n != null) botToast(l10n.sync_disabled_after_restore);
       } else if (syncAfterRestore == true && l10n != null) {
         // Sync may have been disabled by a previous restore — re-enable it
         // before pushing, since startSync below is the connection check
         // (its own error handling reports a bad server/credentials).
-        ref.read(synchingProvider(syncId: 1).notifier).setSyncOn(true);
+        // GLITCH
+        await ref.read(synchingProvider(syncId: 1).notifier).setSyncOn(true);
         // Not awaited: this pushes to the sync server over the network, and
         // shouldn't hold up the restore flow (e.g. a caller's busy dialog)
         // waiting on it. It owns clearing the guard once it settles.
@@ -203,6 +210,7 @@ Future<void> restoreBackup(
     categoryDecisions: categoryDecisions,
     sourceDecisions: sourceDecisions,
   );
+  await restoreGlitchSettingsGlitch(ref, backup); // GLITCH
 }
 
 @riverpod

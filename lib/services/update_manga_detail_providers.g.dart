@@ -64,7 +64,7 @@ final class UpdateMangaDetailProvider
   }
 }
 
-String _$updateMangaDetailHash() => r'84bdbe8a8a2da1ca0f09c07a71e9a84dd547d22a';
+String _$updateMangaDetailHash() => r'635caf34200c6166d98e5b5e921fef29d9d16f49';
 
 final class UpdateMangaDetailFamily extends $Family
     with

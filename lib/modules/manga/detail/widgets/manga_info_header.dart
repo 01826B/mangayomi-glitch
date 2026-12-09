@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/modules/more/settings/detail_visibility_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/cover_hero_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/thumbnail_provider_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -329,7 +332,7 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
       child: ColoredBox(
         color: context.shiori.color.ink2,
         child: Image(
-          image: imageProvider,
+          image: thumbnailProviderGlitch(imageProvider), // GLITCH
           fit: BoxFit.cover,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -354,7 +357,7 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
             // The library cover lands here when the page opens.
             child: id == null
                 ? cover
-                : Hero(tag: coverHeroTag(id), child: cover),
+                : Hero(tag: coverHeroTag(id), flightShuttleBuilder: coverFlightShuttleGlitch, child: cover), // GLITCH
           ),
         ),
       ),
@@ -410,6 +413,7 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
           Expanded(child: widget.action),
           if (!widget.isLocalArchive) Expanded(child: _smartUpdateDays()),
           _action(),
+          if (widget.manga.itemType == ItemType.anime || !(ref.watch(hideDetailDiscoveryGlitchProvider).value ?? false)) // GLITCH
           Expanded(child: DetailExploreButton(manga: widget.manga)),
           if (!widget.isLocalArchive)
             Expanded(

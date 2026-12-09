@@ -16,7 +16,9 @@ class Environment {
   static bool get isRelease => configuration == 'release';
 
   /// Temporary directory where Rust build artifacts are placed.
-  static String get targetTempDir => _getEnv("CARGOKIT_TARGET_TEMP_DIR");
+  static String get targetTempDir =>
+      Platform.environment['CARGO_TARGET_DIR'] ??
+      _getEnv("CARGOKIT_TARGET_TEMP_DIR"); // GLITCH
 
   /// Final output directory where the build artifacts are placed.
   static String get outputDir => _getEnvPath('CARGOKIT_OUTPUT_DIR');

@@ -1,3 +1,4 @@
+import '../../../glitch/modules/mass_migration/services/migration_glitch.dart'; // GLITCH
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/eval/model/m_manga.dart';
 import 'package:mangayomi/models/changed.dart';
@@ -25,6 +26,15 @@ Future<void> migrateLibraryItem({
   required MManga preview,
   required Source destinationSource,
 }) async {
+  // GLITCH
+  if (await migrateLibraryItemGlitch(
+    oldManga,
+    selectedManga,
+    preview,
+    destinationSource,
+  )) {
+    return;
+  }
   final migrationSnapshot = await _captureMigrationSnapshot(
     ref: ref,
     oldManga: oldManga,

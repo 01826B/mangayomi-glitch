@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/novel_defaults_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/reader/novel_progress_glitch.dart'; // GLITCH
 import 'package:mangayomi/repositories/chapter_repository.dart';
 import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -14,7 +16,11 @@ class NovelReaderController extends _$NovelReaderController
   void build({required Chapter chapter}) {
     _sessionChapter = chapterRepository.resolveForReading(chapter);
     ref.onDispose(chapterRepository.retainForReading(this.chapter));
+    _progressGlitch = NovelProgressGlitch(this.chapter, incognito: incognitoMode); // GLITCH
+    ref.onDispose(_progressGlitch.close); // GLITCH
   }
+
+  late NovelProgressGlitch _progressGlitch; // GLITCH
 
   Chapter? _sessionChapter;
   @override
@@ -37,7 +43,7 @@ class NovelReaderController extends _$NovelReaderController
     if (personalReaderMode.isNotEmpty) {
       return personalReaderMode.first.readerMode;
     }
-    return ReaderMode.verticalContinuous;
+    return novelDefaultReaderModeGlitch(); // GLITCH
   }
 
   void setReaderMode(ReaderMode newReaderMode) {
@@ -64,13 +70,6 @@ class NovelReaderController extends _$NovelReaderController
   // ---------------------------------------------------------------------------
 
   void setChapterOffset(double newOffset, double maxOffset, bool save) {
-    if (incognitoMode) return;
-    final isRead = (newOffset / (maxOffset != 0 ? maxOffset : 1)) >= 0.9;
-    if (isRead || save) {
-      final ch = chapter;
-      ch.isRead = isRead;
-      ch.lastPageRead = (maxOffset != 0 ? newOffset / maxOffset : 0).toString();
-      chapterRepository.save(ch);
-    }
+    _progressGlitch.update(newOffset, maxOffset, immediate: save); // GLITCH
   }
 }

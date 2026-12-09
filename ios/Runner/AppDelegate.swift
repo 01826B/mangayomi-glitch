@@ -31,12 +31,22 @@ import UniformTypeIdentifiers
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    DownloadRuntimeGlitch.shared.register() // GLITCH
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
+    MetalFXChannelGlitch.shared.attach(messenger) // GLITCH
+    PageTranslateChannelGlitch.shared.attach(messenger) // GLITCH
+    AppleIntelligenceChannelGlitch.shared.attach(messenger) // GLITCH
+    PageOcrChannelGlitch.shared.attach(messenger) // GLITCH
+    ReservedRegionsChannelGlitch.shared.attach(messenger) // GLITCH
+    DuoSystemBarChannelGlitch.shared.attach(messenger) // GLITCH
+    BackgroundDownloadsGlitch.shared.attach(messenger) // GLITCH
+    CastActivityChannelGlitch.shared.attach(messenger) // GLITCH
+    MediaRemoteChannelGlitch.shared.attach(messenger) // GLITCH
 
     let mChannel = FlutterMethodChannel(
       name: "com.kodjodevf.mangayomi.libmtorrentserver",
@@ -166,6 +176,16 @@ import UniformTypeIdentifiers
         result(FlutterMethodNotImplemented)
       }
     })
+  }
+
+  // GLITCH
+  override func application(_ application: UIApplication,
+    handleEventsForBackgroundURLSession identifier: String,
+    completionHandler: @escaping () -> Void) {
+    if !BackgroundDownloadsGlitch.shared.handleEvents(identifier, completion: completionHandler) {
+      super.application(application, handleEventsForBackgroundURLSession: identifier,
+        completionHandler: completionHandler)
+    }
   }
 
   private func enableVolumeKeys() {

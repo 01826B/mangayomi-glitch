@@ -1,3 +1,8 @@
+import 'package:mangayomi/glitch/modules/anime/utils/subtitle_startup_glitch.dart'; // GLITCH
+import 'package:mangayomi/providers/l10n_providers.dart'; // GLITCH
+import 'package:mangayomi/eval/model/m_bridge.dart' show botToast; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/subtitle_sync_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/subtitle_tracks_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -11,12 +16,14 @@ import 'package:mangayomi/modules/anime/utils/video_prefs.dart';
 import 'package:mangayomi/modules/anime/widgets/tv_player_pills.dart';
 import 'package:mangayomi/utils/log/logger.dart';
 import 'package:media_kit/media_kit.dart';
+part '../../../glitch/modules/anime/mixins/anime_track_selection_glitch.dart'; // GLITCH
 
 /// Manages audio and subtitle track resolution, language preference matching,
 /// libmpv active track synchronization, audio decoder fallback recovery,
 /// and TV track option builders.
 mixin AnimeTrackSelectionMixin<T extends riv.ConsumerStatefulWidget>
     on riv.ConsumerState<T> {
+  final subtitleSyncGlitch = SubtitleSyncGlitch(); // GLITCH
   Player get trackPlayer;
   List<vid.Video> get trackVideos;
   vid.Video get firstVideoForTracks;
@@ -29,7 +36,14 @@ mixin AnimeTrackSelectionMixin<T extends riv.ConsumerStatefulWidget>
   ValueNotifier<VideoPrefs?> get selectedVideoPrefs;
   Future<void> openMediaFromTrackSelection(VideoPrefs prefs);
 
-  bool initSubtitleAndAudio = true;
+  final subtitleStartupGlitch = SubtitleStartupGlitch(); // GLITCH
+  bool _initSubtitleAndAudio = true;
+  bool get initSubtitleAndAudio => _initSubtitleAndAudio;
+  set initSubtitleAndAudio(bool value) {
+    _initSubtitleAndAudio = value;
+    if (value) subtitleStartupGlitch.reset(); // GLITCH
+  }
+
   SubtitleTrack? activeSubtitleTrack;
   AudioTrack? activeAudioTrack;
   final Set<String> _failedAudioTrackKeys = {};
@@ -38,59 +52,7 @@ mixin AnimeTrackSelectionMixin<T extends riv.ConsumerStatefulWidget>
   bool _audioFallbackInProgress = false;
   bool _audioFallbackErrorQueued = false;
 
-  void initializeDefaultSubtitleAndAudioTracks() {
-    if (!initSubtitleAndAudio) return;
-    initSubtitleAndAudio = false;
-    if (activeSubtitleTrack != null) {
-      try {
-        unawaited(setSubtitleTrack(activeSubtitleTrack!));
-      } catch (_) {}
-    } else if (!subtitlesOnByDefault) {
-      unawaited(setSubtitleTrack(SubtitleTrack.no()));
-    } else if (firstVideoForTracks.subtitles?.isNotEmpty ?? false) {
-      try {
-        final preferredSource = findPreferredSourceSubtitleTrack(
-          firstVideoForTracks.subtitles!,
-        );
-        final defaultTrack =
-            preferredSource ??
-            firstVideoForTracks.subtitles!.firstWhere(
-              (sub) => sub.label == defaultSubtitleLanguage,
-              orElse: () => firstVideoForTracks.subtitles!.first,
-            );
-        final file = defaultTrack.file ?? "";
-        final label = defaultTrack.label;
-        final track = (file.startsWith("http") || file.startsWith("file"))
-            ? SubtitleTrack.uri(file, title: label, language: label)
-            : SubtitleTrack.data(file, title: label, language: label);
-        unawaited(setSubtitleTrack(track));
-      } catch (_) {}
-    } else {
-      unawaited(syncActiveSubtitleTrackFromMpv());
-    }
-
-    if (activeAudioTrack != null) {
-      try {
-        unawaited(setAudioTrack(activeAudioTrack!));
-      } catch (_) {}
-    } else if (firstVideoForTracks.audios?.isNotEmpty ?? false) {
-      try {
-        final preferredSource = findPreferredSourceAudioTrack(
-          firstVideoForTracks.audios!,
-        );
-        final at = preferredSource ?? firstVideoForTracks.audios!.first;
-        final track = AudioTrack.uri(
-          at.file ?? "",
-          title: at.label,
-          language: at.label,
-        );
-        activeAudioTrack = track;
-        unawaited(setAudioTrack(track));
-      } catch (_) {}
-    } else {
-      unawaited(syncActiveAudioTrackFromMpv());
-    }
-  }
+  void initializeDefaultSubtitleAndAudioTracks() => _initializeDefaultTracksGlitch(); // GLITCH
 
   SubtitleTrack? get effectiveSubtitleTrack {
     if (activeSubtitleTrack != null && activeSubtitleTrack!.id == 'no') {
@@ -160,6 +122,10 @@ mixin AnimeTrackSelectionMixin<T extends riv.ConsumerStatefulWidget>
     SubtitleTrack? candidate,
     SubtitleTrack? effective,
   ) {
+    if (candidate != null && effective != null) {
+      return subtitleTracksGlitch(trackPlayer)
+          .selected(candidate, effective); // GLITCH
+    }
     if (candidate == null || effective == null) return false;
     if (candidate.id == 'auto' || candidate.id == 'no') return false;
     if (effective.id == 'auto' || effective.id == 'no') return false;
@@ -172,29 +138,12 @@ mixin AnimeTrackSelectionMixin<T extends riv.ConsumerStatefulWidget>
     return false;
   }
 
-  Future<void> syncActiveSubtitleTrackFromMpv() async {
-    if (!mounted) return;
-    try {
-      final active = await _activeSubtitleTrackFn();
-      if (!mounted) return;
-      if (active.id != 'auto') {
-        if (activeSubtitleTrack?.id != active.id ||
-            activeSubtitleTrack?.title != active.title ||
-            activeSubtitleTrack?.language != active.language) {
-          if (mounted) {
-            setState(() {
-              activeSubtitleTrack = active;
-            });
-          }
-        }
-      }
-    } catch (_) {}
-  }
+  Future<void> syncActiveSubtitleTrackFromMpv() => _syncActiveSubtitleTrackGlitch(); // GLITCH
 
-  Future<void> setSubtitleTrack(SubtitleTrack track) async {
-    activeSubtitleTrack = track;
-    await trackPlayer.setSubtitleTrack(track);
-  }
+  Future<void> setSubtitleTrack(
+    SubtitleTrack track, {
+    bool initialGlitch = false,
+  }) => _setSubtitleTrackGlitch(track, initialGlitch: initialGlitch); // GLITCH
 
   Future<SubtitleTrack> _activeSubtitleTrackFn() async {
     final selectedSub = trackPlayer.state.track.subtitle;

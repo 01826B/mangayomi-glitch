@@ -101,7 +101,8 @@ class SyncScreen extends ConsumerWidget {
                       icon: Symbols.sync_rounded,
                       title: l10n.sync_on,
                       value: syncPreference.syncOn,
-                      onChanged: !isLogged
+                      onChanged: !isLogged && !syncPreference.syncOn // GLITCH
+
                           ? null
                           : (value) {
                               ref

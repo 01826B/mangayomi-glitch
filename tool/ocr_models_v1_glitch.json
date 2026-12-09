@@ -1,0 +1,118 @@
+{
+  "apple-20": {
+    "size": 395573648,
+    "sha256": "f6316556b127871da53ba08f62a7e1c3d7987421708b4e1e92b303100bde15a1",
+    "files": {
+      "LICENSE.txt": {
+        "size": 366,
+        "sha256": "8de96f03fa306f9f8a1d3c00a8c2cf82b689a73d694ed815f0ffc54d94b77c17"
+      },
+      "config.json": {
+        "size": 131,
+        "sha256": "4227368a308219da773c1cd520566809698ac54dd7f153d142a5359e800b4ce2"
+      },
+      "det.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "fd66c5988f09bdbb2de5f1b023b1deb38a113406f21efbf3d4c7fb2aae2093a1"
+      },
+      "det.mlmodelc/coremldata.bin": {
+        "size": 371,
+        "sha256": "9549499c8dbc1c2f51fe3e8b2c0b1992001a8bb55d133699b1f940d6b9bf9fd2"
+      },
+      "det.mlmodelc/metadata.json": {
+        "size": 1962,
+        "sha256": "b5ea842bc276845d92a03daf70b7f018bc80668827e537f36a24df3d20ab9252"
+      },
+      "det.mlmodelc/model.mil": {
+        "size": 164065,
+        "sha256": "89a9660bf754459f968d4b4160f604fc2472fc400d7a713cb34ace86a0dc0d2a"
+      },
+      "det.mlmodelc/weights/weight.bin": {
+        "size": 2351104,
+        "sha256": "02ee7311668f8c4d456d595212875cd735abd42f1181bc81f692e8d8f23ced0d"
+      },
+      "nova_decode.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "d5e24068b63537968343bdd2f01043f6d8281731d33a864ede184a95c0ca06ca"
+      },
+      "nova_decode.mlmodelc/coremldata.bin": {
+        "size": 597,
+        "sha256": "8409940713b9e18a08077656a209c3b2d6b61e9eb77a21a110acd233d4ff9e9b"
+      },
+      "nova_decode.mlmodelc/metadata.json": {
+        "size": 4592,
+        "sha256": "75daa1d3697601d2ad921d0dd66cd37dcad84c04ecb88885159e0e2caa3e63a0"
+      },
+      "nova_decode.mlmodelc/model.mil": {
+        "size": 338594,
+        "sha256": "4d88940dafa3659dfbf292414332d9fa5d0b6b6659b8decc822200c6b3d0eb26"
+      },
+      "nova_decode.mlmodelc/weights/weight.bin": {
+        "size": 124081032,
+        "sha256": "7b227ecdf6bb479553b2f73983b72fb620e9fa7a3269a33676db173b57cd2ad7"
+      },
+      "nova_prefill.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "1ab693f860374e3ab53981fdfc281826fd5e864c5da7acf652fd83aa6efac56c"
+      },
+      "nova_prefill.mlmodelc/coremldata.bin": {
+        "size": 713,
+        "sha256": "1f47b6ea869ff272e46015705290eaca6b86f785b1cba5c9f82b026d17315532"
+      },
+      "nova_prefill.mlmodelc/metadata.json": {
+        "size": 5931,
+        "sha256": "40bb290989a2664eec69d1479d860d32dfbfc21ea99071bd61ea731e5d4a55dc"
+      },
+      "nova_prefill.mlmodelc/model.mil": {
+        "size": 690133,
+        "sha256": "54b0fb4520cf0e171dd6e1008a3ac5707daf134fd7a1b2cf6d70014d52e6d703"
+      },
+      "nova_prefill.mlmodelc/weights/weight.bin": {
+        "size": 301998152,
+        "sha256": "81b4cea48e4eecfc4f4d81923a0634bc404fb4cba23bf036577243ffc43dea7f"
+      },
+      "pos_embedding.bin": {
+        "size": 786432,
+        "sha256": "3ccaf8e1522519f21a04298eaaa51c06a6213de60f13f5ed01b0ed531d6b1275"
+      },
+      "vocab.json": {
+        "size": 240034,
+        "sha256": "1a14483d0063aa4351419203cf274ebcc1619fc178efa4e81f718000eea03e0e"
+      }
+    }
+  },
+  "android-21": {
+    "size": 398184159,
+    "sha256": "e83cfee6a97b3324e0059cb620a8d80f88f43eda4b3f8d05008467835974b569",
+    "files": {
+      "LICENSE.txt": {
+        "size": 366,
+        "sha256": "8de96f03fa306f9f8a1d3c00a8c2cf82b689a73d694ed815f0ffc54d94b77c17"
+      },
+      "config.json": {
+        "size": 131,
+        "sha256": "4227368a308219da773c1cd520566809698ac54dd7f153d142a5359e800b4ce2"
+      },
+      "det.onnx": {
+        "size": 4819576,
+        "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"
+      },
+      "nova_decode.onnx": {
+        "size": 124533246,
+        "sha256": "6a48f1d67e1f4c6b38f9aba5c825acd2e06e17a145c0f002a9829749ed988d75"
+      },
+      "nova_prefill.onnx": {
+        "size": 303049249,
+        "sha256": "e81f80a6c4fcc2e25252421023f479cddb8ad511297f16d9523611336b82941f"
+      },
+      "pos_embedding.bin": {
+        "size": 786432,
+        "sha256": "3ccaf8e1522519f21a04298eaaa51c06a6213de60f13f5ed01b0ed531d6b1275"
+      },
+      "vocab.json": {
+        "size": 240034,
+        "sha256": "1a14483d0063aa4351419203cf274ebcc1619fc178efa4e81f718000eea03e0e"
+      }
+    }
+  }
+}

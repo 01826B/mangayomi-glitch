@@ -1,0 +1,635 @@
+stages:
+  - test
+  - build
+  - deploy
+
+default:
+  tags: [docker]
+
+variables:
+  GIT_DEPTH: "20"
+  FLUTTER_VERSION: "3.50.1"
+  FLUTTER_HOME: "$CI_PROJECT_DIR/.flutter"
+  PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+  RUSTUP_HOME: "$CI_PROJECT_DIR/.rustup"
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g\ -XX:MaxMetaspaceSize=1024m -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false -Dkotlin.daemon.jvm.options=-Xmx1g"
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "trigger"
+    - if: '$CI_COMMIT_BRANCH == "glitch" && $CI_COMMIT_TITLE =~ /^chore\(glitch\): release /'
+
+.shell-tools: &shell-tools
+  FLUTTER_HOME: "$CI_BUILDS_DIR/mangayomi-glitch-tools/flutter"
+  PUB_CACHE: "$CI_BUILDS_DIR/mangayomi-glitch-tools/pub-cache"
+  CARGO_HOME: "$CI_BUILDS_DIR/mangayomi-glitch-tools/cargo"
+  RUSTUP_HOME: "$CI_BUILDS_DIR/mangayomi-glitch-tools/rustup"
+  GRADLE_USER_HOME: "$CI_BUILDS_DIR/mangayomi-glitch-tools/gradle"
+  JDK_DIR: "$CI_BUILDS_DIR/mangayomi-glitch-tools/jdk"
+  ANDROID_HOME: "$CI_BUILDS_DIR/mangayomi-glitch-tools/android-sdk"
+
+.setup_flutter:
+  script:
+    - apt-get update -qq && apt-get install -y -qq git curl xz-utils clang cmake ninja-build pkg-config python3 jq libgtk-3-dev liblzma-dev libgl1 > /dev/null
+    - !reference [.install_flutter_linux, script]
+
+.install_flutter_linux:
+  script:
+    - |
+      if ! python3 -c 'import json, os; assert json.load(open(os.environ["FLUTTER_HOME"] + "/bin/cache/flutter.version.json"))["frameworkVersion"] == os.environ["FLUTTER_VERSION"]' 2>/dev/null; then
+        echo "Installing Flutter $FLUTTER_VERSION"
+        rm -rf "$FLUTTER_HOME" "$CI_PROJECT_DIR/flutter"
+        curl -sSL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz" | tar -xJ -C "$CI_PROJECT_DIR"
+        mkdir -p "$(dirname "$FLUTTER_HOME")" && mv "$CI_PROJECT_DIR/flutter" "$FLUTTER_HOME"
+      fi
+    - export PATH="$FLUTTER_HOME/bin:$PATH"
+    - export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="*"
+    - flutter config --no-analytics > /dev/null
+    - flutter --version
+    - flutter pub get
+
+.flutter:
+  image:
+    name: golang:1.27.2-trixie
+    docker:
+      platform: linux/amd64
+  cache:
+    - key: flutter-$FLUTTER_VERSION
+      paths:
+        - .flutter/
+    - key: pub-$CI_COMMIT_REF_SLUG
+      paths:
+        - .pub-cache/
+  before_script:
+    - !reference [.setup_flutter, script]
+
+analyze:
+  extends: .flutter
+  stage: test
+  script:
+    - flutter analyze --no-pub
+
+test:
+  extends: .flutter
+  stage: test
+  timeout: 45m
+  script:
+    - dart run tool/prepare_test_database_glitch.dart "$CI_PROJECT_DIR/build/test-native/libisar.so"
+    - export LD_LIBRARY_PATH="$CI_PROJECT_DIR/build/test-native${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    - flutter test --no-pub --concurrency=2
+    - cd packages/shiori && flutter pub get && flutter test --no-pub && cd ../..
+    - python3 tool/test_source_archive_glitch.py
+    - python3 tool/test_feather_source_glitch.py
+    - python3 tool/test_build_dependency_glitch.py
+    - python3 tool/test_testflight_upload_glitch.py
+
+cast-receiver-check:
+  stage: test
+  image: node:22-alpine
+  script:
+    - node --test test/glitch/services/cast/receiver_glitch_test.mjs
+
+apple-native-check:
+  stage: test
+  tags: [macos]
+  resource_group: macos-shell-runner
+  variables:
+    <<: *shell-tools
+    GIT_CLEAN_FLAGS: -ffdx -e .dart_tool -e .gems
+  script:
+    - bash tool/check_ios_downloads_glitch.sh
+    - bash tool/check_apple_image_decoder_glitch.sh
+    - swiftc native_glitch/apple/AppleIntelligenceGlitch.swift tool/check_apple_intelligence_glitch.swift -o /tmp/check-apple-intelligence-glitch-$CI_JOB_ID
+    - /tmp/check-apple-intelligence-glitch-$CI_JOB_ID
+    - rm /tmp/check-apple-intelligence-glitch-$CI_JOB_ID
+    - python3 tool/test_desktop_update_glitch.py
+    - python3 tool/test_apple_symbols_glitch.py
+
+# GLITCH
+live-sync-integration:
+  extends: .flutter
+  stage: test
+  services:
+    - name: postgres:17
+      alias: postgres
+    - name: registry.codeflation.com/april/mangayomi-livesync:v0.7.20
+      alias: livesync
+  variables:
+    FF_NETWORK_PER_BUILD: "true"
+    POSTGRES_USER: livesync
+    POSTGRES_PASSWORD: integration-test-only
+    POSTGRES_DB: livesync_test
+    DATABASE_URL: postgres://livesync:integration-test-only@postgres:5432/livesync_test?sslmode=disable
+    PUBLIC_URL: http://livesync:8080
+    ALLOW_INSECURE_HTTP: "true"
+    LIVE_SYNC_URL: http://livesync:8080
+  script:
+    - bash tool/test_live_sync_integration_glitch.sh
+  rules:
+    - when: manual
+      allow_failure: true
+
+.android-signing:
+  script:
+    - |
+      if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+        echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+        {
+          echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+          echo "keyPassword=$ANDROID_KEY_PASSWORD"
+          echo "keyAlias=${ANDROID_KEY_ALIAS:-glitch}"
+          echo "storeFile=upload-keystore.jks"
+        } > android/key.properties
+        echo "Release signing: using the upload keystore (alias ${ANDROID_KEY_ALIAS:-glitch})"
+      else
+        if [ -n "$CI_COMMIT_TAG" ]; then echo "Release signing: keystore variables not set on a tag pipeline"; exit 1; fi
+        echo "Release signing: keystore variables not set, APK will be signed with the debug key"
+      fi
+
+.android-package:
+  script:
+    - python3 tool/check_android_npu_glitch.py build/app/outputs/flutter-apk/app-*glitch-release.apk
+    - |
+      cd build/app/outputs/flutter-apk
+      REF="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
+      for f in app-*glitch-release.apk; do
+
+        ABI="${f#app-}"; ABI="${ABI%-glitch-release.apk}"; ABI="${ABI%glitch-release.apk}"; ABI="${ABI:-universal}"
+        mv "$f" "mangayomi-glitch-$REF-android-$ABI.apk"
+        "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "mangayomi-glitch-$REF-android-$ABI.apk" | grep -E 'Signer .* certificate (DN|SHA-256)' || true
+      done
+      ls -la mangayomi-glitch-*.apk
+
+pages:
+  stage: deploy
+  image: alpine:3.20
+  resource_group: glitch-pages
+  dependencies:
+    - build-android
+    - build-macos
+    - build-ios
+    - build-windows
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    - apk add --no-cache jq python3 git > /dev/null
+    - mkdir -p public
+    - python3 tool/package_upscale_models_glitch.py public/models/1
+    - python3 tool/fetch_ocr_models_glitch.py public/models/1 # GLITCH
+    - python3 tool/package_npu_glitch.py public/npu
+    - cp -R web/cast_glitch public/cast
+    - mkdir -p public/livesync-server && cp livesync-server/.env livesync-server/compose.yaml public/livesync-server/
+    - cp build/app/outputs/flutter-apk/mangayomi-glitch-*.apk public/
+    - cp mangayomi-glitch-*-macos.zip mangayomi-glitch-*-macos.dmg mangayomi-glitch-*-ios-unsigned.ipa mangayomi-glitch-*-windows-x64.zip public/
+    - cp ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png public/icon.png
+    - |
+      REF="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
+      sh tool/source_archive_glitch.sh public "$REF"
+      VERSION=$(sed -n 's/^version:[[:space:]]*\([^ #]*\).*/\1/p' pubspec.yaml)
+      NAME="${VERSION%%+*}"; BUILD="${VERSION##*+}"
+      BASE="$CI_PAGES_URL"
+      ASSETS=$(ls public | grep -v -e '^index.html$' -e '^latest.json$' -e '^altstore.json$' -e '^feather.json$' -e '^icon.png$' -e '^cast$' -e '^models$' -e '^npu$' -e '^livesync-server$' -e '\.dmg$' -e '-source\.zip$' | jq -R --arg base "$BASE" '$base + "/" + .' | jq -s .)
+      PACKAGES=$(sh tool/desktop_update_feed_glitch.sh public "$BASE")
+      jq -n --arg version "$NAME" --argjson build "$BUILD" --arg tag "$REF" \
+        --arg sha "$CI_COMMIT_SHA" --arg html "$BASE/" \
+        --argjson assets "$ASSETS" --argjson packages "$PACKAGES" \
+        '{version: $version, buildNumber: $build, tag: $tag, commit: $sha, htmlUrl: $html, assets: $assets, packages: $packages, publishedAt: (now | todate)}' \
+        > public/latest.json
+      sh tool/altstore_source_glitch.sh public "$BASE" "$NAME" "$BUILD" > public/altstore.json
+      sh tool/feather_source_glitch.sh public/altstore.json > public/feather.json # GLITCH
+      OBTAINIUM=$(jq -nr --arg base "$BASE" '
+        {id: "com.kodjodevf.mangayomi.glitch", url: ($base + "/latest.json"), author: "", name: "Mangayomi Glitch", preferredApkIndex: 0,
+         additionalSettings: ({intermediateLink: [{customLinkFilterRegex: "-android-[^/]*\\.apk$", autoLinkFilterByArch: false}],
+                               directAPKLink: true, versionExtractionRegEx: "-v([^/]+)-android-[^/]*\\.apk$", matchGroupToUse: "$1"} | tojson),
+         overrideSource: "HTML"}
+        | "https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/" + (tojson | @uri)')
+      sh tool/pages_index_glitch.sh public "$BASE" "$NAME" "$OBTAINIUM"
+      cat public/latest.json
+  artifacts:
+    paths:
+      - public
+
+.setup_jdk_linux:
+  script:
+    - export JDK_DIR="${JDK_DIR:-$CI_PROJECT_DIR/.jdk}"
+    - |
+      if [ ! -x "$JDK_DIR/bin/javac" ]; then
+        echo "Installing Temurin JDK 21 (Linux x64)"
+        rm -rf "$JDK_DIR" && mkdir -p "$JDK_DIR"
+        curl -sSL -o /tmp/jdk21.tar.gz "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse"
+        tar -xzf /tmp/jdk21.tar.gz -C "$JDK_DIR" --strip-components=1 && rm -f /tmp/jdk21.tar.gz
+      fi
+    - export JAVA_HOME="$JDK_DIR"
+    - export PATH="$JAVA_HOME/bin:$PATH"
+    - javac -version
+    - flutter config --jdk-dir "$JAVA_HOME" > /dev/null
+
+.setup_android_sdk_linux:
+  script:
+    - export ANDROID_HOME="${ANDROID_HOME:-$CI_PROJECT_DIR/.android-sdk}" ANDROID_SDK_ROOT="$ANDROID_HOME"
+    - |
+      if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+        echo "Installing Android commandline-tools"
+        rm -rf "$ANDROID_HOME" && mkdir -p "$ANDROID_HOME/cmdline-tools"
+        curl -sSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip"
+        unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools" && rm -f /tmp/cmdline-tools.zip
+        mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      fi
+    - export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+    - yes | sdkmanager --licenses > /dev/null 2>&1 || true
+    - sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" > /dev/null
+    - flutter config --android-sdk "$ANDROID_HOME" > /dev/null
+
+.setup_mac:
+  script:
+    - export PATH="$FLUTTER_HOME/bin:$CARGO_HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+    - xcodebuild -version
+    - |
+      if ! command -v pod >/dev/null 2>&1; then
+        if command -v brew >/dev/null 2>&1; then
+          brew install cocoapods
+        else
+          export GEM_HOME="$CI_PROJECT_DIR/.gems"
+          export PATH="$GEM_HOME/bin:$PATH"
+          [ -x "$GEM_HOME/bin/pod" ] || gem install cocoapods --no-document
+        fi
+      fi
+    - pod --version
+    - |
+      if ! python3 -c 'import json, os; assert json.load(open(os.environ["FLUTTER_HOME"] + "/bin/cache/flutter.version.json"))["frameworkVersion"] == os.environ["FLUTTER_VERSION"]' 2>/dev/null; then
+        echo "Installing Flutter $FLUTTER_VERSION (macOS arm64)"
+        rm -rf "$FLUTTER_HOME" "$CI_PROJECT_DIR/flutter"
+        curl -sSL -o /tmp/flutter_macos.zip "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_${FLUTTER_VERSION}-stable.zip"
+        unzip -q /tmp/flutter_macos.zip -d "$CI_PROJECT_DIR" && rm -f /tmp/flutter_macos.zip
+        mkdir -p "$(dirname "$FLUTTER_HOME")" && mv "$CI_PROJECT_DIR/flutter" "$FLUTTER_HOME"
+      fi
+    - export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="*"
+    - test "$(command -v flutter)" = "$FLUTTER_HOME/bin/flutter" # GLITCH
+    - flutter config --no-analytics > /dev/null
+    - |
+      if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
+        curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+      fi
+    - flutter --version && flutter pub get
+
+.setup_jdk_mac:
+  script:
+    - export JDK_DIR="${JDK_DIR:-$CI_PROJECT_DIR/.jdk}"
+    - |
+      if [ ! -x "$JDK_DIR/Contents/Home/bin/javac" ]; then
+        echo "Installing Temurin JDK 21 (macOS arm64)"
+        rm -rf "$JDK_DIR" && mkdir -p "$JDK_DIR"
+        curl -sSL -o /tmp/jdk21.tar.gz "https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse"
+        tar -xzf /tmp/jdk21.tar.gz -C "$JDK_DIR" --strip-components=1 && rm -f /tmp/jdk21.tar.gz
+      fi
+    - export JAVA_HOME="$JDK_DIR/Contents/Home"
+    - export PATH="$JAVA_HOME/bin:$PATH"
+    - javac -version
+
+    - flutter config --jdk-dir "$JAVA_HOME" > /dev/null
+
+.setup_android_sdk_mac:
+  script:
+    - export ANDROID_HOME="${ANDROID_HOME:-$CI_PROJECT_DIR/.android-sdk}" ANDROID_SDK_ROOT="$ANDROID_HOME"
+    - |
+      if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+        echo "Installing Android commandline-tools"
+        rm -rf "$ANDROID_HOME" && mkdir -p "$ANDROID_HOME/cmdline-tools"
+        curl -sSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-mac-13114758_latest.zip"
+        unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools" && rm -f /tmp/cmdline-tools.zip
+        mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      fi
+    - export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+    - yes | sdkmanager --licenses > /dev/null 2>&1 || true
+    - sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+    - flutter config --android-sdk "$ANDROID_HOME" > /dev/null
+
+.release-rules:
+  rules:
+    - if: $CI_COMMIT_TAG
+
+    - if: $CI_PIPELINE_SOURCE == "api" && $BUILD_JOB == $CI_JOB_NAME
+    - when: manual
+      allow_failure: true
+
+.release-ref:
+  script:
+    - export REF="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
+
+.cargo-target-cache:
+  script:
+    - export CARGO_TARGET_DIR="$CI_BUILDS_DIR/mangayomi-glitch-cargo-target"
+    - mkdir -p "$CARGO_TARGET_DIR"
+    - |
+      SIZE=$(du -sm "$CARGO_TARGET_DIR" | cut -f1)
+      if [ -n "$CLEAN_BUILD" ] || [ "$SIZE" -gt 20480 ]; then rm -rf "$CARGO_TARGET_DIR"; SIZE=0; fi
+      echo "cargo target cache $CARGO_TARGET_DIR: $SIZE MB"
+
+build-macos:
+  extends: .release-rules
+  stage: build
+  tags: [macos]
+  resource_group: macos-shell-runner
+  timeout: 2h
+  variables:
+    <<: *shell-tools
+    GIT_CLEAN_FLAGS: -ffdx -e .dart_tool -e .gems
+  script:
+    - !reference [.release-ref, script]
+    - !reference [.setup_mac, script]
+    - !reference [.cargo-target-cache, script]
+    - lipo macos/Frameworks/libmtorrentserver.dylib -thin arm64 -output macos/Frameworks/libmtorrentserver.dylib
+    - FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release
+    - sh tool/sign_macos_glitch.sh "build/macos/Build/Products/Release/Mangayomi Glitch.app"
+    - ditto -c -k --keepParent "build/macos/Build/Products/Release/Mangayomi Glitch.app" "mangayomi-glitch-$REF-macos.zip"
+    - sh tool/package_macos_glitch.sh "build/macos/Build/Products/Release/Mangayomi Glitch.app" "mangayomi-glitch-$REF-macos.dmg"
+    - ls -la mangayomi-glitch-*-macos.zip mangayomi-glitch-*-macos.dmg
+  artifacts:
+    name: "mangayomi-glitch-$CI_COMMIT_REF_SLUG-macos"
+    paths:
+      - mangayomi-glitch-*-macos.zip
+      - mangayomi-glitch-*-macos.dmg
+    expire_in: 30 days
+
+build-ios:
+  extends: .release-rules
+  stage: build
+  tags: [macos]
+  resource_group: macos-shell-runner
+  timeout: 2h
+  variables:
+    <<: *shell-tools
+    GIT_CLEAN_FLAGS: -ffdx -e .dart_tool -e .gems
+  script:
+    - !reference [.release-ref, script]
+    - !reference [.setup_mac, script]
+    - !reference [.setup_jdk_mac, script]
+    - DISPLAY_VERSION=$(sed -n 's/^version:[[:space:]]*\([0-9.]*\).*/\1/p' pubspec.yaml)
+    - BUILD_NUMBER=$(sed -n 's/^version:[[:space:]]*[^+]*+\([0-9]*\).*/\1/p' pubspec.yaml)
+    - !reference [.cargo-target-cache, script]
+    - rm -rf "$RUSTUP_HOME/downloads" && rustup target add aarch64-apple-ios
+    - flutter build ios --release --no-codesign --build-name="$DISPLAY_VERSION" --build-number="$BUILD_NUMBER"
+    - |
+      (
+        cd build/ios/iphoneos
+        rm -rf Payload && mkdir Payload && cp -R Runner.app Payload/
+        zip -qr "$CI_PROJECT_DIR/mangayomi-glitch-$REF-ios-unsigned.ipa" Payload
+      )
+    - ls -la mangayomi-glitch-*-ios-unsigned.ipa
+  artifacts:
+    name: "mangayomi-glitch-$CI_COMMIT_REF_SLUG-ios"
+    paths:
+      - mangayomi-glitch-*-ios-unsigned.ipa
+    expire_in: 30 days
+
+build-android-macos:
+  stage: build
+  tags: [macos]
+  resource_group: macos-shell-runner
+  timeout: 2h
+  variables:
+    TARGET_PLATFORM: android-arm,android-arm64
+    GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g\ -XX:MaxMetaspaceSize=1g -Dorg.gradle.workers.max=4"
+    <<: *shell-tools
+    GIT_CLEAN_FLAGS: -ffdx -e .dart_tool -e .gems
+  script:
+    - !reference [.release-ref, script]
+    - !reference [.setup_mac, script]
+    - !reference [.setup_jdk_mac, script]
+    - !reference [.setup_android_sdk_mac, script]
+    - !reference [.android-signing, script]
+    - !reference [.cargo-target-cache, script]
+    - rm -rf "$RUSTUP_HOME/downloads" && rustup target add aarch64-linux-android armv7-linux-androideabi
+    - flutter build apk --flavor glitch --release --target-platform "$TARGET_PLATFORM" # GLITCH
+    - !reference [.android-package, script]
+  after_script:
+    - rm -f android/key.properties android/app/upload-keystore.jks
+  artifacts:
+    name: "mangayomi-glitch-$CI_COMMIT_REF_SLUG-android-macos"
+    paths:
+      - build/app/outputs/flutter-apk/mangayomi-glitch-*.apk
+    expire_in: 30 days
+  rules:
+    - when: manual
+      allow_failure: true
+
+build-android:
+  extends: .release-rules
+  stage: build
+  tags: [linux]
+  resource_group: linux-shell-runner
+  timeout: 3h
+  variables:
+    TARGET_PLATFORM: android-arm,android-arm64
+    GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g\ -XX:MaxMetaspaceSize=1g -Dorg.gradle.workers.max=4"
+    <<: *shell-tools
+    GIT_CLEAN_FLAGS: -ffdx -e .dart_tool
+  script:
+    - uname -m && id && nproc && free -g | head -2
+    - |
+      for tool in git curl tar xz unzip python3; do
+        command -v "$tool" > /dev/null || { echo "호스트에 $tool 이 없습니다. 러너 호스트에 설치해 주세요."; exit 1; }
+      done
+    - !reference [.release-ref, script]
+    - export PATH="$CARGO_HOME/bin:$FLUTTER_HOME/bin:$PATH"
+    - !reference [.install_flutter_linux, script]
+    - !reference [.setup_jdk_linux, script]
+    - !reference [.setup_android_sdk_linux, script]
+    - |
+      if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
+        curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+      fi
+    - !reference [.cargo-target-cache, script]
+    - rm -rf "$RUSTUP_HOME/downloads" && rustup target add aarch64-linux-android armv7-linux-androideabi
+    - !reference [.android-signing, script]
+    - python3 tool/test_build_dependency_glitch.py
+    - python3 tool/download_build_dependency_glitch.py android
+    - flutter build apk --flavor glitch --release --target-platform "$TARGET_PLATFORM" # GLITCH
+    - !reference [.android-package, script]
+  after_script:
+    - rm -f android/key.properties android/app/upload-keystore.jks
+  artifacts:
+    name: "mangayomi-glitch-$CI_COMMIT_REF_SLUG-android"
+    paths:
+      - build/app/outputs/flutter-apk/mangayomi-glitch-*.apk
+    expire_in: 30 days
+
+build-windows:
+  extends: .release-rules
+  stage: build
+  resource_group: glitch-windows-build
+  tags: [windows]
+  timeout: 2h
+  hooks:
+    pre_get_sources_script:
+
+      - git config --global core.longPaths true
+      - Get-Process | Where-Object { $_.ProcessName -in @("cargo", "rustc", "link", "cl", "build_tool_runner", "dart", "flutter_tester") } | Stop-Process -Force -ErrorAction SilentlyContinue
+  variables:
+    CARGOKIT_VERBOSE: '1' # GLITCH
+    FLUTTER_HOME: 'C:\flutter-ci\flutter'
+    PUB_CACHE: 'C:\flutter-ci\pub-cache'
+    GIT_CLEAN_FLAGS: -ffdx -e .flutter-unzip -e .flutter -e .cargo -e .rustup -e .dart_tool -e build
+    CMAKE_BUILD_PARALLEL_LEVEL: '4'
+    CL: /MP
+  script:
+    - $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
+    - $REF = if ($env:CI_COMMIT_TAG) { $env:CI_COMMIT_TAG } else { $env:CI_COMMIT_SHORT_SHA }
+    - $env:PATH = "$env:CARGO_HOME\bin;$env:FLUTTER_HOME\bin;$env:PATH"
+    - $env:GIT_CONFIG_COUNT = "1"; $env:GIT_CONFIG_KEY_0 = "safe.directory"; $env:GIT_CONFIG_VALUE_0 = "*"
+    - foreach ($d in ".flutter-unzip", ".flutter") { if (Test-Path "$env:CI_PROJECT_DIR\$d") { cmd /c rmdir /s /q "$env:CI_PROJECT_DIR\$d" } }
+    - Get-Process | Where-Object { $_.ProcessName -in @("dart", "flutter_tester") } | Stop-Process -Force -ErrorAction SilentlyContinue
+    - |
+      $vjson = "$env:FLUTTER_HOME\bin\cache\flutter.version.json"
+      $installed = if ((Test-Path "$env:FLUTTER_HOME\bin\flutter.bat") -and (Test-Path $vjson)) { (Get-Content $vjson -Raw | ConvertFrom-Json).frameworkVersion } else { "" }
+      if ($installed -ne $env:FLUTTER_VERSION) {
+        Write-Host "Installing Flutter $env:FLUTTER_VERSION (Windows x64) into $env:FLUTTER_HOME (found: '$installed')"
+        $root = Split-Path $env:FLUTTER_HOME -Parent
+        if (Test-Path "$env:FLUTTER_HOME") { cmd /c rmdir /s /q "$env:FLUTTER_HOME"; if (Test-Path "$env:FLUTTER_HOME") { throw "could not remove $env:FLUTTER_HOME (files locked?)" } }
+        New-Item -ItemType Directory -Force -Path $root | Out-Null
+        $zip = Join-Path $root "flutter_windows.zip"
+        try {
+          Invoke-WebRequest -Uri "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$($env:FLUTTER_VERSION)-stable.zip" -OutFile $zip
+          tar -xf $zip -C $root
+          if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
+        } catch {
+          Write-Host "Flutter install failed: $_"
+          throw
+        } finally {
+          Remove-Item -Force $zip -ErrorAction SilentlyContinue
+        }
+        & "$env:FLUTTER_HOME\bin\flutter.bat" --version | Out-Null
+      }
+    - |
+      if (-not (Test-Path "$env:CARGO_HOME\bin\cargo.exe")) {
+        Write-Host "Installing rustup (x86_64-pc-windows-msvc)"
+        $ri = Join-Path $env:TEMP "rustup-init.exe"
+        Invoke-WebRequest -Uri "https://win.rustup.rs/x86_64" -OutFile $ri
+        & $ri -y --profile minimal --no-modify-path --default-host x86_64-pc-windows-msvc
+        Remove-Item -Force $ri -ErrorAction SilentlyContinue
+      }
+
+      $prevEap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+      $sysroot = (& rustup run stable rustc --print sysroot 2>$null | Select-Object -Last 1)
+      $std = if ($sysroot) { Get-ChildItem "$sysroot\lib\rustlib\x86_64-pc-windows-msvc\lib" -Filter "libstd-*.rlib" -ErrorAction SilentlyContinue } else { $null }
+      $ErrorActionPreference = $prevEap
+      if (-not $std) {
+        Write-Host "Rust stable toolchain is missing or broken (sysroot='$sysroot'); reinstalling"
+
+        $ErrorActionPreference = "Continue"
+        foreach ($d in "toolchains\stable-x86_64-pc-windows-msvc", "update-hashes\stable-x86_64-pc-windows-msvc") {
+          $path = Join-Path $env:RUSTUP_HOME $d
+          if (Test-Path $path -PathType Container) { cmd /c "rmdir /s /q `"$path`" 2>nul" }
+          if (Test-Path $path) { Remove-Item -Recurse -Force $path -ErrorAction SilentlyContinue }
+          if (Test-Path $path) { throw "could not remove $path (files locked?)" }
+        }
+        cmd /c "rustup toolchain install stable --profile minimal --no-self-update 2>&1"
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $prevEap
+        if ($code -ne 0) { throw "rustup toolchain install failed with exit code $code" }
+      }
+    - |
+      $nugetDir = Join-Path (Split-Path $env:FLUTTER_HOME -Parent) "nuget"
+      if (-not (Test-Path "$nugetDir\nuget.exe")) {
+        New-Item -ItemType Directory -Force -Path $nugetDir | Out-Null
+        Invoke-WebRequest -Uri "https://dist.nuget.org/win-x86-commandline/latest/nuget.exe" -OutFile "$nugetDir\nuget.exe"
+      }
+      $env:PATH = "$nugetDir;$env:PATH"
+    - |
+      $pythonDir = Join-Path (Split-Path $env:FLUTTER_HOME -Parent) "python-3.13.7"
+      if (-not (Test-Path "$pythonDir\python.exe")) {
+        $pythonZip = Join-Path $env:TEMP "python-3.13.7-embed-amd64.zip"
+        Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.13.7/python-3.13.7-embed-amd64.zip" -OutFile $pythonZip
+        if ((Get-FileHash $pythonZip -Algorithm SHA256).Hash -ne "f6cca216a359be84797cabb54149ce5e062afb16cc7567eb7fc51cacb2d86b65") { throw "Python archive checksum mismatch" }
+        Expand-Archive -Path $pythonZip -DestinationPath $pythonDir -Force
+        Remove-Item $pythonZip
+      }
+      $env:PATH = "$pythonDir;$env:PATH"
+      python --version
+    - $nugetInfo = nuget help; $nugetInfo[0]
+    - flutter config --no-analytics | Out-Null
+    - flutter --version; cargo --version
+    - flutter doctor -v
+    # GLITCH
+    - if ($env:PUB_CACHE_REPAIR) { flutter pub cache repair }
+    - cmd /c "flutter pub get || flutter pub get"
+    - |
+
+      $env:CARGO_BUILD_JOBS = 2
+    - powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tool/test_desktop_update_glitch.ps1
+    - python tool/test_build_dependency_glitch.py
+    - python tool/download_build_dependency_glitch.py windows
+    - |
+      $env:CARGO_TARGET_DIR = "$env:CI_BUILDS_DIR\mangayomi-glitch-cargo-target"
+      $size = [int]((Get-ChildItem $env:CARGO_TARGET_DIR, build -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB)
+      if ($env:CLEAN_BUILD -or $size -gt 20480) { foreach ($d in $env:CARGO_TARGET_DIR, "build") { if (Test-Path $d) { cmd /c rmdir /s /q $d } }; $size = 0 }
+      if (Test-Path build\windows\x64\runner\Release) { cmd /c rmdir /s /q build\windows\x64\runner\Release }
+      Write-Host "cargo target + build cache ${env:CARGO_TARGET_DIR}: $size MB"
+    - |
+      cmd /c "flutter build windows --release -v > windows-build-glitch.log 2>&1"
+      $buildResult = $LASTEXITCODE
+      Get-Content windows-build-glitch.log -Tail 100
+      if ($buildResult -ne 0) { exit $buildResult }
+    - python tool/test_upscale_shutdown_glitch.py build/windows/x64/runner/Release/rust_lib_mangayomi.dll
+    - Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "mangayomi-glitch-$REF-windows-x64.zip" -Force
+    - Get-ChildItem mangayomi-glitch-*-windows-x64.zip
+  artifacts:
+    name: "mangayomi-glitch-$CI_COMMIT_REF_SLUG-windows"
+    when: always
+    paths:
+      - windows-build-glitch.log
+      - mangayomi-glitch-*-windows-x64.zip
+    expire_in: 30 days
+
+windows-update-check:
+  stage: test
+  variables:
+    CARGOKIT_VERBOSE: '1' # GLITCH
+    FLUTTER_HOME: 'C:\flutter-ci\flutter'
+  tags: [windows]
+  resource_group: glitch-windows-build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: manual
+      allow_failure: true
+  script:
+    - '& "$env:FLUTTER_HOME\bin\cache\dart-sdk\bin\dart.exe" tool/test_desktop_update_launch_glitch.dart'
+    - powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tool/test_desktop_update_glitch.ps1
+
+publish-release:
+  stage: deploy
+  image: registry.gitlab.com/gitlab-org/cli:v1.58.0
+  needs:
+    - job: pages
+      artifacts: false
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    - sh tool/release_notes_glitch.sh "$CI_COMMIT_TAG"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: 'Mangayomi Glitch $CI_COMMIT_TAG'
+    description: 'release-notes-glitch.txt'
+    assets:
+      links:
+        - name: 'mangayomi-glitch-$CI_COMMIT_TAG-android-universal.apk'
+          url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-android-universal.apk'
+          link_type: package
+        - name: 'mangayomi-glitch-$CI_COMMIT_TAG-ios-unsigned.ipa'
+          url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-ios-unsigned.ipa'
+          link_type: package
+        - name: 'mangayomi-glitch-$CI_COMMIT_TAG-macos.zip'
+          url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-macos.zip'
+          link_type: package
+        - name: 'mangayomi-glitch-$CI_COMMIT_TAG-macos.dmg'
+          url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-macos.dmg'
+          link_type: package
+        - name: 'mangayomi-glitch-$CI_COMMIT_TAG-windows-x64.zip'
+          url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-windows-x64.zip'
+          link_type: package
+        - name: 'mangayomi-glitch-$CI_COMMIT_TAG-source.zip'
+          url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-source.zip'
+          link_type: package

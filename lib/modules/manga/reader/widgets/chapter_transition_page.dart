@@ -1,3 +1,5 @@
+import "package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart"; // GLITCH
+import '../../../../glitch/modules/manga/reader/widgets/chapter_transition_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +23,7 @@ import 'package:mangayomi/repositories/download_repository.dart';
 /// through the page's tap zones; chapters are named as in the series'
 /// list; and a gap in the numbering is flagged on the next chapter.
 class ChapterTransitionPage extends ConsumerWidget {
+  final VoidCallback? onPreviousGlitch, onNextGlitch; // GLITCH
   final Chapter currentChapter;
   final Chapter? nextChapter;
   final String mangaName;
@@ -28,6 +31,7 @@ class ChapterTransitionPage extends ConsumerWidget {
 
   const ChapterTransitionPage({
     super.key,
+    this.onPreviousGlitch, this.onNextGlitch, // GLITCH
     required this.currentChapter,
     required this.nextChapter,
     required this.mangaName,
@@ -36,6 +40,8 @@ class ChapterTransitionPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final preparationGlitch = ReaderChapterTurnGlitch.of(context)?.boundary?.call(currentChapter, nextChapter); // GLITCH
+    if (preparationGlitch != null) return ReaderInteractiveRegion(child: preparationGlitch); // GLITCH
     // Rebuilt when the series switches between titles and numbers; the
     // names below read the choice.
     ref.watch(chapterNumberDisplayProvider);
@@ -106,6 +112,7 @@ class ChapterTransitionPage extends ConsumerWidget {
             color: context.shiori.color.accentInk,
           ),
           const SizedBox(height: ShioriSpace.s24),
+          if (showChapterEndHeadingGlitch) // GLITCH
           Text(
             l10n.end_of_chapter,
             style: context.shiori.text.screenTitle.copyWith(
@@ -113,10 +120,11 @@ class ChapterTransitionPage extends ConsumerWidget {
             ),
             textAlign: TextAlign.center,
           ),
+          if (showChapterEndHeadingGlitch) // GLITCH
           const SizedBox(height: ShioriSpace.s16),
           _buildChapterCard(
             context,
-            label: l10n.chapter_completed,
+            label: previousChapterLabelGlitch(context), // GLITCH
             name: _name(context, currentChapter),
             isPrimary: false,
           ),
@@ -143,7 +151,7 @@ class ChapterTransitionPage extends ConsumerWidget {
             _action(context),
             const SizedBox(height: ShioriSpace.s12),
             Text(
-              l10n.continue_to_next_chapter,
+              onPreviousGlitch != null ? l10n.previous_chapter : l10n.continue_to_next_chapter, // GLITCH
               style: context.shiori.caption,
               textAlign: TextAlign.center,
             ),
@@ -172,7 +180,7 @@ class ChapterTransitionPage extends ConsumerWidget {
     // For RTL: [next] ← [current]
     final Widget currentCard = _buildChapterCard(
       context,
-      label: l10n.chapter_completed,
+      label: previousChapterLabelGlitch(context), // GLITCH
       name: _name(context, currentChapter),
       isPrimary: false,
     );
@@ -208,6 +216,7 @@ class ChapterTransitionPage extends ConsumerWidget {
           color: context.shiori.color.accentInk,
         ),
         const SizedBox(height: ShioriSpace.s16),
+        if (showChapterEndHeadingGlitch) // GLITCH
         Text(
           l10n.end_of_chapter,
           style: context.shiori.text.screenTitle.copyWith(
@@ -215,6 +224,7 @@ class ChapterTransitionPage extends ConsumerWidget {
           ),
           textAlign: TextAlign.center,
         ),
+        if (showChapterEndHeadingGlitch) // GLITCH
         const SizedBox(height: ShioriSpace.s24),
         Center(
           child: ConstrainedBox(
@@ -246,7 +256,7 @@ class ChapterTransitionPage extends ConsumerWidget {
         const SizedBox(height: ShioriSpace.s12),
         Text(
           nextChapter != null
-              ? l10n.continue_to_next_chapter
+              ? (onPreviousGlitch != null ? l10n.previous_chapter : l10n.continue_to_next_chapter) // GLITCH
               : l10n.return_to_the_list_of_chapters,
           style: context.shiori.caption,
           textAlign: TextAlign.center,
@@ -274,6 +284,8 @@ class ChapterTransitionPage extends ConsumerWidget {
 
   /// Opens the next chapter, as reaching the end of this page would.
   void _openNext(BuildContext context) {
+    final turn = ReaderChapterTurnGlitch.of(context); // GLITCH
+    if (turn != null) { turn.turn(true); return; } // GLITCH
     ReaderChapterNavigation.markNavigatingToChapter();
     pushReplacementMangaReaderView(context: context, chapter: nextChapter!);
   }
@@ -286,9 +298,9 @@ class ChapterTransitionPage extends ConsumerWidget {
       child: Center(
         child: nextChapter != null
             ? ShioriButton(
-                icon: Symbols.skip_next_rounded,
-                label: l10n.next_chapter,
-                onPressed: () => _openNext(context),
+                icon: onPreviousGlitch != null ? Symbols.skip_previous_rounded : Symbols.skip_next_rounded, // GLITCH
+                label: onPreviousGlitch != null ? l10n.previous_chapter : l10n.next_chapter, // GLITCH
+                onPressed: onPreviousGlitch ?? onNextGlitch ?? () => _openNext(context), // GLITCH
               )
             : ShioriButton.secondary(
                 icon: Symbols.arrow_back_rounded,

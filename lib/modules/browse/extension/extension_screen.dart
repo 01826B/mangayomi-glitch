@@ -182,6 +182,8 @@ class _ExtensionScreenState extends ConsumerState<ExtensionScreen> {
               radius: const Radius.circular(ShioriShape.card),
               child: CustomScrollView(
                 controller: controller,
+                // GLITCH
+                physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   if (showWarning)
                     const SliverToBoxAdapter(

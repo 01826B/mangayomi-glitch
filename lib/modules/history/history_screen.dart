@@ -1,5 +1,8 @@
+import 'package:mangayomi/glitch/modules/widgets/navigation_bottom_space_glitch.dart'; // GLITCH
+import '../../glitch/modules/history/providers/history_data_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/cover_image_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/widgets/custom_cover_image_glitch.dart'; // GLITCH
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/main_view/nav_groups.dart';
@@ -10,14 +13,11 @@ import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/modules/library/widgets/base_library_tab_screen.dart';
 import 'package:mangayomi/modules/widgets/custom_sliver_grouped_list_view.dart';
 
-import 'package:mangayomi/repositories/chapter_repository.dart';
 import 'package:mangayomi/repositories/history_repository.dart';
-import 'package:mangayomi/repositories/manga_repository.dart';
 import 'package:mangayomi/models/history.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/modules/history/providers/isar_providers.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
-import 'package:mangayomi/utils/cached_network.dart';
 import 'package:mangayomi/utils/constant.dart';
 import 'package:mangayomi/utils/date.dart';
 import 'package:mangayomi/utils/extensions/chapter_extensions.dart';
@@ -141,10 +141,7 @@ class _HistoryTabState extends ConsumerState<HistoryTab>
     super.build(context);
     final l10n = l10nLocalizations(context)!;
     final history = ref.watch(
-      getAllHistoryStreamProvider(
-        itemType: widget.itemType,
-        search: widget.query,
-      ),
+      historyDataGlitchProvider((widget.itemType, widget.query)), // GLITCH
     );
     return history.when(
       data: (allEntries) {
@@ -152,29 +149,8 @@ class _HistoryTabState extends ConsumerState<HistoryTab>
         // instead of each row's IsarLink.value doing its own blocking sync
         // DB read — that was firing per row as it scrolled into view (every
         // unloaded IsarLink.value synchronously calls loadSync()).
-        final chapterIds = allEntries
-            .map((e) => e.chapterId)
-            .whereType<int>()
-            .toSet()
-            .toList();
-        final chapterById = {
-          for (final c in chapterRepository.getAllByIds(chapterIds).nonNulls)
-            c.id!: c,
-        };
-        final mangaIds = chapterById.values
-            .map((c) => c.mangaId)
-            .whereType<int>()
-            .toSet()
-            .toList();
-        final mangaById = {
-          for (final m in mangaRepository.getAllByIds(mangaIds).nonNulls)
-            m.id!: m,
-        };
-        final entries = allEntries.where((e) {
-          if (_pendingRemoval.contains(e.id)) return false;
-          final c = chapterById[e.chapterId];
-          return c != null && mangaById[c.mangaId] != null;
-        }).toList();
+        final (entries: historyGlitch, chapters: chapterById, mangas: mangaById) = allEntries; // GLITCH
+        final entries = historyGlitch.where((e) => !_pendingRemoval.contains(e.id)).toList();
         if (entries.isNotEmpty) {
           return CustomScrollView(
             slivers: [
@@ -244,6 +220,7 @@ class _HistoryTabState extends ConsumerState<HistoryTab>
                     item1.date!.compareTo(item2.date!),
                 order: GroupedListOrder.DESC,
               ),
+              const NavigationBottomSpaceGlitch(), // GLITCH
             ],
           );
         }
@@ -301,8 +278,8 @@ class _HistoryTabState extends ConsumerState<HistoryTab>
       width: width,
       height: _thumbHeight,
       builder: (context) => manga.customCoverImage != null
-          ? Image.memory(manga.customCoverImage as Uint8List, fit: BoxFit.cover)
-          : cachedCompressedNetworkImage(
+          ? Image(image: glitchCustomCoverProvider(manga)) // GLITCH
+          : cachedCoverImageGlitch( // GLITCH
               headers: ref.watch(
                 headersProvider(
                   source: manga.source!,

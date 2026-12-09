@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/download/tv_download_menu_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -62,6 +64,6 @@ class DownloadQuickMenu extends StatelessWidget {
           onSelected: () => download(5),
         ),
       ],
-    );
+    ).wrapGlitch((button) => tvDownloadMenuGlitch(context, tooltip: l10n.download, icon: const Icon(Symbols.download_rounded), items: button.items) ?? button); // GLITCH
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mangayomi/utils/downloaded_page_file.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:path/path.dart' as path;
+part '../../../../glitch/modules/manga/download/providers/convert_to_cbz_glitch.dart'; // GLITCH
 part 'convert_to_cbz.g.dart';
 
 /// Metadata for ComicInfo.xml generation (serializable for isolate).
@@ -111,6 +112,8 @@ List<String> _convertToCBZ(
   }
   imagesPaths.sort();
 
+  return writeCbzGlitch(chapterDir, path.join(mangaDir, "$chapterName.cbz"), imagesPaths, pageList.length, comicInfo: comicInfo == null ? null : _buildComicInfoXml(comicInfo, imagesPaths.length)); // GLITCH
+  // ignore: dead_code
   if (imagesPaths.isEmpty) return imagesPaths;
 
   final archive = Archive();

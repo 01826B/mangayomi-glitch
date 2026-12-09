@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:isar_community/isar.dart';
@@ -36,7 +37,7 @@ class SettingsRepository {
       final s = currentOrNull ?? Settings();
       mutate(s);
       s.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      isar.settings.putSync(s);
+      isar.settings.liveGlitch.putSync(s);
     });
   });
 
@@ -48,7 +49,7 @@ class SettingsRepository {
         isar.writeTxnSync(() {
           final s = currentOrNull ?? Settings();
           mutate(s);
-          isar.settings.putSync(s);
+          isar.settings.liveGlitch.putSync(s);
         });
       });
 
@@ -57,20 +58,20 @@ class SettingsRepository {
   Future<void> save(Settings s) => dbWriteQueue.run(() {
     isar.writeTxnSync(() {
       s.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      isar.settings.putSync(s);
+      isar.settings.liveGlitch.putSync(s);
     });
   });
 
   // Sync primitive below is for callers already inside a write transaction
   // opened by transaction()/writeTransaction() — it doesn't queue on its own.
-  void putSync(Settings s) => isar.settings.putSync(s);
+  void putSync(Settings s) => isar.settings.liveGlitch.putSync(s);
 
-  Future<int> putAsync(Settings s) => isar.settings.put(s);
+  Future<int> putAsync(Settings s) => isar.settings.liveGlitch.put(s);
 
   void putAllSync(List<Settings> settingsList) =>
-      isar.settings.putAllSync(settingsList);
+      isar.settings.liveGlitch.putAllSync(settingsList);
 
-  void clearSync() => isar.settings.clearSync();
+  void clearSync() => isar.settings.liveGlitch.clearSync();
 
   // Escape hatch for Settings-rooted transactions too specific to name
   // (e.g. first-run seeding).

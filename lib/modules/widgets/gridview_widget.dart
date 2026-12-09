@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/providers/grid_extent_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
@@ -39,12 +40,13 @@ class GridViewWidget extends StatelessWidget {
                     : const EdgeInsets.only(top: ShioriSpace.s12))
                 .add(pageBottomInsets(context)),
         controller: controller,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(600), // GLITCH
         gridDelegate: (gridSize == null || gridSize == 0)
             ? SliverGridDelegateWithMaxCrossAxisExtent(
                 childAspectRatio: childAspectRatio!,
                 // Denser default on TV: from across a room 220px covers show
                 // only ~4 huge tiles; 150 gives more, smaller covers.
-                maxCrossAxisExtent: isTv ? 150 : 220,
+                maxCrossAxisExtent: isTv ? 150 : GridExtentGlitch.of(context), // GLITCH
                 crossAxisSpacing: isTv ? 10 : 0,
                 mainAxisSpacing: isTv ? 10 : 0,
               )

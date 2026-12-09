@@ -1,3 +1,5 @@
+// GLITCH
+import 'package:mangayomi/glitch/services/trackers/expiring_oauth_tracker_glitch.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,7 +23,7 @@ part 'trakt_tv.g.dart';
 
 @riverpod
 class TraktTv extends _$TraktTv
-    with ExpiringOAuthTracker
+    with ExpiringOAuthTracker, ExpiringOAuthTrackerGlitch // GLITCH
     implements BaseTracker {
   final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
   static const _baseOAuthUrl = 'https://api.trakt.tv/oauth';
@@ -518,7 +520,7 @@ class TraktTv extends _$TraktTv
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode(params),
       );
-      if (response.statusCode != 200) return null;
+      if (!trackerRefreshAcceptedGlitch(response.statusCode, response.body)) return null; // GLITCH
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       return buildExpiringOAuth(body, cid);
     }

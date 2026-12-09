@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/reader_common/widgets/tap_layout_row_glitch.dart'; // GLITCH
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/more/settings/reader/reader_switches.dart';
@@ -226,12 +227,8 @@ class ReaderScreen extends ConsumerWidget {
         ShioriSettingsGroup(
           children: [
             const ReaderSwitchRow(ReaderSwitch.usePageTapZones),
-            ShioriValueRow<int>(
-              title: l10n.navigation_layout,
+            TapLayoutRowGlitch( // GLITCH
               value: navigationLayout,
-              options: named([
-                for (var i = 0; i < 6; i++) _navLayoutNameGlobal(i, context),
-              ]),
               onChanged: (v) =>
                   ref.read(readerNavigationLayoutStateProvider.notifier).set(v),
             ),
@@ -473,18 +470,7 @@ List<String> getScaleTypeNames(BuildContext context) {
   ];
 }
 
-String _navLayoutNameGlobal(int index, BuildContext context) {
-  return switch (index) {
-    0 => context.l10n.nav_layout_default,
-    1 => context.l10n.nav_layout_l_shaped,
-    2 => context.l10n.nav_layout_kindle,
-    3 => context.l10n.nav_layout_edge,
-    4 => context.l10n.nav_layout_right_and_left,
-    5 => context.l10n.nav_layout_disabled,
-    _ => context.l10n.nav_layout_default,
-  };
-}
-
+// GLITCH
 List<ShioriChoice<ChapterSwipeAction>> _chapterSwipeChoices(
   BuildContext context,
 ) => [

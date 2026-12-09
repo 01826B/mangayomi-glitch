@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/utils/reader_image_residency_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -154,7 +155,7 @@ extension UChapDataPreloadExtensions on UChapDataPreload {
 
     final isLocale = data.isLocale!;
     final archiveImage = data.archiveImage;
-    return isLocale
+    return ((isLocale // GLITCH
         ? archiveImage != null
               ? MemoryImage(archiveImage)
               : data.localImagePath != null
@@ -191,7 +192,7 @@ extension UChapDataPreloadExtensions on UChapDataPreload {
                   ),
                 ),
             },
-          ) as ImageProvider<Object>;
+          )) as ImageProvider<Object>).retainReaderImageGlitch(data); // GLITCH
   }
 }
 

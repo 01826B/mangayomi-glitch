@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/library/providers/library_counts_glitch.dart'; // GLITCH
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/utils/extensions/manga_extensions.dart';
 import 'package:mangayomi/models/manga.dart';
@@ -64,6 +65,24 @@ List<Manga> filteredLibraryManga(
   required List<String> sourceIds,
   required Settings settings,
 }) {
+  // GLITCH
+  return filteredLibraryMangaGlitch(
+    ref,
+    data: data,
+    downloadFilterType: downloadFilterType,
+    unreadFilterType: unreadFilterType,
+    startedFilterType: startedFilterType,
+    bookmarkedFilterType: bookmarkedFilterType,
+    completedFilterType: completedFilterType,
+    trackingFilterType: trackingFilterType,
+    sortType: sortType,
+    downloadedOnly: downloadedOnly,
+    searchQuery: searchQuery,
+    ignoreFiltersOnSearch: ignoreFiltersOnSearch,
+    sourceIds: sourceIds,
+    settings: settings,
+  );
+  // ignore: dead_code
   final downloadedIds =
       ref.watch(downloadedChapterIdsProvider).asData?.value ?? const <int>{};
   final trackedIds =

@@ -1,3 +1,8 @@
+import 'package:mangayomi/glitch/modules/main_view/menu_always_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/main_view/tv_back_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/duo_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -69,6 +74,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.go(_defaultLocation);
+        ref.read(liveSyncRuntimeProviderGlitch); // GLITCH
         initLifecycleServices();
       }
     });
@@ -157,13 +163,15 @@ class _MainScreenState extends ConsumerState<MainScreen>
     final grouped = ref.watch(navGroupingProvider) && !isTv;
     final location = ref.watch(routerCurrentLocationStateProvider);
 
-    return ref
+    final content = ref // GLITCH
         .watch(migrationProvider)
         .when(
           data: (_) => Consumer(
             builder: (context, ref, child) {
               final useFloatingNav = shouldUseFloatingNav(
-                enabled: ref.watch(floatingNavigationBarStateProvider),
+                enabled:
+                    ref.watch(floatingNavigationBarStateProvider) &&
+                    !duoRailGlitch(MediaQuery.sizeOf(context)), // GLITCH
               );
               final prefersNavRail = context.prefersNavRail(
                 useFloatingNav: useFloatingNav,
@@ -327,7 +335,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
                                     );
                                   }
                                 },
-                              ),
+                              ).wrapGlitch((bar) => BottomMenuShellGlitch(location: location, child: bar)), // GLITCH
                       ),
                     ),
                   ],
@@ -344,5 +352,10 @@ class _MainScreenState extends ConsumerState<MainScreen>
           ),
           loading: () => const LoadingIcon(),
         );
+    return TvBackGlitch(
+      library: _firstVisibleLibrary(),
+      keys: isTv,
+      child: content,
+    ); // GLITCH
   }
 }

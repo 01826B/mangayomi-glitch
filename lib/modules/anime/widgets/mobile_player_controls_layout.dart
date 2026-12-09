@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/anime/player_chrome_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 
@@ -23,13 +24,11 @@ class MobilePlayerTopSafeArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return playerTopChromeGlitch(context, Padding( // GLITCH
       key: const ValueKey('mobile-player-top-safe-area'),
-      padding: EdgeInsets.only(
-        top: isDesktop ? 0 : MediaQuery.viewPaddingOf(context).top,
-      ),
+      padding: playerTopInsetsGlitch(context, isDesktop), // GLITCH
       child: child,
-    );
+    )); // GLITCH
   }
 }
 

@@ -232,7 +232,7 @@ build_ios() {
     mkdir -p ../ios/Frameworks
     
     # Uses same optimizations as Android for anet v0.0.5 compatibility
-    gomobile bind -v -tags mobile -target=ios,iossimulator -ldflags="-s -w -checklinkname=0" -trimpath -o ../ios/Frameworks/libmtorrentserver.xcframework ./binding/mobile
+    gomobile bind -v -tags mobile -target=ios,iossimulator -ldflags="-checklinkname=0" -trimpath -o ../ios/Frameworks/libmtorrentserver.xcframework ./binding/mobile # GLITCH
     
     log_success "iOS build completed: ../ios/Frameworks/libmtorrentserver.xcframework"
 }

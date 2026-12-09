@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/cast/cast_foreground_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 
@@ -41,6 +42,7 @@ abstract final class ForegroundService {
     required Function callback,
   }) {
     if (!isSupported) return;
+    ForegroundHoldGlitch.acquire('work'); // GLITCH
     _enqueue(() async {
       if (_running) return;
       await _askNotificationPermission();
@@ -85,6 +87,7 @@ abstract final class ForegroundService {
 
   static void stop() {
     if (!isSupported) return;
+    if (ForegroundHoldGlitch.release('work')) return; // GLITCH
     _enqueue(() async {
       if (!_running) return;
       _running = false;

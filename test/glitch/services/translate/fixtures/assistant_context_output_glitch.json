@@ -1,0 +1,47 @@
+{
+  "origin": "Assistant v0.9.65 published darwin-arm64, actual E4B synthetic HTTP evidence; replay is not a live model test. Snapshot misidentifies the unknown first-person narrator as Mina; structural validity is not factual accuracy.",
+  "request": {
+    "model": "gemma4-e4b",
+    "source": "ja",
+    "target": "ko",
+    "context_policy": "explicit_previous_v1",
+    "context_output": "snapshot_v1",
+    "texts": [
+      "私は机を見た。\n\n「鍵はここです」とミナが言った。",
+      "\n\n",
+      "ジョー隊長はうなずいた。\n「わかった。ありがとう」"
+    ],
+    "series": "synthetic-context",
+    "chapter": "synthetic-one",
+    "context_snapshot": {
+      "character_profiles": "미나: 기록 담당. 조이: 대장.",
+      "past_story": "미나가 황동 열쇠를 발견했다. 미나는 조이에게 기다려 달라고 정중하게 말했고, 조이는 이를 수락했다. 조이는 황동 열쇠를 책상 위에 놓았다. 미나는 조이에게 감사 인사를 전했다.",
+      "speech_style": "미나는 정중한 말투를 사용한다. 조이는 짧고 간결하게 대답한다."
+    },
+    "previous": {
+      "text": "ジョーは真鍮の鍵を机に置いた。ミナは「ありがとうございます、ジョー隊長」と言った。",
+      "translation": "조이는 황동 열쇠를 책상 위에 놓았다. 미나는 \"감사합니다, 조이 대장님\"이라고 말했다."
+    }
+  },
+  "response": {
+    "cached": false,
+    "context_snapshot": {
+      "character_profiles": "미나: 기록 담당. 조이: 대장.",
+      "past_story": "미나가 황동 열쇠를 발견했다. 미나는 조이에게 기다려 달라고 정중하게 말했고, 조이는 이를 수락했다. 조이는 황동 열쇠를 책상 위에 놓았다. 미나는 조이에게 감사 인사를 전했다. 미나가 책상을 보았고, 미나는 열쇠가 책상 위에 있음을 조이에게 알렸다. 조이는 이를 확인하고 고맙다고 말했다.",
+      "speech_style": "미나는 정중한 말투를 사용한다. 조이는 짧고 간결하게 대답한다."
+    },
+    "elapsed_ms": 12016,
+    "model": "gemma4-e4b",
+    "texts": [
+      "나는 책상을 보았다.\n\n\"열쇠는 여기 있습니다\" 미나가 말했다.",
+      "\n\n",
+      "조이 대장은 고개를 끄덕였다.\n\"알겠다. 고맙다\""
+    ]
+  },
+  "rejected": {
+    "error": {
+      "code": "invalid_context_output",
+      "message": "incomplete or invalid context output"
+    }
+  }
+}

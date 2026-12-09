@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/more/about/providers/check_for_update_glitch.dart'; // GLITCH
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
@@ -88,6 +89,8 @@ Future<UpdateInfo?> checkForUpdate(Ref ref) async {
 /// Returns [UpdateInfo] when an update is available and assets for the current
 /// platform are ready, or `null` when already up-to-date or assets are still building.
 Future<UpdateInfo?> _getUpdateIfAvailable() async {
+  return glitchGetUpdateIfAvailable(); // GLITCH
+  // ignore: dead_code
   final info = await PackageInfo.fromPlatform();
   if (kDebugMode) {
     log(info.data.toString());

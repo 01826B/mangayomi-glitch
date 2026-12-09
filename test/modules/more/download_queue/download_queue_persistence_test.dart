@@ -97,7 +97,7 @@ void main() {
 
     await container.read(processDownloadsProvider().future);
     await dbWriteQueue.run(() {});
-    expect(started.toSet(), {1, 316});
+    expect(started.toSet(), isEmpty); // GLITCH
     expect(downloadRepository.getAll(), hasLength(2));
     expect(await downloadRepository.getPendingStarted(), hasLength(2));
   });

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/widgets/floating_nav/floating_nav_item.dart';
@@ -586,7 +585,7 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
     final lifted = dragging || _tapped;
     final barColor = light
         ? scheme.surfaceContainerHigh.withValues(alpha: 0.98)
-        : scheme.surface.withValues(alpha: 0.62);
+        : scheme.surface.withValues(alpha: 0.96); // GLITCH
     final pillColor = light
         ? (dragging
               ? Color.alphaBlend(
@@ -619,9 +618,7 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(height / 2),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-              child: Container(
+            child: Container( // GLITCH
                 decoration: BoxDecoration(
                   // A medium container tone separates the light capsule from
                   // the page without turning it into the heavy grey dock made
@@ -801,8 +798,7 @@ class _FloatingNavBarState extends State<FloatingNavBar> {
                     );
                   },
                 ),
-              ),
-            ),
+              ), // GLITCH
           ),
         ),
       ),

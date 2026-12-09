@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchThemeGlitch" parent="@style/LaunchTheme">
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+    <style name="NormalThemeGlitch" parent="@style/NormalTheme">
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>

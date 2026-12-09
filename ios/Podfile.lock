@@ -1,6 +1,9 @@
 PODS:
   - app_links (7.0.0):
     - Flutter
+  - bonsoir_darwin (0.0.1):
+    - Flutter
+    - FlutterMacOS
   - connectivity_plus (0.0.1):
     - Flutter
   - device_info_plus (0.0.1):
@@ -13,6 +16,10 @@ PODS:
   - Flutter (1.0.0)
   - flutter_avif_ios (0.0.1):
     - Flutter
+  - flutter_chrome_cast (1.4.8):
+    - Flutter
+    - google-cast-sdk (~> 4.8.4)
+    - Protobuf
   - flutter_discord_rpc_fork (0.0.1):
     - Flutter
   - flutter_foreground_task (0.0.1):
@@ -33,6 +40,7 @@ PODS:
     - Flutter
   - flutter_web_auth_2 (6.0.0):
     - Flutter
+  - google-cast-sdk (4.8.4)
   - InternalCollectionsUtilities (1.1.1)
   - isar_community_flutter_libs (1.0.0):
     - Flutter
@@ -52,6 +60,7 @@ PODS:
     - Flutter
   - permission_handler_apple (9.4.8):
     - Flutter
+  - Protobuf (5.36.2)
   - remote_webview_interceptor (1.0.0):
     - Flutter
     - FlutterMacOS
@@ -87,12 +96,14 @@ PODS:
 
 DEPENDENCIES:
   - app_links (from `.symlinks/plugins/app_links/ios`)
+  - bonsoir_darwin (from `.symlinks/plugins/bonsoir_darwin/darwin`)
   - connectivity_plus (from `.symlinks/plugins/connectivity_plus/ios`)
   - device_info_plus (from `.symlinks/plugins/device_info_plus/ios`)
   - external_path (from `.symlinks/plugins/external_path/ios`)
   - file_picker_darwin (from `.symlinks/plugins/file_picker_darwin/darwin`)
   - Flutter (from `Flutter`)
   - flutter_avif_ios (from `.symlinks/plugins/flutter_avif_ios/ios`)
+  - flutter_chrome_cast (from `.symlinks/plugins/flutter_chrome_cast/ios`)
   - flutter_discord_rpc_fork (from `.symlinks/plugins/flutter_discord_rpc_fork/ios`)
   - flutter_foreground_task (from `.symlinks/plugins/flutter_foreground_task/ios`)
   - flutter_inappwebview_ios (from `.symlinks/plugins/flutter_inappwebview_ios/ios`)
@@ -118,12 +129,16 @@ DEPENDENCIES:
 
 SPEC REPOS:
   trunk:
+    - google-cast-sdk
     - InternalCollectionsUtilities
+    - Protobuf
     - swift-collections
 
 EXTERNAL SOURCES:
   app_links:
     :path: ".symlinks/plugins/app_links/ios"
+  bonsoir_darwin:
+    :path: ".symlinks/plugins/bonsoir_darwin/darwin"
   connectivity_plus:
     :path: ".symlinks/plugins/connectivity_plus/ios"
   device_info_plus:
@@ -136,6 +151,8 @@ EXTERNAL SOURCES:
     :path: Flutter
   flutter_avif_ios:
     :path: ".symlinks/plugins/flutter_avif_ios/ios"
+  flutter_chrome_cast:
+    :path: ".symlinks/plugins/flutter_chrome_cast/ios"
   flutter_discord_rpc_fork:
     :path: ".symlinks/plugins/flutter_discord_rpc_fork/ios"
   flutter_foreground_task:
@@ -183,12 +200,14 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   app_links: a754cbec3c255bd4bbb4d236ecc06f28cd9a7ce8
+  bonsoir_darwin: 14bd7429acb51db6a8e51f6574ac3b1ea0037a87
   connectivity_plus: cb623214f4e1f6ef8fe7403d580fdad517d2f7dd
   device_info_plus: 21fcca2080fbcd348be798aa36c3e5ed849eefbe
   external_path: 9b40745085c3a7fedec0977ce2761c9ac0e1e64d
   file_picker_darwin: 4c2b9a50ea44cb3b071381ea0cf48591bdd80251
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   flutter_avif_ios: 2553d2aafda56339cf924e943da89ad3f40af2dd
+  flutter_chrome_cast: bb5145c2657e6b01e1db3c61940f3148df061103
   flutter_discord_rpc_fork: 970cf2beca17870caf8645556de01ae2b8587bb6
   flutter_foreground_task: a159d2c2173b33699ddb3e6c2a067045d7cebb89
   flutter_inappwebview_ios: 9cde7869829d54b4110df350f3eedd192c5a4aea
@@ -196,17 +215,19 @@ SPEC CHECKSUMS:
   flutter_secure_storage_darwin: 46e401699982ee74142909676535e0f6a7321e58
   flutter_tts: 35ac3c7d42412733e795ea96ad2d7e05d0a75113
   flutter_web_auth_2: 879fc9621f1d303eb0fd710f85bae788ef5c26b6
+  google-cast-sdk: 32f65af50d164e3c475e79ad123db3cc26fbcd37
   InternalCollectionsUtilities: af3f471602c4a67cbcb0bee0a80f6f55a33ae453
   isar_community_flutter_libs: bede843185a61a05ff364a05c9b23209523f7e0d
   local_auth_darwin: c3ee6cce0a8d56be34c8ccb66ba31f7f180aaebb
-  m_extension_server: 8460f14761883af48772290c5f818659b844d4c3
+  m_extension_server: 68d516b3a0d43718c42192719416d36faf97934d
   media_kit_libs_ios_video: 5a18affdb97d1f5d466dc79988b13eff6c5e2854
   media_kit_video: 1746e198cb697d1ffb734b1d05ec429d1fcd1474
   mobile_scanner: 9157936403f5a0644ca3779a38ff8404c5434a93
   package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
   permission_handler_apple: 92d754bbaa7361d436db2d6c3c1c2a0fdcec462e
+  Protobuf: 2520aae1505ff88eabfd6a0687ad3feace61640f
   remote_webview_interceptor: 47be69add566bc79f0a637c97504f6e2f7ce62f7
-  rust_lib_mangayomi: 360a904274b47351a0f7c26d3ce5aa6392bb8db3
+  rust_lib_mangayomi: 0d0fa7c34c8358c71e3df580b2f2ae1b09aa11ea
   share_plus: eccd7beb7cea61271aeed1800e8ccb2b952c0c7f
   shared_preferences_foundation: a7c3904f2dedb3701dd1903cb152ef5e7df92422
   swift-collections: ba248ecaf44ef500b27d5cf94d304218c89892ff
@@ -214,6 +235,6 @@ SPEC CHECKSUMS:
   volume_controller: b2f529b1dc3496fe900df1baef358aadce59a827
   wakelock_plus: d4ca1e4e4bc9de42cb55d57b5bdc158af318e3c6
 
-PODFILE CHECKSUM: c6004dd61ab6b724c93a40f3706bf6adbdd5d4a0
+PODFILE CHECKSUM: b2cd34a04d5be23523d2909707958a9f761440e2
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0

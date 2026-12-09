@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/wireguard/exit_error_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
@@ -56,7 +57,7 @@ class ErrorState extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.shiori;
     final c = tokens.color;
-    final detailText = detail?.trim();
+    final detailText = exitErrorTextGlitch(detail, context)?.trim(); // GLITCH
     final circle = tokens.scaled(compact ? 56 : 72);
 
     return Center(

@@ -1,3 +1,4 @@
+import '../../../glitch/modules/library/widgets/library_selection_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/settings.dart';
@@ -67,7 +68,7 @@ class _LibraryGridViewWidgetState extends State<LibraryGridViewWidget> {
                     // d-pad reliably lands on the grid (not the app bar).
                     autofocus: isTv && index == 0,
                     heroTag: entry.id == null ? null : coverHeroTag(entry.id!),
-                    isLongPressed: widget.mangaIdsList.contains(entry.id),
+                    isLongPressed: librarySelectedGlitch(ref, entry.id), // GLITCH
                     isComfortableGrid: widget.isComfortableGrid,
                     bottomTextWidget: BottomTextWidget(
                       maxLines: 1,

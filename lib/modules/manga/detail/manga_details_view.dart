@@ -1,3 +1,4 @@
+import '../../../glitch/modules/manga/detail/widgets/author_link_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/manga/detail/widgets/detail_header_action.dart';
 import 'package:shiori/shiori.dart';
@@ -191,12 +192,7 @@ class _MangaDetailsViewState extends ConsumerState<MangaDetailsView> {
                         size: iconSize,
                         color: tokens.color.fgMuted,
                       ),
-                      Text(
-                        (widget.manga.author?.isEmpty ?? false)
-                            ? l10n.unknown
-                            : widget.manga.author!,
-                        style: tokens.text.row.copyWith(color: tokens.color.fg),
-                      ),
+                      AuthorLinkGlitch(manga: widget.manga, sourceExist: widget.sourceExist), // GLITCH
                     ],
                   ),
                   Wrap(

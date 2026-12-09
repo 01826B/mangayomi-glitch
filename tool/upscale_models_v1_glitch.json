@@ -1,0 +1,392 @@
+{
+  "desktop-1": {
+    "size": 3092131,
+    "sha256": "602393cb96d5b8f03ea7ba1c1e55b53bbf0fe158065de0b2b7476f5c258cb20a",
+    "files": {
+      "LICENSE.txt": {
+        "size": 2199,
+        "sha256": "1df62fc66f7585b627b05606c9870d3579d1e3c0415dd4d90e01c819f5bf1f03"
+      },
+      "waifu2x-upconv7-art.bin": {
+        "size": 1106248,
+        "sha256": "27d880903ff81390a3b4a900b67af3381c465279e34297546c9a58781855f7ef"
+      },
+      "waifu2x-upconv7-art.onnx": {
+        "size": 2211019,
+        "sha256": "361a5c7bd12137d436a5415e86a8cd8efa773a832f09b4ea0a79b539b016cec5"
+      },
+      "waifu2x-upconv7-art.param": {
+        "size": 1047,
+        "sha256": "413195ffde05b4d43807792c6c020c916cecdf25dcf002ee83f5e28d5cc246c6"
+      }
+    }
+  },
+  "desktop-2": {
+    "size": 5363,
+    "sha256": "cc664c58cb7b2dcb1b9cd6efa74dc95662762dfa0d9fdcb5cbb0bce74cccbbad",
+    "files": {
+      "LICENSE.txt": {
+        "size": 1089,
+        "sha256": "7cd29c5f918f4e24b2ad4e8fbe27d7e98b010bc9aadd63e49bab51a78964cc3e"
+      },
+      "anime4k-x2-s.onnx": {
+        "size": 5322,
+        "sha256": "a823c540544ab1836061fc5b5ba335f9ddc81921f96fa7d3db16a56a94486ae9"
+      }
+    }
+  },
+  "desktop-3": {
+    "size": 2389842,
+    "sha256": "947628607268fbba221fe0e6d35165300d63df9a03b46a79c2d7a6ba43675baa",
+    "files": {
+      "LICENSE.txt": {
+        "size": 2344,
+        "sha256": "c42fe821fb31dd49d06ba1ee8f223974d8634240153843cfa92fd8dc9f302e22"
+      },
+      "realcugan-x2-conservative.bin": {
+        "size": 2573648,
+        "sha256": "91c72c136e7ff8556323d4449c5ceeff22d9829bf8463a01137cadb8d59b84a0"
+      },
+      "realcugan-x2-conservative.param": {
+        "size": 4761,
+        "sha256": "4b3b5c5710ad1d00503c8243417aa75f13fe497723e8b4952e8b1abfc08f9b84"
+      }
+    }
+  },
+  "desktop-4": {
+    "size": 1169506,
+    "sha256": "b235785c12542123fcc4876dd216f9e9fd388e6cac322f722d2306474df340b9",
+    "files": {
+      "LICENSE.txt": {
+        "size": 1740,
+        "sha256": "ba113e2d3897cf11b602790b031700c9eff89184623298ce38af43d4907e52d0"
+      },
+      "realesr-animevideov3-x2.bin": {
+        "size": 1247368,
+        "sha256": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"
+      },
+      "realesr-animevideov3-x2.param": {
+        "size": 3173,
+        "sha256": "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04"
+      }
+    }
+  },
+  "desktop-8": {
+    "size": 780289,
+    "sha256": "24ee992beb6c1fe50fc561e14b3cb75e008d77fb7f83b81d1af564c1da9f4729",
+    "files": {
+      "LICENSE.txt": {
+        "size": 19715,
+        "sha256": "a39a8fbbd6e90260728f05f8162b26a228c68d9a4f87d9df23761b14b7ed366f"
+      },
+      "janai-span-x2.bin": {
+        "size": 823528,
+        "sha256": "d4c63e39f0c91672276bdea467e6857a17eb18d37ecbced19afe29bc7bce5b3e"
+      },
+      "janai-span-x2.param": {
+        "size": 5839,
+        "sha256": "2b0a04ad8519d2bc526227e7fedde9b7ebe7bce2f42476ad73c3431c49928bdc"
+      }
+    }
+  },
+  "android-1": {
+    "size": 4416771,
+    "sha256": "baed4be7b9bd76a8e18d74a3f042009abc1f838421534f04ba2d1fcb4d07ef23",
+    "files": {
+      "LICENSE.txt": {
+        "size": 2199,
+        "sha256": "1df62fc66f7585b627b05606c9870d3579d1e3c0415dd4d90e01c819f5bf1f03"
+      },
+      "neural/waifu2x.onnx": {
+        "size": 2212449,
+        "sha256": "e203c7781a730b5d75f4c169186ebb0a23693f7687e50cf246fb4e1b24839d03"
+      },
+      "waifu2x-upconv7-art.bin": {
+        "size": 1106248,
+        "sha256": "27d880903ff81390a3b4a900b67af3381c465279e34297546c9a58781855f7ef"
+      },
+      "waifu2x-upconv7-art.onnx": {
+        "size": 2211019,
+        "sha256": "361a5c7bd12137d436a5415e86a8cd8efa773a832f09b4ea0a79b539b016cec5"
+      },
+      "waifu2x-upconv7-art.param": {
+        "size": 1047,
+        "sha256": "413195ffde05b4d43807792c6c020c916cecdf25dcf002ee83f5e28d5cc246c6"
+      }
+    }
+  },
+  "android-2": {
+    "size": 5363,
+    "sha256": "cc664c58cb7b2dcb1b9cd6efa74dc95662762dfa0d9fdcb5cbb0bce74cccbbad",
+    "files": {
+      "LICENSE.txt": {
+        "size": 1089,
+        "sha256": "7cd29c5f918f4e24b2ad4e8fbe27d7e98b010bc9aadd63e49bab51a78964cc3e"
+      },
+      "anime4k-x2-s.onnx": {
+        "size": 5322,
+        "sha256": "a823c540544ab1836061fc5b5ba335f9ddc81921f96fa7d3db16a56a94486ae9"
+      }
+    }
+  },
+  "android-3": {
+    "size": 8365024,
+    "sha256": "5c47b18deeb709049ef7bd368d7134f33e9447152f2bbfce260fd93376ae1d93",
+    "files": {
+      "LICENSE.txt": {
+        "size": 2344,
+        "sha256": "c42fe821fb31dd49d06ba1ee8f223974d8634240153843cfa92fd8dc9f302e22"
+      },
+      "neural/realcugan-stats.onnx": {
+        "size": 4928005,
+        "sha256": "ec3cba9abd6905bdfd5073a7c9cc8f078695a03ad2bf400fd976dff3a4421c78"
+      },
+      "neural/realcugan.onnx": {
+        "size": 5158809,
+        "sha256": "6135b14e40fc2257b3b8097e0d21fd6d71eb6ded75eed95b3a513fccd478799d"
+      },
+      "realcugan-x2-conservative.bin": {
+        "size": 2573648,
+        "sha256": "91c72c136e7ff8556323d4449c5ceeff22d9829bf8463a01137cadb8d59b84a0"
+      },
+      "realcugan-x2-conservative.param": {
+        "size": 4761,
+        "sha256": "4b3b5c5710ad1d00503c8243417aa75f13fe497723e8b4952e8b1abfc08f9b84"
+      }
+    }
+  },
+  "android-4": {
+    "size": 2672048,
+    "sha256": "96f2d58a240edbe23c74abc4b953e05223e5638f18c6cca223d951dfd5021cdd",
+    "files": {
+      "LICENSE.txt": {
+        "size": 1740,
+        "sha256": "ba113e2d3897cf11b602790b031700c9eff89184623298ce38af43d4907e52d0"
+      },
+      "neural/realesrgan.onnx": {
+        "size": 2494461,
+        "sha256": "34e76996f09d95b9d7440eecee1585f12e6f2ccce3054353502a80dccf69b452"
+      },
+      "realesr-animevideov3-x2.bin": {
+        "size": 1247368,
+        "sha256": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"
+      },
+      "realesr-animevideov3-x2.param": {
+        "size": 3173,
+        "sha256": "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04"
+      }
+    }
+  },
+  "android-8": {
+    "size": 1780155,
+    "sha256": "3779241ed952103d969eb2755edf4321bbef77091676e3cf9a7f5a9f1e006178",
+    "files": {
+      "LICENSE.txt": {
+        "size": 19715,
+        "sha256": "a39a8fbbd6e90260728f05f8162b26a228c68d9a4f87d9df23761b14b7ed366f"
+      },
+      "janai-span-x2.bin": {
+        "size": 823528,
+        "sha256": "d4c63e39f0c91672276bdea467e6857a17eb18d37ecbced19afe29bc7bce5b3e"
+      },
+      "janai-span-x2.param": {
+        "size": 5839,
+        "sha256": "2b0a04ad8519d2bc526227e7fedde9b7ebe7bce2f42476ad73c3431c49928bdc"
+      },
+      "neural/janai-span.onnx": {
+        "size": 1652308,
+        "sha256": "07e8aea214caea3be61b66787776c5f97718b4a151af3f2961b0a8fddc2cac80"
+      }
+    }
+  },
+  "apple-1": {
+    "size": 4125108,
+    "sha256": "6b011396f79bf4ab2633f5928d86bdf091e85ccff8745c87fa53458d7caddf59",
+    "files": {
+      "LICENSE.txt": {
+        "size": 2199,
+        "sha256": "1df62fc66f7585b627b05606c9870d3579d1e3c0415dd4d90e01c819f5bf1f03"
+      },
+      "neural/waifu2x.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "9783f05164179981a6054b2aab048abdc39cc40034147a42b25d4f84030c7852"
+      },
+      "neural/waifu2x.mlmodelc/coremldata.bin": {
+        "size": 379,
+        "sha256": "483ecc2934be228d69c6e98a2535bc1079ec1de23eed994d95e3873ee4c0e5f2"
+      },
+      "neural/waifu2x.mlmodelc/metadata.json": {
+        "size": 1706,
+        "sha256": "546953f52e27d6977f0d200b9655334e73612b25e6b55600e5480cba58a7349f"
+      },
+      "neural/waifu2x.mlmodelc/model.mil": {
+        "size": 14325,
+        "sha256": "18c41fceb710c0d60dffb9fac86cdf9c6aed0b84516cee7035c973d1b2f54fc7"
+      },
+      "neural/waifu2x.mlmodelc/weights/weight.bin": {
+        "size": 1105920,
+        "sha256": "e280778ee75c890aa7e0158b2bf52d586a13452ab6d7bef0fd016164b02737ef"
+      },
+      "waifu2x-upconv7-art.bin": {
+        "size": 1106248,
+        "sha256": "27d880903ff81390a3b4a900b67af3381c465279e34297546c9a58781855f7ef"
+      },
+      "waifu2x-upconv7-art.onnx": {
+        "size": 2211019,
+        "sha256": "361a5c7bd12137d436a5415e86a8cd8efa773a832f09b4ea0a79b539b016cec5"
+      },
+      "waifu2x-upconv7-art.param": {
+        "size": 1047,
+        "sha256": "413195ffde05b4d43807792c6c020c916cecdf25dcf002ee83f5e28d5cc246c6"
+      }
+    }
+  },
+  "apple-2": {
+    "size": 5363,
+    "sha256": "cc664c58cb7b2dcb1b9cd6efa74dc95662762dfa0d9fdcb5cbb0bce74cccbbad",
+    "files": {
+      "LICENSE.txt": {
+        "size": 1089,
+        "sha256": "7cd29c5f918f4e24b2ad4e8fbe27d7e98b010bc9aadd63e49bab51a78964cc3e"
+      },
+      "anime4k-x2-s.onnx": {
+        "size": 5322,
+        "sha256": "a823c540544ab1836061fc5b5ba335f9ddc81921f96fa7d3db16a56a94486ae9"
+      }
+    }
+  },
+  "apple-3": {
+    "size": 7068664,
+    "sha256": "0f8404561d237fec05f53a3358ae4c3944b86d468dc4f9f70ea913197e5247f4",
+    "files": {
+      "LICENSE.txt": {
+        "size": 2344,
+        "sha256": "c42fe821fb31dd49d06ba1ee8f223974d8634240153843cfa92fd8dc9f302e22"
+      },
+      "neural/realcugan-stats.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "8cb0781d8ecad4a99b51d19db4d5962a9f20e1009f7948f2fb91d996efdca64b"
+      },
+      "neural/realcugan-stats.mlmodelc/coremldata.bin": {
+        "size": 372,
+        "sha256": "70752fee958042118987c9a0e0dd0143be55197cc197889c506ee5dc562f0443"
+      },
+      "neural/realcugan-stats.mlmodelc/metadata.json": {
+        "size": 1915,
+        "sha256": "43622dae9200169e50c2243049372c4a35c3228796252f083468ea113d8c4854"
+      },
+      "neural/realcugan-stats.mlmodelc/model.mil": {
+        "size": 49070,
+        "sha256": "eceb9427de98c572570dd66c70dde18715a244f7a75715c19c3df4b7c53a0059"
+      },
+      "neural/realcugan-stats.mlmodelc/weights/weight.bin": {
+        "size": 2459968,
+        "sha256": "cbe11106a264953ecfc3915a245ee2bc6207a26d9cc5cefbed04ca5463b16301"
+      },
+      "neural/realcugan.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "6fae3fc529039f49b4118255472c4438c873fb501d65eb5cd6cba20e3239871a"
+      },
+      "neural/realcugan.mlmodelc/coremldata.bin": {
+        "size": 400,
+        "sha256": "19b849140b88b596c84e73956119a5feaeb4e610d1f7c6c570cc7816aa86b6a9"
+      },
+      "neural/realcugan.mlmodelc/metadata.json": {
+        "size": 2175,
+        "sha256": "aabe398736ca3c70e26fcc954e592554bdeca83fd17889b619013129e82b1875"
+      },
+      "neural/realcugan.mlmodelc/model.mil": {
+        "size": 60324,
+        "sha256": "45170acb5ebf64f834776a06021d6e5f877ea8fbf9393337c79039004de6be37"
+      },
+      "neural/realcugan.mlmodelc/weights/weight.bin": {
+        "size": 2572864,
+        "sha256": "d464d7e0c6b7ddc6d3cf7e6efae74859862690a3ffc64348e4169e3e8b940307"
+      },
+      "realcugan-x2-conservative.bin": {
+        "size": 2573648,
+        "sha256": "91c72c136e7ff8556323d4449c5ceeff22d9829bf8463a01137cadb8d59b84a0"
+      },
+      "realcugan-x2-conservative.param": {
+        "size": 4761,
+        "sha256": "4b3b5c5710ad1d00503c8243417aa75f13fe497723e8b4952e8b1abfc08f9b84"
+      }
+    }
+  },
+  "apple-4": {
+    "size": 2338283,
+    "sha256": "62940a6b6120ca7adeab2139bbb20be9b8a9d15f021bf37eaa92503accc9707b",
+    "files": {
+      "LICENSE.txt": {
+        "size": 1740,
+        "sha256": "ba113e2d3897cf11b602790b031700c9eff89184623298ce38af43d4907e52d0"
+      },
+      "neural/realesrgan.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "fbff02f354d80a39712b797c5dd17c5aa9cc688a47584b39b834f3cb2f844662"
+      },
+      "neural/realesrgan.mlmodelc/coremldata.bin": {
+        "size": 379,
+        "sha256": "ce5d7c09eee447f7914282eaedc039ce163fd2e430c39f991a25fe9936ef8846"
+      },
+      "neural/realesrgan.mlmodelc/metadata.json": {
+        "size": 1777,
+        "sha256": "994f6eb02f58f3ef853960e852f3118d9ebaf8c5565e1ef5ef51e6d6c2e954cb"
+      },
+      "neural/realesrgan.mlmodelc/model.mil": {
+        "size": 38486,
+        "sha256": "e8a14cb307e3d384a8fb340a597858362ddc98c3b4148a1bc405d4ab6acbbc17"
+      },
+      "neural/realesrgan.mlmodelc/weights/weight.bin": {
+        "size": 1246496,
+        "sha256": "4fad2f253139507c1d44aabea2539baa3d6fefab1f1b7c9cb28309a93fd528ae"
+      },
+      "realesr-animevideov3-x2.bin": {
+        "size": 1247368,
+        "sha256": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"
+      },
+      "realesr-animevideov3-x2.param": {
+        "size": 3173,
+        "sha256": "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04"
+      }
+    }
+  },
+  "apple-8": {
+    "size": 1556918,
+    "sha256": "660928f5fc94f26812bba58c50261c25d79a049295cdd661adc1767304f6294f",
+    "files": {
+      "LICENSE.txt": {
+        "size": 19715,
+        "sha256": "a39a8fbbd6e90260728f05f8162b26a228c68d9a4f87d9df23761b14b7ed366f"
+      },
+      "janai-span-x2.bin": {
+        "size": 823528,
+        "sha256": "d4c63e39f0c91672276bdea467e6857a17eb18d37ecbced19afe29bc7bce5b3e"
+      },
+      "janai-span-x2.param": {
+        "size": 5839,
+        "sha256": "2b0a04ad8519d2bc526227e7fedde9b7ebe7bce2f42476ad73c3431c49928bdc"
+      },
+      "neural/janai-span.mlmodelc/analytics/coremldata.bin": {
+        "size": 243,
+        "sha256": "1e805d796c5c0da4d7967581dc8fb4939a80dc2278e8c60eb95907f19f4980cc"
+      },
+      "neural/janai-span.mlmodelc/coremldata.bin": {
+        "size": 379,
+        "sha256": "57971001d37bfe8b8d81e74b78e8d7d0f7d5ac85531a5d56db128f6d5423e24f"
+      },
+      "neural/janai-span.mlmodelc/metadata.json": {
+        "size": 1815,
+        "sha256": "f7733d2659eeefc12f84565601bdc99e3cc2fb03935bb7e395b64ae74c43703c"
+      },
+      "neural/janai-span.mlmodelc/model.mil": {
+        "size": 42137,
+        "sha256": "b60d3b476a95c1109118756be9ea881dbeff7a0d5fe93bc7e9141966d1e1d248"
+      },
+      "neural/janai-span.mlmodelc/weights/weight.bin": {
+        "size": 824984,
+        "sha256": "c62c4c805851574f3befe0b7433e5aafd7fab943344970d81924c48a0f39a444"
+      }
+    }
+  }
+}

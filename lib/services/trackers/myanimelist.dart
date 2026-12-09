@@ -1,3 +1,5 @@
+// GLITCH
+import 'package:mangayomi/glitch/services/trackers/expiring_oauth_tracker_glitch.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -24,7 +26,7 @@ part 'myanimelist.g.dart';
 
 @riverpod
 class MyAnimeList extends _$MyAnimeList
-    with ExpiringOAuthTracker
+    with ExpiringOAuthTracker, ExpiringOAuthTrackerGlitch // GLITCH
     implements BaseTracker {
   final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
   static const _baseOAuthUrl = 'https://myanimelist.net/v1/oauth2';
@@ -93,7 +95,7 @@ class MyAnimeList extends _$MyAnimeList
           'refresh_token': oldOAuth.refreshToken,
         },
       );
-      if (response.statusCode != 200) return null;
+      if (!trackerRefreshAcceptedGlitch(response.statusCode, response.body)) return null; // GLITCH
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       return buildExpiringOAuth(body, cid);
     }

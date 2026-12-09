@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/more/settings/detail_visibility_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -58,6 +59,7 @@ class DetailExplorePlaces extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final router = GoRouter.of(context);
+    final hideDiscoveryGlitch = ref.watch(hideDetailDiscoveryGlitchProvider).value ?? false; // GLITCH
     DetailExploreAction recommendations(MediaLookupContext media) =>
         DetailExploreAction(
           icon: Symbols.auto_awesome_rounded,
@@ -79,8 +81,8 @@ class DetailExplorePlaces extends ConsumerWidget {
     if (manga.itemType != ItemType.anime) {
       return DetailExploreList(
         actions: [
-          recommendations(MediaLookupContext.fromManga(manga)),
-          related,
+          if (!hideDiscoveryGlitch) recommendations(MediaLookupContext.fromManga(manga)), // GLITCH
+          if (!hideDiscoveryGlitch) related, // GLITCH
         ],
       );
     }
@@ -101,8 +103,8 @@ class DetailExplorePlaces extends ConsumerWidget {
         final media = MediaLookupContext.fromManga(manga, tracks: tracks);
         return DetailExploreList(
           actions: [
-            recommendations(media),
-            related,
+            if (!hideDiscoveryGlitch) recommendations(media), // GLITCH
+            if (!hideDiscoveryGlitch) related, // GLITCH
             DetailExploreAction(
               icon: Symbols.format_list_numbered_rounded,
               label: l10n.watch_order,

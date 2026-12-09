@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/utils/duo_glitch.dart'; // GLITCH
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/modules/main_view/providers/tv_mode_provider.dart';
@@ -94,10 +95,10 @@ String resolveNavDestination(
 /// layout has its own home.
 class NavGroupingState extends Notifier<bool> {
   @override
-  bool build() => settingsRepository.current.groupNavDestinations ?? true;
+  bool build() => DuoGlitch.current || (settingsRepository.current.groupNavDestinations ?? true); // GLITCH
 
   void set(bool value) {
-    state = value;
+    state = DuoGlitch.current || value; // GLITCH
     settingsRepository.update((s) => s.groupNavDestinations = value);
   }
 }

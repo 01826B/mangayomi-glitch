@@ -1,0 +1,431 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import 'desktop_update_launch_glitch.dart';
+
+const desktopUpdateFeedGlitch =
+    'https://mangayomi-99c143.espr.page/latest.json';
+
+class DesktopUpdateErrorGlitch implements Exception {
+  final String code;
+  const DesktopUpdateErrorGlitch(this.code);
+}
+
+class DesktopPackageGlitch {
+  final Uri url;
+  final int size;
+  final String hash;
+  final int build;
+
+  DesktopPackageGlitch(Map<String, dynamic> feed, String version, bool mac)
+    : url = Uri.parse(
+        '${(feed['packages'] as Map?)?[mac ? 'macos' : 'windows']?['url']}',
+      ),
+      size =
+          ((feed['packages'] as Map?)?[mac ? 'macos' : 'windows']?['size']
+              as int?) ??
+          0,
+      hash =
+          '${(feed['packages'] as Map?)?[mac ? 'macos' : 'windows']?['sha256']}',
+      build = (feed['buildNumber'] as int?) ?? 0 {
+    final origin = Uri.parse(desktopUpdateFeedGlitch);
+    if (feed['version'] != version ||
+        url.scheme != 'https' ||
+        url.origin != origin.origin ||
+        url.userInfo.isNotEmpty ||
+        url.hasQuery ||
+        url.hasFragment ||
+        url.pathSegments.length != 1 ||
+        !RegExp(r'^mangayomi-glitch-[a-zA-Z0-9.\-]+-(macos|windows-x64)\.zip$')
+            .hasMatch(url.pathSegments.single) ||
+        !url.path.endsWith(mac ? '-macos.zip' : '-windows-x64.zip') ||
+        size <= 0 ||
+        size > 1 << 30 ||
+        build <= 0 ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
+      throw const DesktopUpdateErrorGlitch('metadata');
+    }
+  }
+}
+
+String desktopInstallTargetGlitch(String executable, bool mac) {
+  final paths = mac ? p.posix : p.windows;
+  if (!paths.isAbsolute(executable)) {
+    throw const DesktopUpdateErrorGlitch('location');
+  }
+  if (!mac) {
+    if (paths.basename(executable).toLowerCase() != 'mangayomi-glitch.exe') {
+      throw const DesktopUpdateErrorGlitch('location');
+    }
+    return paths.dirname(executable);
+  }
+  final target = paths.dirname(paths.dirname(paths.dirname(executable)));
+  if (!target.endsWith('.app') ||
+      paths.relative(executable, from: target) !=
+          'Contents/MacOS/Mangayomi Glitch' ||
+      target.startsWith('/Volumes/') ||
+      target.contains('/AppTranslocation/')) {
+    throw const DesktopUpdateErrorGlitch('location');
+  }
+  return target;
+}
+
+Future<Directory> createDesktopUpdateWorkGlitch(String target, bool mac) async {
+  try {
+    return await Directory(mac ? p.dirname(target) : target)
+        .createTemp('.mangayomi-update-');
+  } on FileSystemException {
+    return Directory.systemTemp.createTemp('.mangayomi-update-');
+  }
+}
+
+bool desktopUpdateWorkMatchesGlitch(
+  String work,
+  String target,
+  bool mac, {
+  String? temporaryDirectory,
+}) {
+  final paths = mac ? p.posix : p.windows;
+  return paths.isAbsolute(work) &&
+      paths.basename(work).startsWith('.mangayomi-update-') &&
+      (paths.equals(
+            paths.dirname(work),
+            temporaryDirectory ?? Directory.systemTemp.path,
+          ) ||
+          paths.equals(paths.dirname(work), paths.dirname(target)) ||
+          (!mac && paths.equals(paths.dirname(work), target)));
+}
+
+Future<void> verifyDesktopArchiveGlitch(
+  String path,
+  String hash,
+  bool mac,
+) async {
+  if ((await sha256.bind(File(path).openRead()).first).toString() != hash) {
+    throw const DesktopUpdateErrorGlitch('integrity');
+  }
+  final input = InputFileStream(path);
+  try {
+    final directory = ZipDirectory()..read(input);
+    if (directory.fileHeaders.any(
+      (entry) =>
+          (entry.externalFileAttributes >> 16) & 0xf000 == 0xa000 &&
+          entry.uncompressedSize > 4096,
+    )) {
+      throw const DesktopUpdateErrorGlitch('archive');
+    }
+    input.reset();
+    final decoder = ZipDecoder();
+    final archive = decoder.decodeStream(input);
+    final names = <String>{};
+    final links = <String>[];
+    var total = 0;
+    if (archive.isEmpty || decoder.directory.fileHeaders.length > 20000) {
+      throw const DesktopUpdateErrorGlitch('archive');
+    }
+    for (final file in archive) {
+      final name = file.name
+          .replaceAll('\\', '/')
+          .replaceFirst(RegExp(r'/$'), '');
+      final parts = name.split('/');
+      final type = file.mode & 0xf000;
+      total += file.size;
+      if (name.isEmpty ||
+          parts.any(
+            (s) =>
+                s.isEmpty ||
+                s == '.' ||
+                s == '..' ||
+                RegExp(r'[\x00-\x1f:<>"|?*]').hasMatch(s) ||
+                s.endsWith('.') ||
+                s.endsWith(' ') ||
+                (!mac &&
+                    RegExp(
+                      r'^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)',
+                      caseSensitive: false,
+                    ).hasMatch(s)),
+          ) ||
+          !names.add(name.toLowerCase()) ||
+          total > 2 << 30 ||
+          (type != 0 && type != 0x8000 && type != 0x4000 && type != 0xa000) ||
+          (type == 0xa000 && !file.isSymbolicLink) ||
+          (mac
+              ? parts.first != 'Mangayomi Glitch.app'
+              : parts.first != 'data' &&
+                    (parts.length != 1 ||
+                        !(name.toLowerCase().endsWith('.dll') ||
+                            name == 'mangayomi-glitch.exe')))) {
+        throw const DesktopUpdateErrorGlitch('archive');
+      }
+      if (file.isSymbolicLink) {
+        final link = file.symbolicLink!;
+        final resolved = p.posix.normalize(
+          p.posix.join(p.posix.dirname(name), link),
+        );
+        if (!mac ||
+            p.posix.isAbsolute(link) ||
+            link.contains('\\') ||
+            !resolved.startsWith('Mangayomi Glitch.app/')) {
+          throw const DesktopUpdateErrorGlitch('archive');
+        }
+        links.add(name.toLowerCase());
+      }
+    }
+    if (decoder.directory.fileHeaders.length != archive.length ||
+        links.any((link) => names.any((name) => name.startsWith('$link/'))) ||
+        !names.contains(
+          mac
+              ? 'mangayomi glitch.app/contents/macos/mangayomi glitch'
+              : 'mangayomi-glitch.exe',
+        ) ||
+        !names.contains(
+          mac ? 'mangayomi glitch.app/contents/info.plist' : 'data/app.so',
+        )) {
+      throw const DesktopUpdateErrorGlitch('archive');
+    }
+    for (final header in decoder.directory.fileHeaders) {
+      if (header.filename != header.file?.filename ||
+          header.generalPurposeBitFlag & 1 != 0) {
+        throw const DesktopUpdateErrorGlitch('archive');
+      }
+    }
+  } finally {
+    await input.close();
+  }
+}
+
+class DesktopUpdaterGlitch {
+  final _client = HttpClient()..badCertificateCallback = (_, _, _) => false;
+  Directory? _work;
+  bool _cancelled = false;
+  bool _running = false;
+  bool handedOff = false;
+  int? _helperPid;
+  String? _target;
+
+  Future<HttpClientResponse> _get(Uri uri) async {
+    final request = await _client
+        .getUrl(uri)
+        .timeout(const Duration(seconds: 20));
+    request.followRedirects = false;
+    final response = await request.close().timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw const DesktopUpdateErrorGlitch('network');
+    }
+    return response;
+  }
+
+  void _checkCancelled() {
+    if (_cancelled) throw const DesktopUpdateErrorGlitch('cancelled');
+  }
+
+  Future<void> prepare(String version, void Function(int, int) progress) async {
+    _running = true;
+    try {
+      final response = await _get(Uri.parse(desktopUpdateFeedGlitch));
+      final bytes = <int>[];
+      await for (final chunk in response.timeout(const Duration(seconds: 20))) {
+        bytes.addAll(chunk);
+        if (bytes.length > 65536) {
+          throw const DesktopUpdateErrorGlitch('metadata');
+        }
+      }
+      final package = DesktopPackageGlitch(
+        jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>,
+        version,
+        Platform.isMacOS,
+      );
+      _target = desktopInstallTargetGlitch(
+        await File(Platform.resolvedExecutable).resolveSymbolicLinks(),
+        Platform.isMacOS,
+      );
+      try {
+        _work = await createDesktopUpdateWorkGlitch(_target!, Platform.isMacOS);
+      } on FileSystemException {
+        throw const DesktopUpdateErrorGlitch('location');
+      }
+      final work = _work!.path;
+      final path = p.join(work, 'package.zip');
+      final download = await _get(package.url);
+      if (download.contentLength != -1 &&
+          download.contentLength != package.size) {
+        throw const DesktopUpdateErrorGlitch('integrity');
+      }
+      final file = await File(path).open(mode: FileMode.write);
+      var received = 0;
+      try {
+        await for (final chunk in download.timeout(
+          const Duration(seconds: 30),
+        )) {
+          _checkCancelled();
+          received += chunk.length;
+          if (received > package.size) {
+            throw const DesktopUpdateErrorGlitch('integrity');
+          }
+          await file.writeFrom(chunk);
+          progress(received, package.size);
+        }
+      } finally {
+        await file.close();
+      }
+      if (received != package.size) {
+        throw const DesktopUpdateErrorGlitch('integrity');
+      }
+      progress(0, 0);
+      await Isolate.run(
+        () => verifyDesktopArchiveGlitch(path, package.hash, Platform.isMacOS),
+      );
+      _checkCancelled();
+      final script = Platform.isMacOS
+          ? 'desktop_update_glitch.sh'
+          : 'desktop_update_glitch.ps1';
+      await File(p.join(work, script)).writeAsString(
+        await rootBundle.loadString('assets/desktop_update_glitch/$script'),
+      );
+      await File(p.join(work, 'config.json')).writeAsString(
+        jsonEncode({
+          'target': _target,
+          'pid': pid,
+          'version': version,
+          'build': package.build,
+        }),
+      );
+      if (Platform.isMacOS) {
+        await _run('/usr/bin/ditto', ['-x', '-k', path, p.join(work, 'new')]);
+        final app = p.join(work, 'new', 'Mangayomi Glitch.app');
+        await _run('/usr/bin/codesign', [
+          '--verify',
+          '--deep',
+          '--strict',
+          app,
+        ]);
+        final plist = p.join(app, 'Contents', 'Info.plist');
+        for (final entry in {
+          'CFBundleIdentifier': 'me.espr.mangayomi',
+          'CFBundleVersion': '${package.build}',
+        }.entries) {
+          final result = await _run('/usr/libexec/PlistBuddy', [
+            '-c',
+            'Print ${entry.key}',
+            plist,
+          ]);
+          if (result.stdout.toString().trim() != entry.value) {
+            throw const DesktopUpdateErrorGlitch('integrity');
+          }
+        }
+      } else {
+        await _run(_powershell, [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          p.join(work, script),
+          '-Work',
+          work,
+          '-Prepare',
+        ]);
+      }
+      _checkCancelled();
+    } catch (_) {
+      await _clean();
+      rethrow;
+    } finally {
+      _running = false;
+      _client.close(force: true);
+    }
+  }
+
+  Future<void> install() async {
+    _checkCancelled();
+    final work = _work!.path;
+    final ready = File(p.join(work, 'helper-ready'));
+    if (await ready.exists()) await ready.delete();
+    final helperPid = Platform.isMacOS
+        ? (await Process.start('/bin/sh', [
+            p.join(work, 'desktop_update_glitch.sh'),
+            work,
+            _target!,
+            '$pid',
+          ], mode: ProcessStartMode.detached)).pid
+        : await launchDesktopUpdateWindowsGlitch(
+            _powershell,
+            p.join(work, 'desktop_update_glitch.ps1'),
+            work,
+          );
+    _helperPid = helperPid;
+    for (var i = 0; i < 100; i++) {
+      if (await File(p.join(work, 'helper-ready')).exists()) {
+        handedOff = true;
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    Process.killPid(helperPid);
+    _helperPid = null;
+    throw const DesktopUpdateErrorGlitch('install');
+  }
+
+  void abortInstall() {
+    final helper = _helperPid;
+    if (helper != null) Process.killPid(helper);
+    _helperPid = null;
+    handedOff = false;
+  }
+
+  Future<void> cancel() async {
+    if (handedOff) return;
+    _cancelled = true;
+    _client.close(force: true);
+    if (!_running) await _clean();
+  }
+
+  Future<void> _clean() async {
+    try {
+      await _work?.delete(recursive: true);
+    } on FileSystemException {
+      _work = null;
+      return;
+    }
+    _work = null;
+  }
+}
+
+String get _powershell => p.join(
+  Platform.environment['SystemRoot'] ?? r'C:\Windows',
+  'System32',
+  'WindowsPowerShell',
+  'v1.0',
+  'powershell.exe',
+);
+
+Future<ProcessResult> _run(String executable, List<String> args) async {
+  final result = await Process.run(executable, args);
+  if (result.exitCode != 0) throw const DesktopUpdateErrorGlitch('install');
+  return result;
+}
+
+Future<void> acknowledgeDesktopUpdateGlitch() async {
+  if (!Platform.isMacOS && !Platform.isWindows) return;
+  final work = Platform.environment['MANGAYOMI_UPDATE_WORK'];
+  if (work == null) return;
+  try {
+    final target = desktopInstallTargetGlitch(
+      await File(Platform.resolvedExecutable).resolveSymbolicLinks(),
+      Platform.isMacOS,
+    );
+    if (!desktopUpdateWorkMatchesGlitch(work, target, Platform.isMacOS)) return;
+    final config = jsonDecode(
+      await File(p.join(work, 'config.json')).readAsString(),
+    ) as Map;
+    if (config['target'] != target) return;
+    await File(p.join(work, 'app-ready')).writeAsString('$pid', flush: true);
+  } catch (_) {}
+}

@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/reader_common/page_translate_settings_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,11 +44,15 @@ class DetailAppBar extends ConsumerWidget implements PreferredSizeWidget {
   });
 
   @override
-  Size get preferredSize => Size.fromHeight(AppBar().preferredSize.height);
+  Size get preferredSize => AppBar().preferredSize; // GLITCH
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = l10nLocalizations(context)!;
+    final translationLabel =
+        Localizations.localeOf(context).languageCode == 'ko'
+        ? '번역 설정'
+        : 'Translation settings'; // GLITCH
     final isLongPressed = ref.watch(isLongPressedStateProvider);
     final chapterList = ref.watch(chaptersListStateProvider);
     final checkCategoryList =
@@ -179,6 +184,8 @@ class DetailAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 Builder(
                   builder: (context) {
                     final entries = <(String, int)>[
+                      if (itemType != ItemType.anime)
+                        (translationLabel, 7), // GLITCH
                       if (!isLocalArchive) (l10n.refresh, 0),
                       if (manga.favorite! && checkCategoryList)
                         (l10n.set_categories, 1),
@@ -201,6 +208,10 @@ class DetailAppBar extends ConsumerWidget implements PreferredSizeWidget {
                           ],
                         );
                         if (picked != null) {
+                          if (entries[picked].$2 == 7) { // GLITCH
+                            if (context.mounted) await showTranslationSettingsGlitch(context, manga);
+                            return;
+                          }
                           await onOverflowAction(entries[picked].$2);
                         }
                       },
@@ -211,6 +222,12 @@ class DetailAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 ShioriMenuButton(
                   tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
                   items: [
+                    if (itemType != ItemType.anime)
+                      ShioriMenuItem(
+                        label: translationLabel,
+                        icon: Symbols.translate_rounded,
+                        onSelected: () => showTranslationSettingsGlitch(context, manga),
+                      ), // GLITCH
                     if (!isLocalArchive)
                       ShioriMenuItem(
                         label: l10n.refresh,

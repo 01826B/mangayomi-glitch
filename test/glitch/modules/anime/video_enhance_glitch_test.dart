@@ -1,0 +1,90 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mangayomi/glitch/modules/anime/video_enhance_glitch.dart';
+
+void main() {
+  test('frame doubler filter doubles the source fps under our label', () {
+    expect(frameDoublerFilterGlitch(23.976), '@glitchfi:framerate=fps=47.952');
+  });
+
+  test('upscale modes: chains per model and device class, VideoToolbox only on Apple', () {
+    expect(VideoUpscaleModeGlitch.artcnn.shaders(mobile: true), [
+      'ArtCNN_C4F16.glsl',
+      'CfL_Prediction_Lite.glsl',
+    ]);
+    expect(
+      VideoUpscaleModeGlitch.anime4k.shaders(mobile: false).first,
+      'Anime4K_Clamp_Highlights.glsl',
+    );
+    expect(VideoUpscaleModeGlitch.off.shaders(mobile: true), isEmpty);
+    expect(VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.windows), [
+      VideoUpscaleModeGlitch.off,
+      VideoUpscaleModeGlitch.anime4k,
+      VideoUpscaleModeGlitch.artcnn,
+    ]);
+    expect(
+      VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.apple),
+      VideoUpscaleModeGlitch.values,
+    );
+    expect(VideoUpscaleModeGlitch.metalFx.native, 'metalfx');
+    expect(VideoUpscaleModeGlitch.anime4k.native, '');
+  });
+
+  test('interpolation choices per platform', () {
+    expect(VideoInterpolationModeGlitch.choices(VideoPlatformGlitch.apple), [
+      VideoInterpolationModeGlitch.off,
+      VideoInterpolationModeGlitch.vtFrameInterpolation,
+    ]);
+    expect(VideoInterpolationModeGlitch.choices(VideoPlatformGlitch.windows), [
+      VideoInterpolationModeGlitch.off,
+      VideoInterpolationModeGlitch.framerate,
+    ]);
+    expect(VideoInterpolationModeGlitch.choices(VideoPlatformGlitch.linux), [
+      VideoInterpolationModeGlitch.off,
+      VideoInterpolationModeGlitch.framerate,
+    ]);
+    expect(VideoInterpolationModeGlitch.choices(VideoPlatformGlitch.android), [
+      VideoInterpolationModeGlitch.off,
+    ]);
+  });
+
+  test('overlay lines show source → shown values only when they differ', () {
+    const stats = VideoStatsGlitch(
+      sourceFps: 23.976,
+      shownFps: 47.952,
+      width: 1280,
+      height: 720,
+      outputWidth: 1920,
+      outputHeight: 1080,
+      upscale: 'VTSuperResolution 1.5x',
+      interpolation: 'VTFrameInterpolation',
+    );
+    expect(stats.lines(true), [
+      '프레임 23.98 → 47.95',
+      '해상도 1280×720 → 1920×1080',
+      '업스케일 VTSuperResolution 1.5x',
+      '보간 VTFrameInterpolation',
+    ]);
+    const plain = VideoStatsGlitch(
+      sourceFps: 24,
+      shownFps: 24,
+      width: 1920,
+      height: 1080,
+      outputWidth: 0,
+      outputHeight: 0,
+      upscale: '',
+      interpolation: '',
+    );
+    expect(plain.lines(false), [
+      'fps 24',
+      'size 1920×1080',
+      'upscale off',
+      'interp off',
+    ]);
+  });
+
+  test('video delay compensates half a source interval', () {
+    expect(videoDelayForGlitch(24, enabled: true), '-0.0208');
+    expect(videoDelayForGlitch(0, enabled: true), '0');
+    expect(videoDelayForGlitch(24, enabled: false), '0');
+  });
+}

@@ -1,3 +1,8 @@
+import 'package:mangayomi/glitch/utils/rgba_image_glitch.dart'; // GLITCH
+import 'package:mangayomi/modules/widgets/custom_extended_image_provider.dart'; // GLITCH
+import '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/page_drag_glitch.dart'; // GLITCH
+import '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/subsampling_sample_size_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/fit_resize_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:math';
@@ -24,6 +29,8 @@ import '../../utils/reader_motion.dart';
 
 export 'subsampling_types.dart';
 
+part '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/subsampling_retained_image_glitch.dart'; // GLITCH
+part '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/subsampling_scale_image_view_glitch.dart'; // GLITCH
 part 'subsampling_pan.dart';
 
 // ─── Controller ───────────────────────────────────────────────────────────────
@@ -255,6 +262,8 @@ class SubsamplingScaleImageView extends StatefulWidget {
   /// Optional. Allows coordinating image panning with page scrolling of the parent PageView.
   final PageController? pageController;
 
+  final Object? imageIdentityGlitch; // GLITCH
+  final ColorFilter? colorFilterGlitch; // GLITCH
   /// Called when the image is ready to be displayed.
   final VoidCallback? onReady;
 
@@ -301,6 +310,8 @@ class SubsamplingScaleImageView extends StatefulWidget {
     this.controller,
     this.pageController,
     this.onReady,
+    this.imageIdentityGlitch, // GLITCH
+    this.colorFilterGlitch, // GLITCH
     this.onImageLoaded,
     this.onScaleChanged,
     this.onCenterChanged,
@@ -324,6 +335,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
   // Tiling
   late TilingEngine _tilingEngine;
   bool _isInitialized = false;
+  SubsamplingImageRenderWidget? _retainedImageGlitch; // GLITCH
   bool _rebuildScheduled = false;
   int _sWidth = 0;
   int _sHeight = 0;
@@ -395,11 +407,13 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
 
   @override
   void dispose() {
+    _pageDragGlitch.cancel(); // GLITCH
     _resizeTimer?.cancel();
     _cancelImageStream();
     widget.controller?._detach(this);
     _animationController.dispose();
     _tilingEngine.dispose();
+    _releaseRetainedImageGlitch(); // GLITCH
     super.dispose();
   }
 
@@ -422,6 +436,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
         widget.fit != oldWidget.fit;
 
     if (imageChanged || cropChanged) {
+      _retainImageGlitch(oldWidget); // GLITCH
       _isInitialized = false;
       _tilingEngine.dispose();
       _tilingEngine = TilingEngine();
@@ -445,6 +460,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
         // Cancel all pending decodes for this page
         for (final grid in _tilingEngine.tileMap.values) {
           for (final tile in grid) {
+            if (tile.loading && !tile.cancelQueuedDecodeGlitch()) continue; // GLITCH
             if (tile.loading) {
               ffiImageDecoder.cancel(tile);
               tile.loading = false;
@@ -490,13 +506,14 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
       } catch (_) {}
     }
 
-    if (widget.resolvedFilePath != null) {
+    if (widget.resolvedFilePath != null && !evictCache) { // GLITCH
       _resolvedFilePath = widget.resolvedFilePath;
       await _initImage();
       return;
     }
 
     final provider = widget.image;
+    if (await _loadCachedFileGlitch(provider)) return; // GLITCH
     final (fastPath, networkUrl, cacheFolderName) =
         await tryResolveFastPathProvider(provider);
     if (fastPath != null) {
@@ -513,6 +530,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
 
     final listener = ImageStreamListener(
       (ImageInfo info, bool _) {
+        if (completer.isCompleted) info.dispose(); // GLITCH
         if (!completer.isCompleted) {
           completer.complete(info.image);
         }
@@ -532,8 +550,10 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
     _activeImageStreamListener = listener;
     stream.addListener(listener);
 
+    ui.Image? ownedImageGlitch; // GLITCH
     try {
       final ui.Image loadedImage = await completer.future;
+      ownedImageGlitch = loadedImage; // GLITCH
       _cancelImageStream();
 
       if (!mounted) return;
@@ -575,6 +595,8 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
           if (mounted) widget.onError?.call(e.toString());
         });
       }
+    } finally { // GLITCH
+      ownedImageGlitch?.dispose();
     }
   }
 
@@ -807,7 +829,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
     final double ty = (_viewSize.height - (effHeight * _scale)) / 2;
     _vTranslate = ui.Offset(tx, ty);
 
-    const int baseSampleSize = 1;
+    final int baseSampleSize = _baseSampleSizeGlitch(effWidth); // GLITCH
 
     _tilingEngine.initialiseTileMap(
       sWidth: _sWidth,
@@ -894,6 +916,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
       }
       targetSampleSize = power;
     }
+    targetSampleSize = _targetSampleSizeGlitch(effWidth, reqWidth); // GLITCH
     targetSampleSize = min(targetSampleSize, _tilingEngine.fullImageSampleSize);
 
     _tilingEngine.refreshRequiredTiles(
@@ -905,12 +928,15 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
       sHeight: _sHeight,
       targetSampleSize: targetSampleSize,
       loadTileCallback: (tile) {
+        if (!load && _isBaseTileGlitch(tile)) _loadTile(tile); // GLITCH
         if (load) _loadTile(tile);
       },
     );
   }
 
   void _loadTile(Tile tile) {
+    return _loadTileGlitch(tile); // GLITCH
+    // ignore: dead_code
     if (_resolvedFilePath == null) return;
     tile.loading = true;
 
@@ -1015,7 +1041,10 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
 
   // ── Gesture handlers ─────────────────────────────────────────────────────────
 
+  final _pageDragGlitch = ReaderPageDragGlitch(); // GLITCH
+
   void _handleScaleStart(ScaleStartDetails details) {
+    _pageDragGlitch.cancel(); // GLITCH
     if (_animationController.isAnimating) {
       _animationController.stop();
     }
@@ -1030,6 +1059,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
 
   void _handleScaleUpdate(ScaleUpdateDetails details) {
     if (!_isInitialized) return;
+    if (details.pointerCount != 1) _pageDragGlitch.cancel(); // GLITCH
 
     final ui.Offset currentGlobalFocal = details.focalPoint;
     final ui.Offset globalDelta = currentGlobalFocal - _lastGlobalFocalPoint;
@@ -1078,7 +1108,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
             pos.axisDirection,
             proposedTranslate - clampedTranslate,
           );
-          if (delta != 0) {
+          if (delta != 0 && !_pageDragGlitch.update(pos, proposedTranslate - clampedTranslate, details.focalPoint)) { // GLITCH
             pos.jumpTo(
               (pos.pixels + delta).clamp(
                 pos.minScrollExtent,
@@ -1129,6 +1159,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
     _refreshTiles(load: true);
 
     // Coordinate PageController snapping
+    if (_pageDragGlitch.end(details.velocity)) return; // GLITCH
     if (widget.pageController != null &&
         widget.pageController!.hasClients &&
         _scale <= _getMinScale() * 1.01) {
@@ -1257,6 +1288,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
 
         // Displays custom state widget if image is not ready
         if (_loadState != LoadState.completed || !_isInitialized) {
+          if (_retainedImageWidgetGlitch() case final retained?) return retained; // GLITCH
           final stateWidget = widget.loadStateChanged?.call(_makeImageState());
           if (stateWidget != null) return stateWidget;
 
@@ -1307,6 +1339,7 @@ class _SubsamplingScaleImageViewState extends State<SubsamplingScaleImageView>
               showDebug: widget.showDebug,
               color: widget.color,
               colorBlendMode: widget.colorBlendMode,
+              colorFilterGlitch: widget.colorFilterGlitch, // GLITCH
               filterQuality: widget.filterQuality,
               preferredSize: _viewSize,
             ),

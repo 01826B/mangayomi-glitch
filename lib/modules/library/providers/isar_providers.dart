@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/library/providers/library_stream_glitch.dart'; // GLITCH
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/repositories/manga_repository.dart';
@@ -11,7 +12,10 @@ Stream<List<Manga>> getAllMangaStream(
   required int? categoryId,
   required ItemType itemType,
 }) {
-  return mangaRepository.watchFavorites(itemType, categoryId: categoryId);
+  // GLITCH
+  return stabilizeLibraryStreamGlitch(
+    mangaRepository.watchFavorites(itemType, categoryId: categoryId),
+  );
 }
 
 @riverpod
@@ -19,7 +23,9 @@ Stream<List<Manga>> getAllMangaWithoutCategoriesStream(
   Ref ref, {
   required ItemType itemType,
 }) {
-  return mangaRepository.watchFavoritesWithoutCategories(itemType);
+  return stabilizeLibraryStreamGlitch(
+    mangaRepository.watchFavoritesWithoutCategories(itemType),
+  ); // GLITCH
 }
 
 @riverpod

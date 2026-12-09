@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/anime/utils/android_font_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
@@ -451,7 +452,7 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
           data.lengthInBytes,
         );
         final fontFile = await File(fontPath).create(recursive: true);
-        await fontFile.writeAsBytes(bytes);
+        await writeIfChangedGlitch(fontFile, bytes); // GLITCH
         final nativePlayer = mpvBridgePlayer.platform as NativePlayer;
         await nativePlayer.setProperty('sub-fonts-dir', subDir.path);
         await nativePlayer.setProperty('sub-font', 'Droid Sans Fallback');

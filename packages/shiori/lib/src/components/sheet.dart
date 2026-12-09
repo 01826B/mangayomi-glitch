@@ -81,7 +81,16 @@ class ShioriSheet extends StatelessWidget {
               ),
             ),
           ),
-        Flexible(child: child),
+        Flexible(
+          child: SafeArea(
+            top: false,
+            child: MediaQuery.removeViewPadding(
+              context: context,
+              removeBottom: true,
+              child: child,
+            ),
+          ),
+        ),
       ],
     );
   }

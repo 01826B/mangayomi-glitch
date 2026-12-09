@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/extensions_backup_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:mangayomi/modules/more/data_and_storage/providers/backup.dart';
@@ -24,8 +25,7 @@ class BackupFrequencyState extends _$BackupFrequencyState {
 class BackupFrequencyOptionsState extends _$BackupFrequencyOptionsState {
   @override
   List<int> build() {
-    return settingsRepository.current.backupListOptions ??
-        [0, 1, 2, 3, 4, 5, 6, 7, 10];
+    return backupOptionsGlitch(settingsRepository.current.backupListOptions); // GLITCH
   }
 
   void set(List<int> values) {

@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/providers/player_input_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:bot_toast/bot_toast.dart';
@@ -348,8 +349,8 @@ class _DesktopControllerWidgetState
     // steps, the list of shortcuts and the shader keys stay fixed.
     final actions = <PlayerShortcut, VoidCallback>{
       PlayerShortcut.playPause: player.playOrPause,
-      PlayerShortcut.seekBackShort: () => _seekByKey(-playerShortSeekSeconds),
-      PlayerShortcut.seekForwardShort: () => _seekByKey(playerShortSeekSeconds),
+      PlayerShortcut.seekBackShort: () => _seekByKey(-PlayerInputGlitch.current.seekSeconds), // GLITCH
+      PlayerShortcut.seekForwardShort: () => _seekByKey(PlayerInputGlitch.current.seekSeconds), // GLITCH
       PlayerShortcut.seekBackLong: () => _seekByKey(-playerLongSeekSeconds),
       PlayerShortcut.seekForwardLong: () => _seekByKey(playerLongSeekSeconds),
       PlayerShortcut.skipIntro: () => _seekByKey(widget.defaultSkipIntroLength),
@@ -455,6 +456,7 @@ class _DesktopControllerWidgetState
               },
               child: GestureDetector(
                 onTap: () {
+                  if (PlayerInputGlitch.current.revealOnClick(onEnter)) return; // GLITCH
                   _tapTimer?.cancel();
                   _tapTimer = Timer(const Duration(milliseconds: 250), () {
                     widget.videoController.player.playOrPause();
@@ -489,8 +491,8 @@ class _DesktopControllerWidgetState
                   }
                 },
                 child: MouseRegion(
-                  onHover: (_) => onHover(),
-                  onEnter: (_) => onEnter(),
+                  onHover: (_) => PlayerInputGlitch.current.revealOnHover(onHover), // GLITCH
+                  onEnter: (_) => PlayerInputGlitch.current.revealOnHover(onEnter), // GLITCH
                   onExit: (_) => onExit(),
                   cursor: cursorVisible
                       ? SystemMouseCursors.basic

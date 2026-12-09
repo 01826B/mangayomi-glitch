@@ -1,4 +1,5 @@
-import 'dart:typed_data';
+import 'package:mangayomi/glitch/modules/library/widgets/library_badge_widget_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/widgets/custom_cover_image_glitch.dart'; // GLITCH
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/utils/haptics.dart';
@@ -26,7 +27,7 @@ export 'package:mangayomi/modules/widgets/entry_badge_chip.dart';
 /// source resolution — see refs #609.
 ImageProvider resolveCoverImage(Manga entry, WidgetRef ref) {
   if (entry.customCoverImage != null) {
-    return MemoryImage(entry.customCoverImage as Uint8List);
+    return glitchCustomCoverProvider(entry); // GLITCH
   }
   // An orphaned/corrupted entry can have a null source or lang (e.g. its
   // source was uninstalled, or a legacy record). Skip source headers in that
@@ -109,6 +110,14 @@ class LibraryBadgeWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // GLITCH
+    return LibraryBadgeWidgetGlitch(
+      entry: entry,
+      showLocal: showLocal,
+      showDownloaded: showDownloaded,
+      settings: settings,
+    );
+    // ignore: dead_code
     final isLocalArchive = entry.isLocalArchive ?? false;
     final hasLocal = showLocal && isLocalArchive;
 

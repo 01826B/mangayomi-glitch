@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/manga/reader/decoded_page_cache_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/skip_chapter_page_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:collection';
 
@@ -5,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/modules/manga/reader/u_chap_data_preload.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
+
+part '../../../../glitch/modules/manga/reader/chapter_preparation_glitch.dart'; // GLITCH
 
 /// Manages the preloading and memory of chapters in the manga reader.
 ///
@@ -14,6 +18,7 @@ import 'package:mangayomi/services/get_chapter_pages.dart';
 class ChapterPreloadManager {
   /// The list of preloaded chapter data
   final List<UChapDataPreload> _pages = [];
+  final Set<UChapDataPreload> _ownedPagesGlitch = {}; // GLITCH
 
   /// Set of chapter IDs currently in memory
   final Set<String> _loadedChapterIds = {};
@@ -57,12 +62,15 @@ class ChapterPreloadManager {
 
   /// Initializes the manager with the first chapter's pages.
   void initialize(List<UChapDataPreload> initialPages) {
+    final retainedGlitch = initialPages.toSet(); // GLITCH
+    for (final page in _ownedPagesGlitch.toList()) { if (!retainedGlitch.contains(page)) releasePageGlitch(page); } // GLITCH
     _pages.clear();
     _loadedChapterIds.clear();
     _chapterLoadOrder.clear();
     _evictedChapterIds.clear();
 
     _pages.addAll(initialPages);
+    retainPagesGlitch(initialPages); // GLITCH
 
     // Track the initial chapter
     if (initialPages.isNotEmpty) {
@@ -140,6 +148,7 @@ class ChapterPreloadManager {
         return false;
       }
 
+      removeStageGlitch(currentChapter, firstPage.chapter!); // GLITCH
       // Create transition page
       final transitionPage = createTransitionPage(
         currentChapter: currentChapter,
@@ -148,7 +157,7 @@ class ChapterPreloadManager {
       );
 
       // Update page indices for new pages
-      final startIndex = _pages.length + 1;
+      final startIndex = _pages.length + chapterTransitionPagesGlitch(transitionPage).length; // GLITCH
       final newPages = chapterData.uChapDataPreload.asMap().entries.map((
         entry,
       ) {
@@ -156,8 +165,9 @@ class ChapterPreloadManager {
       }).toList();
 
       // Add to pages list
-      _pages.add(transitionPage);
+      _pages.addAll(chapterTransitionPagesGlitch(transitionPage)); // GLITCH
       _pages.addAll(newPages);
+      retainPagesGlitch(newPages); // GLITCH
 
       // Track the new chapter
       if (chapterId != null) {
@@ -229,6 +239,7 @@ class ChapterPreloadManager {
         return 0;
       }
 
+      final removedStageGlitch = removeStageGlitch(firstPage.chapter!, currentChapter); // GLITCH
       // Transition page: marks end of prev chapter → start of current chapter
       final transitionPage = UChapDataPreload.transition(
         currentChapter: firstPage.chapter!,
@@ -239,7 +250,7 @@ class ChapterPreloadManager {
 
       // Build prepend list: prev chapter pages + transition page
       final prevPages = chapterData.uChapDataPreload.toList();
-      final prependList = [...prevPages, transitionPage];
+      final prependList = [...prevPages, ...chapterTransitionPagesGlitch(transitionPage)]; // GLITCH
       final prependCount = prependList.length;
 
       // Assign pageIndex to prepended pages (0 .. prependCount-1)
@@ -256,6 +267,7 @@ class ChapterPreloadManager {
 
       // Prepend to pages list
       _pages.insertAll(0, prependList);
+      retainPagesGlitch(prependList); // GLITCH
 
       // Track the new chapter
       if (chapterId != null) {
@@ -275,7 +287,7 @@ class ChapterPreloadManager {
         );
       }
 
-      return prependCount;
+      return prependCount - removedStageGlitch; // GLITCH
     } finally {
       _isPreloadingPrev = false;
     }
@@ -328,7 +340,7 @@ class ChapterPreloadManager {
 
   /// Evicts old chapters when the loaded chapters exceed the threshold.
   /// Returns the indices of the pages that were evicted.
-  List<int> evictOldChapters(Chapter currentChapter) {
+  List<int> evictOldChapters(Chapter currentChapter, {List<Chapter>? readingOrderGlitch}) { // GLITCH
     final currentId = _getChapterIdentifier(currentChapter);
     if (currentId == null) return [];
 
@@ -337,7 +349,7 @@ class ChapterPreloadManager {
     // preload, prepended on prev-chapter preload, pruned on eviction) - reuse
     // it directly instead of re-deriving the same ordering with a full O(N)
     // scan over every page on every call.
-    final loadedIdsInOrder = _chapterLoadOrder.toList();
+    final loadedIdsInOrder = readingOrderGlitch?.map(_getChapterIdentifier).whereType<String>().toList() ?? _chapterLoadOrder.toList(); // GLITCH
 
     final currentIndex = loadedIdsInOrder.indexOf(currentId);
     if (currentIndex == -1) return [];
@@ -351,7 +363,7 @@ class ChapterPreloadManager {
     }
 
     final evictedIndices = <int>[];
-    final idsToEvict = _loadedChapterIds.difference(idsToKeep);
+    final idsToEvict = {..._loadedChapterIds, ..._evictedChapterIds}.difference(idsToKeep); // GLITCH
     if (idsToEvict.isEmpty) return [];
 
     // Single linear pass over pages to evict old chapters in O(N)
@@ -363,10 +375,7 @@ class ChapterPreloadManager {
         if (kDebugMode) {
           debugPrint('[ChapterPreload] Evicting chapter page index $i for $id');
         }
-        page.archiveImage = null;
-        page.decodedImage?.dispose();
-        page.decodedImage = null;
-        page.resolvedFilePath = null;
+        releasePageGlitch(page); // GLITCH
         evictedIndices.add(i);
       }
     }
@@ -380,6 +389,7 @@ class ChapterPreloadManager {
 
   /// Marks a chapter as loaded again (used after reloading evicted pages).
   void markChapterAsLoaded(Chapter chapter) {
+    retainPagesGlitch(_pages.where((page) => page.chapter?.id == chapter.id)); // GLITCH
     final chapterId = _getChapterIdentifier(chapter);
     if (chapterId != null) {
       _loadedChapterIds.add(chapterId);
@@ -397,6 +407,7 @@ class ChapterPreloadManager {
   /// Puts [parts] in place of the page at [index], as when a page is split.
   void replacePage(int index, List<UChapDataPreload> parts) {
     if (index < 0 || index >= _pages.length || parts.isEmpty) return;
+    retainPagesGlitch(parts); releasePageGlitch(_pages[index]); // GLITCH
     _pages
       ..removeAt(index)
       ..insertAll(index, parts);
@@ -410,10 +421,8 @@ class ChapterPreloadManager {
   /// Disposes of all resources.
   Future<void> dispose() async {
     // Clear pages
-    for (final page in _pages) {
-      page.decodedImage?.dispose();
-      page.decodedImage = null;
-      page.resolvedFilePath = null;
+    for (final page in _ownedPagesGlitch.toList()) { // GLITCH
+      releasePageGlitch(page); // GLITCH
     }
     _pages.clear();
     _loadedChapterIds.clear();

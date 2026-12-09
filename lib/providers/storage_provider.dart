@@ -1,4 +1,9 @@
 // ignore_for_file: depend_on_referenced_packages
+import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/isar_size_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/shared_storage_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/models/sync_chapter_alias_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/storage_directory_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -42,6 +47,7 @@ class StorageProvider {
   /// environments may not provide that executable, which must not prevent the
   /// database or downloads from initializing. Fall back to HOME on Linux.
   Future<Directory> _documentsDirectory() async {
+    if (glitchDataDirectoryOverride() case final dir?) return dir; // GLITCH
     try {
       return await getApplicationDocumentsDirectory();
     } catch (_) {
@@ -70,7 +76,7 @@ class StorageProvider {
   Future<Directory?> getDefaultDirectory() async {
     Directory? directory;
     if (Platform.isAndroid) {
-      directory = Directory("/storage/emulated/0/Mangayomi/");
+      directory = Directory("${await sharedStorageRootGlitch()}/Mangayomi/"); // GLITCH
     } else {
       final dir = await _documentsDirectory();
       // The documents dir in iOS is already named "Mangayomi".
@@ -162,7 +168,7 @@ class StorageProvider {
     }
     if (Platform.isAndroid) {
       directory = Directory(
-        dPath.isEmpty ? "/storage/emulated/0/Mangayomi/" : "$dPath/",
+        dPath.isEmpty ? "${await sharedStorageRootGlitch()}/Mangayomi/" : "$dPath/", // GLITCH
       );
     } else {
       final dir = await _documentsDirectory();
@@ -216,6 +222,7 @@ class StorageProvider {
   }
 
   Future<Directory?> getDatabaseDirectory() async {
+    if (glitchDatabaseDirectoryOverride() case final dir?) return dir; // GLITCH
     // On macOS, host the libmdbx / Isar database under Application Support
     // (app-private, not TCC-gated) instead of Documents. macOS denies
     // unsigned/sideloaded/dev builds access to ~/Documents when iCloud
@@ -281,7 +288,7 @@ class StorageProvider {
   Future<Directory?> getGalleryDirectory() async {
     String gPath;
     if (Platform.isAndroid) {
-      gPath = "/storage/emulated/0/Pictures/Mangayomi/";
+      gPath = "${await sharedStorageRootGlitch()}/Pictures/Mangayomi/"; // GLITCH
     } else {
       gPath = path.join((await getDirectory())!.path, 'Pictures');
     }
@@ -321,8 +328,10 @@ class StorageProvider {
     final isar = await Isar.open(
       [
         MangaSchema,
+        LiveSyncRecordGlitchSchema, // GLITCH
         ChangedPartSchema,
         ChapterSchema,
+        SyncChapterAliasGlitchSchema, // GLITCH
         CategorySchema,
         CustomButtonSchema,
         UpdateSchema,
@@ -340,6 +349,8 @@ class StorageProvider {
       ],
       directory: dir!.path,
       name: "mangayomiDb",
+      maxSizeMiB: isarMaxSizeMiBGlitch(dir.path), // GLITCH
+      compactOnLaunch: isarCompactConditionGlitch,
       inspector: inspector,
     );
     try {

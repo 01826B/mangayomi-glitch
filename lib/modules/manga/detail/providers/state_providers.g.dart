@@ -163,7 +163,7 @@ final class SortChapterStateProvider
   }
 }
 
-String _$sortChapterStateHash() => r'8e65b527dcff876aa2e8d34db8aece6ad83b4d5b';
+String _$sortChapterStateHash() => r'4710b20195f1953405c7a6a34ab11f32910dc801';
 
 final class SortChapterStateFamily extends $Family
     with

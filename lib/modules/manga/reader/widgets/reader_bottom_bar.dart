@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/utils/reader_panel_inset_glitch.dart'; // GLITCH
 import 'package:flutter/foundation.dart';
 
 import 'dart:math';
@@ -122,10 +123,7 @@ class ReaderBottomBar extends ConsumerWidget {
   /// where something shown over the panel (the page preview) starts.
   static double heightAbove(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
-    final bottomInset = max(
-      mediaQuery.viewPadding.bottom,
-      mediaQuery.systemGestureInsets.bottom,
-    );
+    final bottomInset = readerPanelBottomInsetGlitch(mediaQuery); // GLITCH
     final row = context.shiori.density.rowHeight;
     return bottomInset + ShioriSpace.s8 + row * 2 + 1 + ShioriSpace.s8;
   }
@@ -136,10 +134,7 @@ class ReaderBottomBar extends ConsumerWidget {
     if (readerMode == null) return const SizedBox.shrink();
     final isHorizontalContinuous = readerMode.isHorizontalContinuous;
     final mediaQuery = MediaQuery.of(context);
-    final bottomInset = max(
-      mediaQuery.viewPadding.bottom,
-      mediaQuery.systemGestureInsets.bottom,
-    );
+    final bottomInset = readerPanelBottomInsetGlitch(mediaQuery); // GLITCH
     final duration = ShioriMotion.of(context, ShioriMotion.enter);
     final curve = isVisible ? ShioriMotion.enterCurve : ShioriMotion.exitCurve;
 

@@ -1,0 +1,339 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/io_client.dart';
+import 'package:mangayomi/glitch/services/download_engine/engine_glitch.dart';
+import 'package:mangayomi/glitch/models/download_job_glitch.dart';
+import 'package:mangayomi/glitch/services/download_engine/runner_glitch.dart';
+import 'package:mangayomi/glitch/services/download_engine/transport_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
+import 'package:mangayomi/models/chapter.dart';
+import 'package:mangayomi/models/manga.dart';
+import 'package:mangayomi/models/page.dart';
+import 'package:mangayomi/models/video.dart';
+import 'package:mangayomi/repositories/download_repository.dart';
+
+import '../../repositories/download_queue_database_glitch.dart';
+
+void main() {
+  final database = DownloadQueueDatabaseGlitch();
+  late HttpServer server;
+  late Directory root;
+  late IOClient client;
+  late DateTime clock;
+  late List<String> events;
+  late Map<String, int> hits;
+  late Set<String> refused;
+  late List<bool> refreshes;
+  var token = 1;
+  var archive = false;
+  var mode = MangaUpscaleModeGlitch.off;
+  var remote = const RemoteUpscaleConfigGlitch();
+  var prepareFailures = 0;
+  Completer<String>? novelHold;
+  DownloadEngineGlitch? engine;
+  final png = Uint8List.fromList([
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    ...List.filled(64, 7),
+  ]);
+
+  String base() => 'http://127.0.0.1:${server.port}';
+
+  Future<void> add(int id, ItemType type) async {
+    final isar = database.isar;
+    isar.writeTxnSync(() {
+      isar.mangas.putSync(
+        Manga(
+          id: id,
+          source: 'source',
+          author: '',
+          artist: '',
+          genre: const [],
+          imageUrl: '',
+          lang: 'en',
+          link: '',
+          name: 'Series',
+          status: Status.ongoing,
+          description: '',
+          sourceId: 1,
+          itemType: type,
+        ),
+      );
+      final chapter = Chapter(id: id, mangaId: id, name: 'Chapter $id')
+        ..url = '/c/$id';
+      isar.chapters.putSync(chapter);
+      chapter.manga.value = isar.mangas.getSync(id);
+      chapter.manga.saveSync();
+    });
+    await downloadRepository.enqueue(isar.chapters.getSync(id)!);
+  }
+
+  DownloadEngineGlitch build() {
+    final env = DownloadEnvironmentGlitch(
+      chapter: (id) {
+        final chapter = database.isar.chapters.getSync(id);
+        chapter?.manga.loadSync();
+        return chapter;
+      },
+      folders: (chapter) async => (
+        series: Directory('${root.path}/Series')..createSync(recursive: true),
+        chapter: Directory('${root.path}/Series/${chapter.name}')
+          ..createSync(recursive: true),
+      ),
+      pages: (chapter, {required refresh}) async {
+        refreshes.add(refresh);
+        if (prepareFailures > 0) {
+          prepareFailures--;
+          throw StateError('source down');
+        }
+        return [for (var i = 0; i < 3; i++) PageUrl('${base()}/p$i?t=$token')];
+      },
+      video: (chapter, {required refresh}) async => (
+        video: Video(
+          '${base()}/video',
+          'q',
+          '${base()}/video',
+          subtitles: [Track(file: '${base()}/sub', label: 'English')],
+        ),
+        hls: false,
+      ),
+      novel: (chapter) => novelHold?.future ?? Future.value('<p>text</p>'),
+      headers: (_) => {'Referer': 'r'},
+      cookies: (_) => const {},
+      userAgent: () => 'UA',
+      client: () => client,
+      transports: const [DartDownloadTransportGlitch(workers: 2)],
+      archive: () => archive,
+      writeArchive: (chapter, folders, pages) async {
+        events.add('archive $pages');
+        File('${folders.series.path}/${chapter.name}.cbz')
+            .writeAsStringSync('z');
+      },
+      upscaleMode: (_) async => mode,
+      remoteUpscale: () async => remote,
+      archiveUpscale:
+          ({
+            required id,
+            required archive,
+            required config,
+            required mode,
+            required cancelled,
+            required onProgress,
+          }) async {
+            events.add('upscale archive ${archive.existsSync()}');
+            await onProgress(1, 2);
+          },
+      pageUpscale:
+          (
+            directory,
+            count,
+            mode, {
+            required cancelled,
+            required onPage,
+          }) async {
+            events.add('upscale pages $count');
+            await onPage(count);
+          },
+      finishImages: (chapter, folders, pages) async =>
+          events.add('images ${pages.length}'),
+      finishSeries: (chapter, folders) async => events.add('series'),
+      timeout: const Duration(milliseconds: 300),
+    );
+    return engine = DownloadEngineGlitch(
+      runner: DownloadRunnerGlitch(env).call,
+      limits: () => (concurrent: 2, delaySeconds: 0, wifiOnly: false),
+      network: () => (online: true, unmetered: true),
+      now: () => clock,
+    );
+  }
+
+  DownloadStageGlitch stage(int id) =>
+      DownloadStageGlitch.of(downloadRepository.getById(id)!);
+
+  setUp(() async {
+    HttpOverrides.global = null;
+    root = await Directory.systemTemp.createTemp('runner-glitch-');
+    client = IOClient(HttpClient());
+    clock = DateTime(2026, 11, 25, 12);
+    events = [];
+    hits = {};
+    refused = {};
+    refreshes = [];
+    token = 1;
+    archive = false;
+    mode = MangaUpscaleModeGlitch.off;
+    remote = const RemoteUpscaleConfigGlitch();
+    prepareFailures = 0;
+    novelHold = null;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      final target = request.uri.toString();
+      hits[target] = (hits[target] ?? 0) + 1;
+      expect(request.headers.value('user-agent'), 'UA');
+      if (refused.contains(target)) {
+        request.response.statusCode = 403;
+      } else if (request.uri.path == '/video') {
+        request.response.add(List.filled(3000, 5));
+      } else if (request.uri.path == '/sub') {
+        request.response.write('1\n00:00 --> 00:01\nhi\n');
+      } else {
+        expect(request.headers.value('referer'), 'r');
+        request.response.add(png);
+      }
+      await request.response.close();
+    });
+  });
+
+  tearDown(() async {
+    await engine?.close();
+    engine = null;
+    client.close();
+    await server.close(force: true);
+    await root.delete(recursive: true);
+  });
+
+  test(
+    'a manga chapter is prepared, transferred, finished and archived',
+    () async {
+      archive = true;
+      await add(1, ItemType.manga);
+      final running = build();
+      await running.start();
+      await running.idle();
+      final row = downloadRepository.getById(1)!;
+      expect(stage(1), DownloadStageGlitch.complete);
+      expect(row.succeeded, 100);
+      expect(row.transferPlan, null);
+      expect(events, ['images 3', 'archive 3', 'series']);
+      expect(
+        Directory('${root.path}/Series/Chapter 1')
+            .listSync()
+            .where((e) => e.path.endsWith('.png'))
+            .length,
+        3,
+      );
+    },
+  );
+
+  test('a failed preparation is retried with a forced refresh', () async {
+    prepareFailures = 1;
+    await add(1, ItemType.manga);
+    final running = build();
+    await running.start();
+    await running.idle();
+    expect(stage(1), DownloadStageGlitch.waiting);
+    expect(downloadRepository.getById(1)!.detail, startsWith('retry'));
+    clock = clock.add(const Duration(minutes: 1));
+    running.wake();
+    await running.idle();
+    expect(stage(1), DownloadStageGlitch.complete);
+    expect(refreshes, [false, true]);
+  });
+
+  test(
+    'refused pages are prepared again and received pages are kept',
+    () async {
+      await add(1, ItemType.manga);
+      final running = build();
+      await running.start();
+      await running.idle();
+      expect(stage(1), DownloadStageGlitch.complete);
+      await add(2, ItemType.manga);
+      hits.clear();
+      refused.add('/p2?t=1');
+      final again = running;
+      again.wake();
+      await again.idle();
+      expect(stage(2), DownloadStageGlitch.waiting);
+      expect(downloadRepository.getById(2)!.transferPlan, null);
+      token = 2;
+      clock = clock.add(const Duration(minutes: 1));
+      again.wake();
+      await again.idle();
+      expect(stage(2), DownloadStageGlitch.complete);
+      expect(hits['/p0?t=1'], 1);
+      expect(hits['/p2?t=2'], 1);
+      expect(hits.containsKey('/p0?t=2'), true);
+    },
+  );
+
+  test('an episode is saved with its subtitles before it completes', () async {
+    await add(1, ItemType.anime);
+    final running = build();
+    await running.start();
+    await running.idle();
+    expect(stage(1), DownloadStageGlitch.complete);
+    expect(File('${root.path}/Series/Chapter 1.mp4').lengthSync(), 3000);
+    expect(
+      File('${root.path}/Series/Chapter 1_subtitles/English.srt').existsSync(),
+      true,
+    );
+    expect(events, ['series']);
+  });
+
+  test(
+    'a batch upscale saves the original archive before it is sent',
+    () async {
+      mode = MangaUpscaleModeGlitch.realcugan;
+      remote = const RemoteUpscaleConfigGlitch(enabled: true, url: 'http://a');
+      await add(1, ItemType.manga);
+      final running = build();
+      await running.start();
+      await running.idle();
+      expect(stage(1), DownloadStageGlitch.complete);
+      expect(events, [
+        'archive 3',
+        'upscale archive true',
+        'images 3',
+        'series',
+      ]);
+    },
+  );
+
+  test('a local upscale runs on the pages before they are archived', () async {
+    mode = MangaUpscaleModeGlitch.realcugan;
+    archive = true;
+    await add(1, ItemType.manga);
+    final running = build();
+    await running.start();
+    await running.idle();
+    expect(stage(1), DownloadStageGlitch.complete);
+    expect(events, ['upscale pages 3', 'images 3', 'archive 3', 'series']);
+  });
+
+  test(
+    'a novel source that never answers frees the slot and is retried',
+    () async {
+      await add(1, ItemType.novel);
+      novelHold = Completer<String>();
+      final running = build();
+      await running.start();
+      await running.idle();
+      expect(stage(1), DownloadStageGlitch.waiting);
+      expect(downloadRepository.getById(1)!.detail, startsWith('retry'));
+      expect(running.activeCount, 0);
+    },
+  );
+
+  test('a novel chapter is written whole', () async {
+    await add(1, ItemType.novel);
+    final running = build();
+    await running.start();
+    await running.idle();
+    expect(stage(1), DownloadStageGlitch.complete);
+    expect(
+      File('${root.path}/Series/Chapter 1/Chapter 1.html').readAsStringSync(),
+      '<p>text</p>',
+    );
+  });
+}

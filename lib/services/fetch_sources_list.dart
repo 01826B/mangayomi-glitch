@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/version_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/repositories/source_size_glitch.dart'; // GLITCH
 import 'dart:convert';
 
 import 'package:http_interceptor/http_interceptor.dart';
@@ -12,7 +14,6 @@ import 'package:mangayomi/services/http/m_client.dart';
 import 'package:mangayomi/services/isolate_service.dart';
 import 'package:mangayomi/services/extension_store_service.dart';
 import 'package:mangayomi/services/extension_update.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:mangayomi/utils/log/logger.dart';
 import 'package:mangayomi/utils/error_toast.dart';
 
@@ -38,7 +39,7 @@ Future<List<Source>> fetchRepoSources({
     }
   }
 
-  final info = await PackageInfo.fromPlatform();
+  // GLITCH
 
   List<Source> sourceList = [];
 
@@ -53,7 +54,7 @@ Future<List<Source>> fetchRepoSources({
                   source.sourceCodeLanguage == SourceCodeLanguage.lnreader ||
                   source.appMinVerReq == null ||
                   source.appMinVerReq!.isEmpty ||
-                  compareVersions(info.version, source.appMinVerReq!) > -1),
+                  compareVersions(glitchUpstreamVersion, source.appMinVerReq!) > -1), // GLITCH
         )
         .toList();
   } else {
@@ -108,7 +109,7 @@ Future<List<Source>> fetchRepoSources({
                     source.itemType == itemType &&
                     (source.appMinVerReq == null ||
                         source.appMinVerReq!.isEmpty ||
-                        compareVersions(info.version, source.appMinVerReq!) >
+                        compareVersions(glitchUpstreamVersion, source.appMinVerReq!) > // GLITCH
                             -1),
               )
               .toList();
@@ -316,6 +317,7 @@ Future<void> updateSource(
           source.sourceCodeLanguage == SourceCodeLanguage.aidoku)
       ? base64.encode(req.bodyBytes)
       : req.body;
+  if (!sourceCodeFitsGlitch(sourceCode)) throw sourceTooLargeGlitch(source); // GLITCH
 
   Map<String, String> headers = {};
   bool? supportLatest;
@@ -413,6 +415,7 @@ Future<void> _addNewSource(Source source, Repo? repo, ItemType itemType) async {
     ..sourceCodeLanguage = source.sourceCodeLanguage
     ..isFullData = source.isFullData ?? false
     ..appMinVerReq = source.appMinVerReq
+    ..additionalParams = source.additionalParams ?? "" // GLITCH
     ..isObsolete = false
     ..notes = source.notes
     ..repo = repo

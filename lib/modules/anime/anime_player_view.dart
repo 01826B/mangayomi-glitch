@@ -1,3 +1,16 @@
+import 'package:mangayomi/glitch/modules/more/download_queue/download_ahead_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/player_exit_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/player_orientation_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/always_show_bars_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/playback_network_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/up_next_prefetch_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/media_remote_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/cast_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/cast/controller_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/always_on_top_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/video_enhance_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/video_enhance_tiles_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/subtitle_tracks_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 
@@ -55,7 +68,6 @@ import 'package:mangayomi/utils/system_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit/generated/libmpv/bindings.dart' as generated;
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:mangayomi/modules/anime/utils/always_on_top.dart';
 import 'package:mangayomi/modules/anime/utils/mpv_subtitle_options.dart';
 import 'package:mangayomi/modules/anime/widgets/video_filters_section.dart';
 
@@ -85,6 +97,7 @@ class _AnimePlayerViewState extends riv.ConsumerState<AnimePlayerView> {
       MTorrentServer().removeTorrent(infoHash);
     }
     restoreSystemUI();
+    PlayerOrientationGlitch.release(); // GLITCH
     super.dispose();
   }
 
@@ -144,7 +157,7 @@ class _AnimePlayerViewState extends riv.ConsumerState<AnimePlayerView> {
       }
     });
     final serversData = ref.watch(getVideoListProvider(episode: episode));
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
+    hideSystemBarsGlitch(SystemBarsSurfaceGlitch.player); // GLITCH
     return serversData.when(
       data: (data) {
         final (videos, isLocal, infoHashList, mpvDirectory) = data;
@@ -245,7 +258,7 @@ bool _firstTime = true;
 
 class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
     with
-        AlwaysOnTopStateMixin,
+        AlwaysOnTopGlitch, // GLITCH
         TickerProviderStateMixin,
         WidgetsBindingObserver,
         AnimeMpvBridgeMixin,
@@ -254,6 +267,24 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
         AnimePlayerControlsMixin {
   @override
   VideoController get controlsVideoController => _controller;
+  // GLITCH
+  @override
+  Widget get castActionGlitch => CastAnimeButtonGlitch(
+    owner: _castOwnerGlitch,
+    chapter: widget.episode,
+    player: _player,
+    isMounted: () => mounted,
+    previousEpisode: _streamController.hasPreviousEpisode
+        ? _streamController.getPrevEpisode
+        : null,
+    nextEpisode: hasNextEpisode ? _streamController.getNextEpisode : null,
+    onEpisode: (episode) => pushToNewEpisode(context, episode),
+    onProgress: (position, duration) {
+      _currentPosition.value = position;
+      _currentTotalDuration.value = duration;
+      _setCurrentPosition(false);
+    },
+  );
   @override
   ValueNotifier<Duration?> get controlsTempPosition => _tempPosition;
   @override
@@ -349,6 +380,10 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
 
   bool _routeExitInProgress = false;
   bool _videoTextureVisible = true;
+  // GLITCH
+  late final CastControllerGlitch _castControllerGlitch;
+  String get _castOwnerGlitch =>
+      'video/${identityHashCode(this)}/${widget.episode.id}';
 
   /// The gesture guide, over the first video on a phone only: a desktop
   /// has a pointer and a TV a remote, neither of which swipes.
@@ -380,6 +415,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       config: true,
       configDir: useMpvConfig ? widget.mpvDirectory?.path ?? "" : "",
       options: {
+        ...playbackNetworkOptionsGlitch, // GLITCH
         if (debandingType == DebandingType.cpu) "vf": "gradfun=radius=12",
         if (debandingType == DebandingType.gpu) "deband": "yes",
         if (useYUV420P) "vf": "format=yuv420p",
@@ -445,6 +481,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
     animeStreamControllerProvider(episode: widget.episode).notifier,
   );
   final Stopwatch _watchStopwatch = Stopwatch();
+  final _upNextPrefetchGlitch = UpNextPrefetchGlitch(); // GLITCH
   late final _firstVid = widget.videos.first;
   late final ValueNotifier<VideoPrefs?> _video = ValueNotifier(
     VideoPrefs(
@@ -488,6 +525,9 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   final ValueNotifier<List<(int, int)>> _skipRanges = ValueNotifier(const []);
   bool _hasOpeningSkip = false;
   bool _hasEndingSkip = false;
+  late final VideoEnhanceRuntimeGlitch _videoEnhanceGlitch; // GLITCH
+  late final MediaRemoteGlitch _mediaRemoteGlitch; // GLITCH
+
   bool _includeSubtitles = false;
   final _subDelayController = TextEditingController(text: "0");
   final _subSpeedController = TextEditingController(text: "1.00");
@@ -606,6 +646,8 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   }
 
   void _unifiedPositionHandler(Duration position) {
+    // GLITCH
+    if (_castControllerGlitch.ownsVideo(_castOwnerGlitch)) return;
     final currentSecs = position.inSeconds;
     _setCurrentAudSub(position, currentSecs);
     _setSkipPhase(currentSecs);
@@ -650,6 +692,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   @override
   void initState() {
     super.initState();
+    _castControllerGlitch = ref.read(castControllerProviderGlitch); // GLITCH
     _rememberVolume = ref.read(rememberPlayerVolumeStateProvider);
     // Kept for the next episode, whichever control changed it.
     _fit.addListener(
@@ -671,6 +714,9 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
             : "libmpv",
       ),
     );
+    _videoEnhanceGlitch = VideoEnhanceRuntimeGlitch(ref, _player, controller: _controller, sourceId: widget.episode.manga.value?.sourceId); // GLITCH
+    _mediaRemoteGlitch = MediaRemoteGlitch.player(_player, title: widget.episode.name ?? '', series: widget.episode.manga.value?.name ?? ''); // GLITCH
+    if (!widget.isTorrent) downloadAheadGlitch(context, widget.episode.id); // GLITCH
     // Picture-in-Picture is still off, but the reason has changed.
     //
     // It was disabled because the second UIScene PiP creates re-entered
@@ -732,6 +778,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
     );
     _playerErrorSub = _player.stream.error.listen(reportPlaybackError);
     _tracksSub = _player.stream.tracks.listen((_) {
+      initializeDefaultSubtitleAndAudioTracks(); // GLITCH
       syncActiveAudioTrackFromMpv();
       syncActiveSubtitleTrackFromMpv();
     });
@@ -785,16 +832,30 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   }
 
   Future<void> _openMedia(VideoPrefs prefs, [Duration? position]) async {
+    initSubtitleAndAudio = true; // GLITCH
+    subtitleStartupGlitch.opening = true; // GLITCH
+    subtitleSyncGlitch.invalidate(); // GLITCH
+    subtitleTracksGlitch(_player).reset(); // GLITCH
     final start = position ?? _currentPosition.value;
     resetAudioFallbackState(resetRequestedLanguage: true);
+    final resource = await playbackUrlGlitch(
+      prefs.videoTrack!.id,
+      prefs.headers,
+      isLocal: widget.isLocal,
+      start: start, // GLITCH
+    );
+    if (!mounted || _routeExitInProgress) return;
+
     await _player.open(
       playbackMedia(
-        prefs.videoTrack!.id,
+        resource, // GLITCH
         isLocal: widget.isLocal,
-        httpHeaders: prefs.headers,
+        httpHeaders: await applyPlayerExitGlitch(_player, prefs.headers), // GLITCH
         start: start,
       ),
     );
+    subtitleStartupGlitch.opening = false; // GLITCH
+    if (mounted) initializeDefaultSubtitleAndAudioTracks(); // GLITCH
     if (start > Duration.zero) {
       unawaited(
         _player.stream.duration
@@ -850,6 +911,11 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
 
   @override
   void dispose() {
+    _upNextPrefetchGlitch.close(); // GLITCH
+    stopPlaybackPrefetchGlitch(); // GLITCH
+    _castControllerGlitch.stopOwner(_castOwnerGlitch); // GLITCH
+    _videoEnhanceGlitch.close(); // GLITCH
+    _mediaRemoteGlitch.close(); // GLITCH
     _revealControls.dispose();
     _tvVideoFocus.dispose();
     _tvPanelFocus.dispose();
@@ -897,7 +963,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
     _subDelayController.dispose();
     _audioDelayController.dispose();
     _subSpeedController.dispose();
-    if (!isDesktop) _setLandscapeMode(false);
+    if (!isDesktop && !PlayerOrientationGlitch.handoff) _setLandscapeMode(false); // GLITCH
     discordRpc?.showIdleText();
     discordRpc?.showOriginalTimestamp();
     _streamController.keepAliveLink?.close();
@@ -1081,6 +1147,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
           )
         else
           const SizedBox.expand(),
+        VideoStatsOverlayGlitch(_videoEnhanceGlitch.stats, fit: docked ? BoxFit.contain : fit), // GLITCH
         Stack(
           alignment: AlignmentDirectional.center,
           children: [
@@ -1184,6 +1251,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
                             if (left <= Duration.zero || left > upNextWindow) {
                               return const SizedBox.shrink();
                             }
+                            if (!widget.isTorrent && hasNextEpisode) _upNextPrefetchGlitch.prefetch(ref, _streamController.getNextEpisode); // GLITCH
                             return UpNextChip(
                               secondsLeft: left.inSeconds,
                               onPlayNow: () => pushToNewEpisode(
@@ -1232,6 +1300,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
             ),
           ),
           TvPlayerSettingsPanel(
+            sourceId: widget.episode.manga.value?.sourceId, // GLITCH
             player: _player,
             speedListenable: _playbackSpeed,
             onSetSpeed: _setPlaybackSpeed,
@@ -1272,7 +1341,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
     // so wrap the player so a physical keyboard or TV remote can drive
     // playback too. See #668 / #729.
     final content = Scaffold(
-      body: isDesktop ? body : wrapWithPlayerShortcuts(body),
+      body: CastVideoSurfaceGlitch(owner: _castOwnerGlitch, player: _player, child: isDesktop ? body : wrapWithPlayerShortcuts(body)), // GLITCH
     );
 
     if (isDesktop) return content;

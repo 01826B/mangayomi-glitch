@@ -1,3 +1,12 @@
+import 'package:mangayomi/glitch/services/http/cookie_host_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/sni_webview_proxy_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart'; // GLITCH
+import '../../glitch/services/http/loopback_server_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/certificate_policy_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/cloudflare_headers_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/rhttp_pool_glitch.dart'; // GLITCH
+import '../../glitch/services/http/cloudflare_resolution_glitch.dart'; // GLITCH
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -18,7 +27,6 @@ import 'package:http/io_client.dart';
 import 'package:mangayomi/services/http/rhttp/src/model/settings.dart';
 import 'package:mangayomi/utils/log/log.dart';
 import 'package:mangayomi/services/http/rhttp/rhttp.dart' as rhttp;
-import 'package:mangayomi/services/http/doh/doh_resolver.dart';
 import 'package:mangayomi/services/http/doh/doh_providers.dart';
 import 'package:mangayomi/services/http/doh/doh_custom_store.dart';
 import 'package:mangayomi/services/http/cf_proxy_store.dart';
@@ -26,17 +34,26 @@ import 'package:mangayomi/services/remote_webview/remote_webview_host.dart';
 import 'package:mangayomi/utils/localized_message.dart';
 import 'package:mangayomi/utils/constant.dart';
 import 'package:mangayomi/utils/error_toast.dart';
+part '../../glitch/services/http/cloudflare_webview_glitch.dart'; // GLITCH
+part '../../glitch/services/http/webview_bridge_glitch.dart'; // GLITCH
+part '../../glitch/services/http/m_client_glitch.dart'; // GLITCH
 
 flutter_inappwebview.WebViewEnvironment? webViewEnvironment;
 String? customDns;
 
 class MClient {
   MClient();
-  static final defaultClient = IOClient(HttpClient());
-  static final Map<rhttp.ClientSettings, Client> rhttpPool = {};
+  static final defaultClient = defaultClientGlitch(); // GLITCH
+  static final Map<String, Client> rhttpPool = {}; // GLITCH
   static Client httpClient({
     Map<String, dynamic>? reqcopyWith,
     rhttp.ClientSettings? settings,
+  }) => httpClientGlitch(reqcopyWith: reqcopyWith, settings: settings); // GLITCH
+
+  static Client _httpClient({
+    Map<String, dynamic>? reqcopyWith,
+    rhttp.ClientSettings? settings,
+    required bool ignoreErrors,
   }) {
     if (!(reqcopyWith?["useDartHttpClient"] ?? false)) {
       try {
@@ -57,8 +74,11 @@ class MClient {
             verifyCertificates: reqcopyWith?["verifyCertificates"] ?? false,
           ),
         );
-        return rhttpPool.putIfAbsent(settings, () {
-          return rhttp.RhttpCompatibleClient.createSync(settings: settings);
+        settings = glitchApplySniProxy(
+          glitchApplyCertificatePolicy(settings, ignoreErrors),
+        );
+        return rhttpPool.putIfAbsent(rhttpPoolKeyGlitch(settings), () { // GLITCH
+          return SharedClientGlitch(rhttp.RhttpCompatibleClient.createSync(settings: settings)); // GLITCH
         });
       } catch (_) {}
     }
@@ -88,12 +108,12 @@ class MClient {
           : DoHProviders.byId[doHProviderId];
       if (provider != null) {
         dnsSettings = DnsSettings.dynamic(
-          resolver: (host) => DoHResolver.resolve(host, provider: provider),
+          resolver: dohResolverGlitch(provider), // GLITCH
         );
       }
     } else if (customDns != null && customDns!.trim().isNotEmpty) {
       // Fallback to custom static DNS
-      dnsSettings = DnsSettings.dynamic(resolver: (host) async => [customDns!]);
+      dnsSettings = DnsSettings.dynamic(resolver: staticDnsResolverGlitch(customDns!)); // GLITCH
     }
 
     // Apply DNS settings if configured
@@ -120,6 +140,8 @@ class MClient {
   // domain "example.com" a source actually scrapes, leaving Cloudflare
   // looking "unresolved" even right after a successful manual bypass.
   static bool _hostsMatch(String a, String b) {
+    return hostsMatchGlitch(a, b); // GLITCH
+    // ignore: dead_code
     return a == b || a.endsWith('.$b') || b.endsWith('.$a') || a.contains(b);
   }
 
@@ -301,6 +323,7 @@ void applyStoredRequestHeaders(
   required String? userAgent,
   required bool useDefaultUserAgent,
 }) {
+  if (applyStoredRequestHeadersGlitch(request, cookieHeaders: cookieHeaders, userAgent: userAgent)) return; // GLITCH
   if (cookieHeaders.isNotEmpty &&
       request.headers[HttpHeaders.cookieHeader] == null) {
     request.headers.addAll(cookieHeaders);
@@ -488,7 +511,7 @@ class ResolveCloudFlareChallenge extends RetryPolicy {
     try {
       return await http
           .post(
-            Uri.parse('http://localhost:$cfPort/resolve_cf'),
+            webviewBridgeUriGlitch('/resolve_cf', response.request), // GLITCH
             headers: {HttpHeaders.contentTypeHeader: 'application/json'},
             body: jsonEncode({'url': url}),
           )
@@ -568,6 +591,8 @@ String _newWebviewBridgeToken() {
 
 /// Cloudflare Resolution Webview Server
 Future<void> webviewServer() async {
+  return startWebviewServerGlitch(); // GLITCH
+  // ignore: dead_code
   try {
     _cfServer = await HttpServer.bind(InternetAddress.loopbackIPv4, cfPort);
     cfPort = _cfServer!.port;
@@ -613,6 +638,8 @@ Future<void> webviewServer() async {
 }
 
 Future<void> stopwebviewServer() async {
+  return stopWebviewServerGlitch(); // GLITCH
+  // ignore: dead_code
   final server = _cfServer;
   if (server == null) return;
   try {
@@ -625,98 +652,7 @@ Future<void> stopwebviewServer() async {
 }
 
 Future<void> _handleResolveCf(HttpRequest request) async {
-  int time = 0;
-  bool timeOut = false;
-  bool solved = false;
-  try {
-    final body = await utf8.decoder.bind(request).join();
-    final data = jsonDecode(body) as Map<String, dynamic>;
-    final url = data['url'] as String?;
-
-    if (url == null) {
-      request.response
-        ..statusCode = HttpStatus.badRequest
-        ..write(jsonEncode({'error': 'Missing url parameter'}))
-        ..close();
-      return;
-    }
-
-    final webUri = flutter_inappwebview.WebUri(url);
-
-    // Whether the challenge actually passed is determined by Cloudflare's
-    // own cf_clearance cookie, which it only sets once the challenge is
-    // solved. The previous check (a string search for '#challenge-success-
-    // text' in document.head.innerHTML) is unreliable: Cloudflare's
-    // challenge template references that id in a <style> block in <head>
-    // from the very first load, pass or fail, so the search was true
-    // immediately and the resolver silently ran out the clock without ever
-    // saving cookies.
-    Future<bool> hasClearanceCookie(
-      flutter_inappwebview.InAppWebViewController? controller,
-    ) async {
-      try {
-        final cookies = await flutter_inappwebview.CookieManager.instance(
-          webViewEnvironment: webViewEnvironment,
-        ).getCookies(url: webUri, webViewController: controller);
-        return cookies.any((c) => c.name == 'cf_clearance');
-      } catch (_) {
-        return false;
-      }
-    }
-
-    flutter_inappwebview.HeadlessInAppWebView? headlessWebView;
-    headlessWebView = flutter_inappwebview.HeadlessInAppWebView(
-      webViewEnvironment: webViewEnvironment,
-      initialUrlRequest: flutter_inappwebview.URLRequest(url: webUri),
-      onLoadStop: (controller, url) async {
-        solved = await hasClearanceCookie(controller);
-
-        await Future.doWhile(() async {
-          if (!timeOut && !solved) {
-            solved = await hasClearanceCookie(controller);
-          }
-          if (!solved) {
-            await Future.delayed(const Duration(milliseconds: 300));
-          }
-          return !solved && !timeOut;
-        });
-
-        if (solved) {
-          final ua =
-              await controller.evaluateJavascript(
-                source: "navigator.userAgent",
-              ) ??
-              "";
-          await MClient.setCookie(url.toString(), ua, controller);
-        }
-      },
-    );
-
-    headlessWebView.run();
-
-    await Future.doWhile(() async {
-      timeOut = time == 15;
-      if (solved || timeOut) {
-        return false;
-      }
-      await Future.delayed(const Duration(seconds: 1));
-      time++;
-      return true;
-    });
-    try {
-      headlessWebView.dispose();
-    } catch (_) {}
-
-    request.response
-      ..headers.contentType = ContentType.json
-      ..write(jsonEncode({'result': solved}))
-      ..close();
-  } catch (e) {
-    request.response
-      ..statusCode = HttpStatus.badRequest
-      ..write(jsonEncode({'error': 'Invalid JSON'}))
-      ..close();
-  }
+  return _handleResolveCfGlitch(request); // GLITCH
 }
 
 Future<void> _evaluateJavascriptViaWebview(HttpRequest request) async {

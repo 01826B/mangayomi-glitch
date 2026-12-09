@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/modules/manga/detail/widgets/chapter_selection_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/detail/widgets/chapter_title_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/detail/widgets/chapter_translate_mark_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/utils/haptics.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +10,6 @@ import 'package:mangayomi/modules/widgets/custom_extended_image_provider.dart';
 import 'package:mangayomi/modules/widgets/progress_center.dart';
 import 'package:mangayomi/utils/cached_network.dart';
 import 'package:mangayomi/utils/constant.dart';
-import 'package:marquee/marquee.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
@@ -63,7 +65,7 @@ class ChapterListTileWidget extends ConsumerWidget {
             ? c.fgMuted.withValues(alpha: Alphas.secondary)
             : c.fgMuted;
         return Material(
-          color: chapterList.contains(chapter)
+          color: watchChapterSelectedGlitch(ref, chapter) // GLITCH
               ? c.accent.withValues(alpha: Alphas.accentTint)
               : (chapter.isFiller ?? false)
               ? c.accent.withValues(alpha: Alphas.tint)
@@ -98,7 +100,7 @@ class ChapterListTileWidget extends ConsumerWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (chapter.thumbnailUrl != null)
+                            if (chapter.thumbnailUrl.trimmedOrDefault(null) != null) // GLITCH
                               _thumbnailPreview(context, chapter.thumbnailUrl),
                             if (chapter.isBookmarked!)
                               Padding(
@@ -112,7 +114,7 @@ class ChapterListTileWidget extends ConsumerWidget {
                                   color: c.accentInk,
                                 ),
                               ),
-                            chapter.description != null
+                            chapter.description.trimmedOrDefault(null) != null // GLITCH
                                 ? Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -204,6 +206,10 @@ class ChapterListTileWidget extends ConsumerWidget {
                                     Text(chapter.downloadSize!),
                                   ],
                                 ),
+                              ChapterTranslateMarkGlitch(
+                                chapter: chapter,
+                                manga: manga,
+                              ), // GLITCH
                             ],
                           ),
                         ),
@@ -265,16 +271,9 @@ class ChapterListTileWidget extends ConsumerWidget {
         final isOverflowing = textPainter.didExceedMaxLines;
 
         if (isOverflowing && availableWidth > 50) {
-          return SizedBox(
-            height: style.fontSize! * 1.45,
-            child: Marquee(
-              text: text,
-              style: style,
-              blankSpace: 40.0,
-              velocity: 30.0,
-              pauseAfterRound: const Duration(seconds: 1),
-              startPadding: 10.0,
-            ),
+          return ChapterTitleGlitch(
+            text: text,
+            style: style, // GLITCH
           );
         } else {
           return Text(text, style: style, overflow: TextOverflow.ellipsis);

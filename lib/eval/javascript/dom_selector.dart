@@ -1,8 +1,10 @@
+import 'package:mangayomi/glitch/eval/javascript/dom_parser_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/eval/javascript/dom_selector_glitch.dart'; // GLITCH
+
 import 'dart:convert';
 
 import 'package:flutter_qjs/flutter_qjs.dart';
 import 'package:html/dom.dart';
-import 'package:html/parser.dart';
 import 'package:mangayomi/utils/extensions/dom_extensions.dart';
 
 class JsDomSelector {
@@ -10,6 +12,9 @@ class JsDomSelector {
   JsDomSelector(this.runtime);
   final Map<int, Element?> _elements = {};
   int _elementKey = 0;
+  // GLITCH
+  final _parser = DocumentParserGlitch();
+  Document parse(dynamic input) => _parser.parse(input);
   void init() {
     runtime.onMessage('get_doc_element', (dynamic args) {
       final input = args[0];
@@ -407,9 +412,11 @@ class Element {
     }
 }
 ''');
+    runtime.evaluate(domSelectorJsGlitch); // GLITCH
   }
 
   void dispose() {
+    _parser.clear(); // GLITCH
     if (_elements.isEmpty) return;
     _elements.clear();
     _elementKey = 0;

@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/reader/manga_resume_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/extension_reading_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -78,7 +80,9 @@ class ReaderController extends _$ReaderController
     if (personalReaderMode.isNotEmpty) {
       return personalReaderMode.first.readerMode;
     }
-    return ref.read(defaultReadingModeStateProvider);
+    // GLITCH
+    return ExtensionReadingGlitch.current[getManga().sourceId] ??
+        ref.read(defaultReadingModeStateProvider);
   }
 
   void setReaderMode(ReaderMode newReaderMode) {
@@ -115,18 +119,7 @@ class ReaderController extends _$ReaderController
     return _cachedIsContinuousLike ??= getReaderMode().isVerticalContinuous;
   }
 
-  int getPageIndex() {
-    if (incognitoMode) return 0;
-    final chapterPageIndexList = getIsarSetting().chapterPageIndexList ?? [];
-    final index = chapterPageIndexList.where(
-      (element) => element.chapterId == chapter.id,
-    );
-    return chapter.isRead!
-        ? 0
-        : index.isNotEmpty
-        ? index.first.index!
-        : 0;
-  }
+  int getPageIndex() => mangaResumePageGlitch(chapter, incognito: incognitoMode); // GLITCH
 
   int getPageLength(List pages) {
     return pages.length;
@@ -138,6 +131,7 @@ class ReaderController extends _$ReaderController
     bool save, [
     List pageUrlsFallback = const [],
   ]) {
+    saveCompletedMangaPageGlitch(chapter, newIndex, save: save, incognito: incognitoMode); // GLITCH
     if (chapter.isRead! || incognitoMode) return;
     final pageLength = getCachedPageLength(pageUrlsFallback);
     if (pageLength == 0 || (!save && newIndex == _lastSavedIndex)) return;
@@ -157,7 +151,7 @@ class ReaderController extends _$ReaderController
             chapterPageIndexs.add(chapterPageIndex);
           }
         }
-        if (!isRead && newIndex > 0) {
+        if (newIndex > 0) { // GLITCH
           chapterPageIndexs.add(
             ChapterPageIndex()
               ..chapterId = chapter.id

@@ -20,6 +20,9 @@ A new Flutter FFI plugin project.
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*'
   s.dependency 'FlutterMacOS'
+  # GLITCH
+  s.libraries = 'c++'
+  s.frameworks = 'Metal', 'QuartzCore', 'Foundation', 'CoreGraphics', 'IOSurface', 'IOKit', 'AppKit'
 
   s.platform = :osx, '10.11'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }

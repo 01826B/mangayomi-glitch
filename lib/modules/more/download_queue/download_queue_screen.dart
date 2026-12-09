@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import '../../../glitch/modules/more/download_queue/download_status_glitch.dart'; // GLITCH
+import '../../../glitch/modules/more/download_queue/pretranslate_queue_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,7 +53,7 @@ class _DownloadQueueScreenState extends ConsumerState<DownloadQueueScreen> {
               icon: Symbols.download_done_rounded,
               title: l10n.no_downloads,
               compact: true,
-            ),
+            ).wrapGlitch((child) => PretranslateQueueGlitch(empty: child)), // GLITCH
           );
         }
         // Filter out orphaned downloads (chapter or manga deleted) and auto-
@@ -85,7 +88,7 @@ class _DownloadQueueScreenState extends ConsumerState<DownloadQueueScreen> {
               icon: Symbols.download_done_rounded,
               title: l10n.no_downloads,
               compact: true,
-            ),
+            ).wrapGlitch((child) => PretranslateQueueGlitch(empty: child)), // GLITCH
           );
         }
         final entries = DownloadQueueOrder.sorted(valid);
@@ -127,6 +130,7 @@ class _DownloadQueueScreenState extends ConsumerState<DownloadQueueScreen> {
             ],
           ),
           body: ReorderableListView.builder(
+            header: const PretranslateQueueGlitch(), // GLITCH
             buildDefaultDragHandles: false,
             itemCount: entries.length,
             // onReorderItem already accounts for the item being lifted out at
@@ -221,7 +225,7 @@ class _DownloadQueueScreenState extends ConsumerState<DownloadQueueScreen> {
                                 : tokens.color.fgMuted,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                        ),
+                        ).wrapGlitch((child) => DownloadStatusGlitch(id: element.id, child: child)), // GLITCH
                       ],
                     ),
                     Text(

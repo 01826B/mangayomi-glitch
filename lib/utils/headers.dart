@@ -1,3 +1,9 @@
+import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/wireguard/exit_store_glitch.dart'; // GLITCH
+import 'package:isar_community/isar.dart'; // GLITCH
+import 'package:mangayomi/repositories/db.dart'; // GLITCH
+import 'package:mangayomi/eval/model/source_preference.dart'; // GLITCH
+import 'package:mangayomi/repositories/source_preference_repository.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
 
@@ -8,12 +14,14 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/services/source_code_errors.dart';
 import 'package:mangayomi/utils/utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+part '../glitch/utils/headers_glitch.dart'; // GLITCH
 
 part 'headers.g.dart';
 
 /// Headers are static per source version, but computing them spins up a full
 /// JS/Dart extension runtime. Cache them so widget builds never pay that cost.
-final _sourceHeadersCache = <String, Map<String, String>>{};
+final _sourceHeadersCache =
+    <Object, Map<String, String>>{}; // GLITCH
 
 @riverpod
 Map<String, String> headers(
@@ -35,10 +43,10 @@ Map<String, String> headers(
   ref.onDispose(() => timer?.cancel());
   final mSource = getSource(lang, source, sourceId, installedOnly: true);
 
-  if (mSource == null) return {};
+  if (mSource == null) return exitMarkerForIdGlitch(sourceId, ref); // GLITCH
+  watchHeadersGlitch(ref, mSource); // GLITCH
 
-  final cacheKey =
-      '${mSource.id}|${mSource.version}|${mSource.sourceCode?.hashCode}|$androidProxyServer';
+  final cacheKey = headersKeyGlitch(mSource, androidProxyServer); // GLITCH
   final base = _sourceHeadersCache.putIfAbsent(cacheKey, () {
     final headers = <String, String>{};
     // A source whose code will not run (empty, broken, half installed) has
@@ -49,17 +57,14 @@ Map<String, String> headers(
       if (fromSource != null && fromSource.isNotEmpty) {
         headers.addAll((jsonDecode(fromSource) as Map).toMapStringString!);
       }
-      final service = getExtensionService(mSource, androidProxyServer);
-      try {
-        headers.addAll(service.getHeaders());
-      } finally {
-        service.dispose();
-      }
+      headers.addAll(getCachedExtensionService(mSource, androidProxyServer).getHeaders()); // GLITCH
     } catch (e, stack) {
       SourceCodeErrors.report(mSource, 'Headers', e, stack);
     }
     return headers;
   });
+
+  _trimHeadersGlitch(base, mSource); // GLITCH
 
   if (mSource.sourceCodeLanguage != SourceCodeLanguage.mihon) return base;
 

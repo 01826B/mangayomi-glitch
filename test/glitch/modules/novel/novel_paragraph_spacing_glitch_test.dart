@@ -1,0 +1,260 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_html/flutter_html.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:isar_community/isar.dart';
+import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
+import 'package:mangayomi/glitch/services/novel_defaults_glitch.dart';
+import 'package:mangayomi/l10n/generated/app_localizations.dart';
+import 'package:mangayomi/l10n/l10n_delegates.dart';
+import 'package:mangayomi/main.dart' as app;
+import 'package:mangayomi/models/chapter.dart';
+import 'package:mangayomi/models/manga.dart';
+import 'package:mangayomi/models/settings.dart';
+import 'package:mangayomi/modules/novel/novel_reader_view.dart';
+import 'package:mangayomi/modules/novel/widgets/novel_html_content.dart';
+import 'package:mangayomi/providers/storage_provider.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+class _Paths extends PathProviderPlatform {
+  _Paths(this.path);
+  final String path;
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
+}
+
+class _MemoryStore extends NovelDefaultsStoreGlitch {
+  _MemoryStore() : super(() async => Directory.systemTemp);
+  @override
+  Future<NovelDefaultsConfigGlitch> load() async =>
+      NovelDefaultsConfigGlitch.defaults;
+  @override
+  Future<void> save(NovelDefaultsConfigGlitch config) async {}
+}
+
+void main() {
+  tearDown(
+    () => NovelDefaultsGlitch.current = NovelDefaultsConfigGlitch.defaults,
+  );
+
+  test('paragraph spacing follows the setting and halves when compacted', () {
+    expect(novelParagraphSpacingGlitch(false), 8);
+    expect(novelParagraphSpacingGlitch(true), 4);
+    NovelDefaultsGlitch.current = const NovelDefaultsConfigGlitch(
+      paragraphSpacing: 20,
+    );
+    expect(novelParagraphSpacingGlitch(false), 20);
+    expect(novelParagraphSpacingGlitch(true), 10);
+  });
+
+  test('live sync shares the spacing with the novel reader settings', () {
+    const key = 'client.novel_paragraph_spacing';
+    expect(liveSyncSettingGroupGlitch(key), 'novel_reader_settings');
+    expect(liveSyncSettingKeysGlitch, contains('novel_reader_settings'));
+    for (final value in [0, 8, 40]) {
+      expect(validLiveSyncSettingGlitch(key, value), isTrue);
+    }
+    for (final value in [null, -1, 41, 8.0, '8', {}, []]) {
+      expect(validLiveSyncSettingGlitch(key, value), isFalse);
+    }
+  });
+
+  testWidgets('continuous content keeps the upstream margin until changed', (
+    tester,
+  ) async {
+    Widget content() => MaterialApp(
+      home: SingleChildScrollView(
+        child: NovelHtmlContent(
+          htmlData: '<p>하나</p><p>둘</p><p>셋</p>',
+          fontFamily: null,
+          fontSize: 16,
+          lineHeight: 1.5,
+          padding: 0,
+          textAlign: TextAlign.left,
+          removeExtraSpacing: false,
+          textColor: Colors.black,
+          backgroundColor: Colors.white,
+          showTts: false,
+          tts: (paragraph: -1, wordStart: -1, wordEnd: -1),
+          epubBook: null,
+        ),
+      ),
+    );
+    Margins margins() =>
+        tester.widget<Html>(find.byType(Html)).style['p']!.margin!;
+    await tester.pumpWidget(content());
+    expect(margins().bottom!.value, 8);
+    final before = tester.getSize(find.byType(Html)).height;
+    NovelDefaultsGlitch.current = const NovelDefaultsConfigGlitch(
+      paragraphSpacing: 28,
+    );
+    await tester.pumpWidget(content());
+    expect(margins().bottom!.value, 28);
+    expect(tester.getSize(find.byType(Html)).height, greaterThan(before + 20));
+  });
+
+  group('paged reader', () {
+    late Directory directory;
+    late Isar db;
+    late Chapter chapter;
+    setUpAll(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final previous = HttpOverrides.current;
+      HttpOverrides.global = null;
+      try {
+        await Isar.initializeIsarCore(download: true);
+      } finally {
+        HttpOverrides.global = previous;
+      }
+    });
+    setUp(() async {
+      directory = Directory.systemTemp.createTempSync('novel-spacing-');
+      db = await StorageProvider().initDB(directory.path);
+      app.isar = db;
+      final manga = Manga(
+        source: 'source',
+        author: '',
+        artist: '',
+        genre: [],
+        imageUrl: '',
+        lang: 'ko',
+        link: '/novel',
+        name: 'Novel',
+        status: Status.ongoing,
+        description: '',
+        sourceId: 1,
+        itemType: ItemType.novel,
+      );
+      db.writeTxnSync(() {
+        db.mangas.putSync(manga);
+        chapter = Chapter(
+          mangaId: manga.id,
+          name: 'Chapter',
+          url: '/novel/1',
+          lastPageRead: '0.5',
+        )..manga.value = manga;
+        db.chapters.putSync(chapter);
+        chapter.manga.saveSync();
+        db.settings.putSync(
+          Settings(fullScreenReader: false, keepScreenOnReader: false)
+            ..personalReaderModeList = [
+              PersonalReaderMode()
+                ..mangaId = manga.id
+                ..readerMode = ReaderMode.ltr,
+            ]
+            ..sortChapterList = []
+            ..chapterFilterDownloadedList = []
+            ..chapterFilterUnreadList = []
+            ..chapterFilterBookmarkedList = []
+            ..filterScanlatorList = [],
+        );
+      });
+      final previousPaths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _Paths(directory.path);
+      addTearDown(() => PathProviderPlatform.instance = previousPaths);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      for (final name in ['window_manager', 'flutter_tts']) {
+        messenger.setMockMethodCallHandler(
+          MethodChannel(name),
+          (_) async => false,
+        );
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(MethodChannel(name), null),
+        );
+      }
+      messenger.setMockMessageHandler(
+        'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+        (_) async => const StandardMessageCodec().encodeMessage([null]),
+      );
+    });
+    tearDown(() async {
+      await db.close(deleteFromDisk: true);
+      directory.deleteSync(recursive: true);
+    });
+
+    testWidgets('spacing change re-paginates and keeps the position', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final html = List.generate(
+        80,
+        (i) => '<p>Paragraph $i: enough text to fill a few pages.</p>',
+      ).join();
+      final container = ProviderContainer(
+        overrides: [
+          novelDefaultsGlitchProvider.overrideWith(
+            () => NovelDefaultsNotifierGlitch(_MemoryStore()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NovelWebView(
+              chapter: chapter,
+              result: AsyncData((html, null)),
+            ),
+          ),
+        ),
+      );
+      final dynamic state = tester.state(find.byType(NovelWebView));
+      Future<void> settle() async {
+        for (var i = 0; i < 200 && !state.scrolled; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(state.scrolled, true);
+      }
+
+      await settle();
+      final before = state.cachedPagination;
+      final int pages = before.pageCount;
+      final double progress = before.progressForPage(state.currentSpreadIndex);
+      expect(pages, greaterThan(2));
+
+      await container
+          .read(novelDefaultsGlitchProvider.notifier)
+          .setParagraphSpacing(40);
+      await tester.pump();
+      expect(state.scrolled, true);
+      for (
+        var i = 0;
+        i < 200 && identical(state.cachedPagination, before);
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(state.cachedPagination, isNot(same(before)));
+      expect(state.cachedPagination.pageCount, greaterThan(pages));
+      expect(
+        state.cachedPagination.progressForPage(state.currentSpreadIndex),
+        closeTo(progress, 1 / pages),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+    });
+  });
+}

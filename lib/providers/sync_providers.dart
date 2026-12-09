@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/providers/sync_preferences_glitch.dart'; // GLITCH
 import 'package:mangayomi/models/changed.dart';
 import 'package:mangayomi/models/sync_preference.dart';
 import 'package:mangayomi/repositories/changed_part_repository.dart';
@@ -14,7 +15,8 @@ class Synching extends _$Synching {
         SyncPreference(syncId: 1);
   }
 
-  void login(String server, String email, String authToken) {
+  Future<void> login(String server, String email, String authToken) async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (value) => value..server = server..email = email..authToken = authToken)) return; // GLITCH
     final fromHost =
         state.hostFingerprint != null ||
         state.server == SyncPreference.thisDeviceHost;
@@ -31,7 +33,8 @@ class Synching extends _$Synching {
     ref.invalidateSelf();
   }
 
-  void logout() {
+  Future<void> logout() async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (value) => value.authToken = null)) return; // GLITCH
     syncPreferenceRepository.save(state..authToken = null);
     ref.invalidateSelf();
   }
@@ -102,12 +105,14 @@ class Synching extends _$Synching {
       ..lastSync = null;
   }
 
-  void setSince(int timestamp) {
+  Future<void> setSince(int timestamp) async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (value) => value.since = timestamp)) return; // GLITCH
     syncPreferenceRepository.save(state..since = timestamp);
     ref.invalidateSelf();
   }
 
-  void setLastSync(int timestamp) {
+  Future<void> setLastSync(int timestamp) async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (value) => value.lastSync = timestamp)) return; // GLITCH
     syncPreferenceRepository.save(state..lastSync = timestamp);
     ref.invalidateSelf();
   }
@@ -124,6 +129,7 @@ class Synching extends _$Synching {
   /// write lands after the first one, overwriting since with the old value.
   /// Net effect: since never advances and every sync is a full sync.
   Future<void> setSynced({required int since, required int lastSync}) async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (value) => value..since = since..lastSync = lastSync)) return; // GLITCH
     await syncPreferenceRepository.save(
       state
         ..since = since
@@ -132,17 +138,20 @@ class Synching extends _$Synching {
     ref.invalidateSelf();
   }
 
-  void setServer(String? server) {
+  Future<void> setServer(String? server) async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (value) => value.server = server)) return; // GLITCH
     syncPreferenceRepository.save(state..server = server);
     ref.invalidateSelf();
   }
 
-  void setSyncOn(bool value) {
+  Future<void> setSyncOn(bool value) async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (prefs) => prefs.syncOn = value)) return; // GLITCH
     syncPreferenceRepository.save(state..syncOn = value);
     ref.invalidateSelf();
   }
 
-  void setAutoSyncFrequency(int value) {
+  Future<void> setAutoSyncFrequency(int value) async {
+    if (await updateSyncPreferenceGlitch(ref, syncId!, (prefs) => prefs.autoSyncFrequency = value)) return; // GLITCH
     syncPreferenceRepository.save(state..autoSyncFrequency = value);
     ref.invalidateSelf();
   }

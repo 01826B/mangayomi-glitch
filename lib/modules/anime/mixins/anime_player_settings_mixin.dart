@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/video_enhance_tiles_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -385,7 +387,7 @@ mixin AnimePlayerSettingsMixin<T extends riv.ConsumerStatefulWidget>
         arg,
       ]),
       onDone: () => _popSettings(context),
-    );
+    ).wrapGlitch((child) => ShadersGateGlitch(sourceId: settingsEpisode.manga.value?.sourceId, child: child)); // GLITCH
   }
 
   Widget _statsSectionWidget(BuildContext context) {

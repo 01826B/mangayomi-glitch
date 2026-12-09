@@ -1,3 +1,4 @@
+import '../../../glitch/modules/library/widgets/library_selection_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/manga.dart';
@@ -36,7 +37,7 @@ class LibraryListViewWidget extends StatelessWidget {
         return Consumer(
           builder: (context, ref, child) {
             final isLongPressed = ref.watch(isLongPressedStateProvider);
-            final selected = mangaIdsList.contains(entry.id);
+            final selected = librarySelectedGlitch(ref, entry.id); // GLITCH
             final tokens = context.shiori;
             final c = tokens.color;
             return ShioriListRow(

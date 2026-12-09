@@ -1,0 +1,355 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart';
+
+Uint8List clientHello(String host, {int padExtensions = 0}) {
+  final name = host.codeUnits;
+  final sni = <int>[
+    0x00,
+    0x00,
+    ...u16(name.length + 5),
+    ...u16(name.length + 3),
+    0x00,
+    ...u16(name.length),
+    ...name,
+  ];
+  final pad = padExtensions > 0
+      ? [0x00, 0x15, ...u16(padExtensions), ...List.filled(padExtensions, 0)]
+      : <int>[];
+  final extensions = [...sni, ...pad];
+  final body = <int>[
+    0x03,
+    0x03,
+    ...List.filled(32, 0xAB),
+    0x00,
+    0x00,
+    0x02,
+    0x13,
+    0x01,
+    0x01,
+    0x00,
+    ...u16(extensions.length),
+    ...extensions,
+  ];
+  final handshake = [0x01, ...u24(body.length), ...body];
+  return Uint8List.fromList([
+    0x16,
+    0x03,
+    0x01,
+    ...u16(handshake.length),
+    ...handshake,
+  ]);
+}
+
+List<int> u16(int v) => [(v >> 8) & 0xff, v & 0xff];
+List<int> u24(int v) => [(v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
+
+Uint8List payloadOf(List<Uint8List> records) =>
+    Uint8List.fromList([for (final r in records) ...r.sublist(5)]);
+
+void main() {
+  group('ClientHello splitting', () {
+    test('finds the SNI host name', () {
+      final rec = clientHello('manga.example.org');
+      final range = glitchFindSniRange(rec.sublist(5));
+      expect(range, isNotNull);
+      final (off, len) = range!;
+      expect(
+        String.fromCharCodes(rec.sublist(5 + off, 5 + off + len)),
+        'manga.example.org',
+      );
+    });
+
+    test('splits into valid records whose bodies concatenate back', () {
+      final rec = clientHello('manga.example.org', padExtensions: 300);
+      for (final parts in [2, 3, 5]) {
+        final pieces = glitchSplitClientHello(rec, parts: parts);
+        expect(
+          pieces.length,
+          greaterThanOrEqualTo(parts),
+          reason: 'parts=$parts',
+        );
+        for (final p in pieces) {
+          expect(p[0], 0x16);
+          expect(p[1], 0x03);
+          expect(p[2], 0x01);
+          expect((p[3] << 8) | p[4], p.length - 5);
+        }
+        expect(payloadOf(pieces), rec.sublist(5));
+      }
+    });
+
+    test('no single record contains the whole host name', () {
+      final rec = clientHello('blocked-site.example', padExtensions: 100);
+      final pieces = glitchSplitClientHello(rec, parts: 3);
+      final host = 'blocked-site.example'.codeUnits;
+      for (final p in pieces) {
+        expect(
+          String.fromCharCodes(p).contains(String.fromCharCodes(host)),
+          isFalse,
+        );
+      }
+    });
+
+    test(
+      'falls back to even cuts without SNI and leaves non-handshake alone',
+      () {
+        final noSni = Uint8List.fromList([
+          0x16,
+          0x03,
+          0x01,
+          0x00,
+          0x08,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+        ]);
+        final pieces = glitchSplitClientHello(noSni, parts: 2);
+        expect(pieces.length, 2);
+        expect(payloadOf(pieces), noSni.sublist(5));
+        final appData = Uint8List.fromList([
+          0x17,
+          0x03,
+          0x03,
+          0x00,
+          0x02,
+          9,
+          9,
+        ]);
+        expect(glitchSplitClientHello(appData), [appData]);
+        final truncated = Uint8List.fromList([0x16, 0x03, 0x01, 0x00, 0x08, 1]);
+        expect(glitchSplitClientHello(truncated), [truncated]);
+      },
+    );
+  });
+
+  group('CONNECT parsing', () {
+    test('host:port forms', () {
+      expect(glitchParseConnect('CONNECT example.com:443 HTTP/1.1'), (
+        'example.com',
+        443,
+      ));
+      expect(glitchParseConnect('connect [2001:db8::1]:8443 HTTP/1.1'), (
+        '2001:db8::1',
+        8443,
+      ));
+      expect(glitchParseConnect('GET http://example.com/ HTTP/1.1'), isNull);
+      expect(glitchParseConnect('CONNECT example.com HTTP/1.1'), isNull);
+      expect(glitchParseConnect('CONNECT example.com:99999 HTTP/1.1'), isNull);
+    });
+  });
+
+  test(
+    'resume replaces stale tunnels and preserves disabled settings',
+    () async {
+      const enabled = SniFragmentConfig(enabled: true);
+      const dns = SniProxyDns();
+      addTearDown(
+        () => GlitchSniProxy.apply(enabled.copyWith(enabled: false), dns),
+      );
+      await GlitchSniProxy.apply(enabled, dns);
+      final old = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        glitchSniProxyPort,
+      );
+      addTearDown(() => old.close());
+      final disconnected = old.fold<List<int>>(
+        [],
+        (all, bytes) => all..addAll(bytes),
+      );
+      await GlitchSniProxy.onLifecycleState(AppLifecycleState.inactive);
+      await GlitchSniProxy.onLifecycleState(AppLifecycleState.resumed);
+      old.write('GET / HTTP/1.1\r\n\r\n');
+      expect(
+        String.fromCharCodes(
+          await disconnected.timeout(const Duration(seconds: 3)),
+        ),
+        startsWith('HTTP/1.1 405'),
+      );
+
+      final stale = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        glitchSniProxyPort,
+      );
+      addTearDown(() => stale.close());
+      final closed = stale.drain<void>();
+      await GlitchSniProxy.onLifecycleState(AppLifecycleState.paused);
+      await GlitchSniProxy.onLifecycleState(AppLifecycleState.resumed);
+      await closed.timeout(const Duration(seconds: 3));
+      final current = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        glitchSniProxyPort,
+      );
+      addTearDown(() => current.close());
+      current.write('GET / HTTP/1.1\r\n\r\n');
+      final reply = await current.fold<List<int>>(
+        [],
+        (all, bytes) => all..addAll(bytes),
+      );
+      expect(String.fromCharCodes(reply), startsWith('HTTP/1.1 405'));
+
+      await GlitchSniProxy.onLifecycleState(AppLifecycleState.paused);
+      final resume = GlitchSniProxy.onLifecycleState(AppLifecycleState.resumed);
+      final disable = GlitchSniProxy.apply(
+        enabled.copyWith(enabled: false),
+        dns,
+      );
+      await Future.wait([resume, disable]);
+      expect(GlitchSniProxy.port, isNull);
+      await GlitchSniProxy.onLifecycleState(AppLifecycleState.paused);
+      await GlitchSniProxy.onLifecycleState(AppLifecycleState.resumed);
+      expect(GlitchSniProxy.port, isNull);
+    },
+  );
+
+  group('proxy isolate', () {
+    test('can be stopped and started again on the same port', () async {
+      final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = probe.port;
+      await probe.close();
+      for (var round = 0; round < 3; round++) {
+        final ready = ReceivePort();
+        final iso = await Isolate.spawn<List<Object?>>(glitchSniProxyMain, [
+          ready.sendPort,
+          const SniFragmentConfig(enabled: true).toJson(),
+          const SniProxyDns().toMap(),
+          port,
+        ]);
+        final first = await ready.first.timeout(const Duration(seconds: 5));
+        expect(first, isA<List>(), reason: 'round $round: $first');
+        final control = (first as List)[1] as SendPort;
+        final ack = ReceivePort();
+        control.send(['stop', ack.sendPort]);
+        expect(await ack.first.timeout(const Duration(seconds: 2)), 'stopped');
+        ack.close();
+        ready.close();
+        iso.kill(priority: Isolate.immediate);
+      }
+    });
+
+    test('tunnels a CONNECT and fragments the first TLS record', () async {
+      final origin = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final received = BytesBuilder();
+      final gotHello = Completer<void>();
+      final writes = <int>[];
+      var replyScheduled = false;
+      origin.listen((s) {
+        s.listen((d) {
+          received.add(d);
+          writes.add(d.length);
+          if (received.length >= clientHello('x').length && !replyScheduled) {
+            replyScheduled = true;
+            Future.delayed(const Duration(milliseconds: 60), () async {
+              s.add([0x15, 0x03, 0x03, 0x00, 0x02, 0x01, 0x00]);
+              await s.flush();
+              gotHello.complete();
+            });
+          }
+        });
+      });
+
+      final ready = ReceivePort();
+      final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final proxyPort = probe.port;
+      await probe.close();
+      final iso = await Isolate.spawn<List<Object?>>(glitchSniProxyMain, [
+        ready.sendPort,
+        const SniFragmentConfig(
+          enabled: true,
+          fragments: 3,
+          delayMs: 1,
+        ).toJson(),
+        const SniProxyDns().toMap(),
+        proxyPort,
+      ]);
+      final first = await ready.first.timeout(const Duration(seconds: 5));
+      expect(first, isA<List>());
+      final port = (first as List)[0] as int;
+      final control = first[1] as SendPort;
+
+      final client = await Socket.connect(InternetAddress.loopbackIPv4, port);
+      client.write(
+        'CONNECT 127.0.0.1:${origin.port} HTTP/1.1\r\n'
+        'Host: 127.0.0.1:${origin.port}\r\n\r\n',
+      );
+      await client.flush();
+      final fromProxy = StreamIterator(client);
+      final response = BytesBuilder();
+      while (true) {
+        expect(await fromProxy.moveNext(), isTrue);
+        response.add(fromProxy.current);
+        if (String.fromCharCodes(response.toBytes()).contains('\r\n\r\n')) {
+          break;
+        }
+      }
+      expect(
+        String.fromCharCodes(response.toBytes()),
+        startsWith('HTTP/1.1 200'),
+      );
+
+      final hello = clientHello('blocked-site.example', padExtensions: 200);
+      client.add(hello);
+      await client.flush();
+      await gotHello.future.timeout(const Duration(seconds: 5));
+
+      final got = received.toBytes();
+      final records = <Uint8List>[];
+      var i = 0;
+      while (i + 5 <= got.length) {
+        final len = (got[i + 3] << 8) | got[i + 4];
+        records.add(got.sublist(i, i + 5 + len));
+        i += 5 + len;
+      }
+      expect(records.length, greaterThanOrEqualTo(3));
+      expect(payloadOf(records), hello.sublist(5));
+
+      expect(await fromProxy.moveNext(), isTrue);
+      expect(fromProxy.current.first, 0x15);
+
+      await fromProxy.cancel();
+      client.destroy();
+      control.send('stop');
+      iso.kill(priority: Isolate.immediate);
+      await origin.close();
+      ready.close();
+    });
+  });
+
+  test(
+    'a fresh install turns fragmentation on once and keeps a saved choice',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('glitch-sni');
+      addTearDown(() => temp.delete(recursive: true));
+      final previous = GlitchSniProxy.supportDirectory;
+      GlitchSniProxy.supportDirectory = () async => temp;
+      addTearDown(() {
+        GlitchSniProxy.supportDirectory = previous;
+        return GlitchSniProxy.apply(
+          SniFragmentConfig.defaults,
+          const SniProxyDns(),
+        );
+      });
+      final store = SniFragmentConfigStore(() async => temp);
+      await GlitchSniProxy.initFromStore(fresh: true);
+      expect((await store.load()).enabled, isTrue);
+      expect(GlitchSniProxy.lastConfig?.enabled, isTrue);
+      await store.save(SniFragmentConfig.defaults);
+      await GlitchSniProxy.initFromStore(fresh: true);
+      expect((await store.load()).enabled, isFalse);
+      await File('${temp.path}/${SniFragmentConfigStore.fileName}').delete();
+      await GlitchSniProxy.initFromStore(fresh: false);
+      expect(await store.saved(), isFalse);
+      expect(GlitchSniProxy.lastConfig?.enabled, isFalse);
+    },
+  );
+}

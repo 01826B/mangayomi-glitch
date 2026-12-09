@@ -1,3 +1,22 @@
+import 'package:mangayomi/glitch/modules/main_view/post_launch_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/grid_extent_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/sni_webview_proxy_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/wireguard/exit_store_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/wireguard/exit_tunnels_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/always_show_bars_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/duo_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/main_view/duo_chrome_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/chrome_options_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/novel_translation_queue_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/translate/download_translate_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/extension_reading_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/stretch_overscroll_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/download/providers/downloads_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/image_cache_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/back_key_up_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/text_field_focus_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/system_bars_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -91,6 +110,7 @@ void main(List<String> args) async {
       PaintingBinding.instance.imageCache.maximumSizeBytes = isMobile
           ? 64 << 20
           : 256 << 20;
+      configureImageCacheGlitch(); // GLITCH
 
       // Widget-layer errors (build / layout / paint)
       FlutterError.onError = (FlutterErrorDetails details) {
@@ -125,6 +145,9 @@ void main(List<String> args) async {
       // Detect Android TV / leanback so the UI can branch on form factor.
       // No-op on other platforms. See #729.
       await initIsTv();
+      await DuoGlitch.load(); // GLITCH
+      unawaited(AlwaysShowBarsGlitch.load()); // GLITCH
+      await ChromeOptionGlitch.load(); // GLITCH
       // Expensive worker isolates start lazily on first use instead of delaying
       // the first frame.
       if (!isMobile) {
@@ -164,12 +187,15 @@ void main(List<String> args) async {
       // The background work notification's buttons reach the app through
       // this port.
       if (Platform.isAndroid) FlutterForegroundTask.initCommunicationPort();
+      await ExtensionReadingGlitch.load(); // GLITCH
+      await SourceExitGlitch.load(); // GLITCH
       runApp(
         startupError != null
             ? _StartupErrorApp(error: startupError.toString())
             : ProviderScope(child: MyApp(), retry: (retryCount, error) => null),
       );
       if (startupError == null) unawaited(_postLaunchInit(storage));
+      if (startupError == null) postLaunchGlitch(); // GLITCH
     },
     (Object error, StackTrace stack) {
       AppLogger.log(
@@ -257,7 +283,7 @@ Future<void> _postLaunchInit(StorageProvider storage) async {
   // launch rather than gating on a version check - once caught up it's just
   // six empty indexed lookups, so there's no real cost to checking again.
   unawaited(backfillMissingClientIds());
-  unawaited(MDownloader.initializeIsolatePool(poolSize: 6));
+  if (DownloadsGlitch.upstreamPool) unawaited(MDownloader.initializeIsolatePool(poolSize: 6)); // GLITCH
   unawaited(_deleteLegacyHiveCache());
   if (isDesktop && !kDebugMode) {
     discordRpc = DiscordRPC(applicationId: "1395040506677039157");
@@ -277,6 +303,7 @@ Future<void> _postLaunchInit(StorageProvider storage) async {
       webViewEnvironment = await WebViewEnvironment.create(
         settings: WebViewEnvironmentSettings(
           userDataFolder: p.join(document.path, 'flutter_inappwebview'),
+          additionalBrowserArguments: startWebviewSwitchGlitch(), // GLITCH
         ),
       );
     }
@@ -309,6 +336,7 @@ class _MyAppState extends ConsumerState<MyApp>
     );
     _initBackgroundWork();
     customDns = ref.read(customDnsStateProvider);
+    GlitchSniProxy.initFromStore(fresh: !ref.read(onboardingCompletedStateProvider)); // GLITCH
     _initDeepLinks();
     _setupMpvConfig();
 
@@ -333,6 +361,7 @@ class _MyAppState extends ConsumerState<MyApp>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(DownloadsGlitch.start(ref)); // GLITCH
       if (!Platform.isIOS ||
           ref.read(autoStartExtensionServerOnLaunchStateProvider)) {
         MExtensionServerPlatform(ref).startServer();
@@ -370,6 +399,10 @@ class _MyAppState extends ConsumerState<MyApp>
     if (Platform.isIOS) {
       final obscured = state != AppLifecycleState.resumed;
       if (obscured != _obscured) setState(() => _obscured = obscured);
+      unawaited(GlitchSniProxy.onLifecycleState(state)); // GLITCH
+      unawaited(ExitTunnelsGlitch.instance.onLifecycleState(state)); // GLITCH
+      if (state == AppLifecycleState.resumed) unawaited(resumeWebviewServerGlitch()); // GLITCH
+
     }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
@@ -399,11 +432,14 @@ class _MyAppState extends ConsumerState<MyApp>
       // time.
       unawaited(_autoUpdateLibrary());
       unawaited(autoSyncIfDue(ref));
+      unawaited(DownloadsGlitch.start(ref)); // GLITCH
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(novelTranslationQueueProviderGlitch.select((_) => null)); // GLITCH
+    ref.watch(downloadTranslateRunnerProviderGlitch); // GLITCH
     final followSystem = ref.watch(followSystemThemeStateProvider);
     final forcedDark = ref.watch(themeModeStateProvider);
     final themeMode = followSystem
@@ -453,7 +489,7 @@ class _MyAppState extends ConsumerState<MyApp>
         // trapping focus so the remote can't reach the surrounding buttons (a
         // dialog's Cancel/Add, etc.). Remap Up/Down to move focus app-wide: a
         // no-op everywhere except inside a text field, where it frees the field.
-        if (isTv) {
+        if (isTv && tvUpDownShortcutsGlitch) { // GLITCH
           content = Shortcuts(
             shortcuts: const <ShortcutActivator, Intent>{
               SingleActivator(LogicalKeyboardKey.arrowDown):
@@ -464,6 +500,14 @@ class _MyAppState extends ConsumerState<MyApp>
             child: content,
           );
         }
+        content = TvTextKeysGlitch(child: content); // GLITCH
+        content = BackKeyUpGlitch(child: content); // GLITCH
+        content = DuoChromeGlitch(child: content); // GLITCH
+        content = GridExtentScopeGlitch(child: content); // GLITCH
+        content = SystemBarsGlitch( // GLITCH
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: content,
+        );
         // Normalize the TV UI to a fixed reference width so it looks consistent
         // across TVs regardless of the density the device reports. No-op off-TV.
         final scaledChild = AppUiScale(
@@ -509,7 +553,7 @@ class _MyAppState extends ConsumerState<MyApp>
       routerDelegate: router.routerDelegate,
       routeInformationProvider: router.routeInformationProvider,
       title: 'MangaYomi',
-      scrollBehavior: AllowScrollBehavior(),
+      scrollBehavior: const GlitchScrollBehavior(), // GLITCH
     );
   }
 

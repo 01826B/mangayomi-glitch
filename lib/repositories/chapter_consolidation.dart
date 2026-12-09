@@ -1,3 +1,5 @@
+import '../glitch/repositories/chapter_consolidation_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:isar_community/isar.dart';
@@ -84,10 +86,12 @@ Future<ChapterConsolidation> consolidateChapterDuplicates(
   required String mangaName,
   required int now,
   required bool Function(int) isScheduled,
+  Set<String> liveUrlsGlitch = const {}, // GLITCH
   Future<List<Directory>> Function(Chapter, {Settings? settings})?
   resolveDirectories,
 }) async {
   final byId = {for (final c in chapters) c.id!: c};
+  final mergeGlitch = ChapterMergeIdentityGlitch(chapters, liveUrlsGlitch); // GLITCH
   final downloads = {
     for (final d in (await database.downloads.getAll(
       byId.keys.toList(),
@@ -189,6 +193,7 @@ Future<ChapterConsolidation> consolidateChapterDuplicates(
     ]) {
       if (key == null) continue;
       final prior = map[key];
+      if (prior != null && !mergeGlitch.merge(root(c.id!), root(prior))) continue; // GLITCH
       if (prior != null) parents[root(c.id!)] = root(prior);
       map[key] = c.id!;
     }
@@ -306,7 +311,7 @@ Future<ChapterConsolidation> consolidateChapterDuplicates(
       ..isBookmarked = group.any((c) => c.isBookmarked == true)
       ..lastPageRead = ownerPage
       ..updatedAt = now;
-    await database.chapters.put(keep);
+    await database.chapters.liveGlitch.put(keep); // GLITCH
     for (final c in group) {
       canonical[c.id!] = keep;
     }
@@ -320,7 +325,7 @@ Future<ChapterConsolidation> consolidateChapterDuplicates(
         ..mangaId = keep.mangaId
         ..updatedAt = now
         ..chapter.value = keep;
-      await database.historys.put(h);
+      await database.historys.liveGlitch.put(h); // GLITCH
       await h.chapter.save();
     }
     for (final u in updates) {
@@ -374,12 +379,12 @@ Future<ChapterConsolidation> consolidateChapterDuplicates(
         settingsChanged = true;
       }
     }
-    await database.chapters.deleteAll(drops.toList());
+    await database.chapters.liveGlitch.deleteAll(drops.toList()); // GLITCH
     removed.addAll(drops);
   }
   if (settingsChanged) {
     settings!.updatedAt = now;
-    await database.settings.put(settings);
+    await database.settings.liveGlitch.put(settings); // GLITCH
   }
   return ChapterConsolidation(
     chapters.where((c) => !removed.contains(c.id)).toList(),

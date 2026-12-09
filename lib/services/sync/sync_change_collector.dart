@@ -24,6 +24,7 @@ import 'package:mangayomi/repositories/track_repository.dart';
 import 'package:mangayomi/repositories/update_repository.dart';
 import 'package:mangayomi/services/sync/sync_wire_types.dart';
 import 'package:mangayomi_sync/mangayomi_sync.dart';
+part '../../glitch/services/sync/sync_change_collector_part_glitch.dart'; // GLITCH
 
 // Local reader-only settings that make no sense on another device (paths,
 // device-specific proxy/JRE locations). Stripped before upload, and

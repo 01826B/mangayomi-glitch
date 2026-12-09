@@ -17,7 +17,12 @@ final class GetPopularProvider
     with $FutureModifier<MPages?>, $FutureProvider<MPages?> {
   GetPopularProvider._({
     required GetPopularFamily super.from,
-    required ({Source source, int page}) super.argument,
+    required ({
+      Source source,
+      int page,
+      GlitchRequestCancellation? cancellation,
+    })
+    super.argument,
   }) : super(
          retry: null,
          name: r'getPopularProvider',
@@ -43,8 +48,19 @@ final class GetPopularProvider
 
   @override
   FutureOr<MPages?> create(Ref ref) {
-    final argument = this.argument as ({Source source, int page});
-    return getPopular(ref, source: argument.source, page: argument.page);
+    final argument =
+        this.argument
+            as ({
+              Source source,
+              int page,
+              GlitchRequestCancellation? cancellation,
+            });
+    return getPopular(
+      ref,
+      source: argument.source,
+      page: argument.page,
+      cancellation: argument.cancellation,
+    );
   }
 
   @override
@@ -58,13 +74,13 @@ final class GetPopularProvider
   }
 }
 
-String _$getPopularHash() => r'51ed21ca8117b04eaae3d7adefcb9f57d56e4911';
+String _$getPopularHash() => r'1e66578880573c8c091d7a51e35bf933e380121f';
 
 final class GetPopularFamily extends $Family
     with
         $FunctionalFamilyOverride<
           FutureOr<MPages?>,
-          ({Source source, int page})
+          ({Source source, int page, GlitchRequestCancellation? cancellation})
         > {
   GetPopularFamily._()
     : super(
@@ -75,8 +91,14 @@ final class GetPopularFamily extends $Family
         isAutoDispose: true,
       );
 
-  GetPopularProvider call({required Source source, required int page}) =>
-      GetPopularProvider._(argument: (source: source, page: page), from: this);
+  GetPopularProvider call({
+    required Source source,
+    required int page,
+    GlitchRequestCancellation? cancellation,
+  }) => GetPopularProvider._(
+    argument: (source: source, page: page, cancellation: cancellation),
+    from: this,
+  );
 
   @override
   String toString() => r'getPopularProvider';

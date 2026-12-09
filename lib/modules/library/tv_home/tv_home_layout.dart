@@ -1,10 +1,10 @@
+import 'package:mangayomi/glitch/modules/library/tv_resume_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/modules/library/providers/library_state_provider.dart';
-import 'package:mangayomi/repositories/history_repository.dart';
 
 // Poster width per density scale (0 compact · 1 comfortable · 2 large); row
 // height keeps a poster-plus-title aspect.
@@ -49,15 +49,7 @@ SliverGridDelegate tvGridDelegate(int gridSize) => gridSize <= 0
 
 /// The episode to resume for [manga] — the last from watch history, else the
 /// first chapter.
-Chapter? tvResumeChapter(Manga manga) {
-  final history = historyRepository.getAllByMangaId(manga.id!);
-  if (history.isNotEmpty) {
-    history.first.chapter.loadSync();
-    final ch = history.first.chapter.value;
-    if (ch != null) return ch;
-  }
-  return manga.chapters.isNotEmpty ? manga.chapters.first : null;
-}
+Chapter? tvResumeChapter(Manga manga) => tvResumeChapterGlitch(manga); // GLITCH
 
 String tvFormatMs(int ms) {
   final d = Duration(milliseconds: ms);

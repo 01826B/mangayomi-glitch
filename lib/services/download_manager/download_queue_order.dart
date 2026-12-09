@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/download_engine/control_glitch.dart'; // GLITCH
 import 'package:mangayomi/models/download.dart';
 import 'package:mangayomi/repositories/settings_repository.dart';
 
@@ -14,8 +15,10 @@ class DownloadQueueOrder {
       settingsRepository.current.downloadQueueOrder ?? const [];
 
   /// Persists [ids] as the new priority order.
-  static Future<void> setOrder(List<int> ids) =>
-      settingsRepository.update((s) => s.downloadQueueOrder = ids);
+  static Future<void> setOrder(List<int> ids) async {
+    await settingsRepository.update((s) => s.downloadQueueOrder = ids);
+    DownloadControlGlitch.reordered(); // GLITCH
+  }
 
   /// The position of each download in the queue, smallest first: its place
   /// in the saved manual order, then, for the rest, its id. Ids grow with

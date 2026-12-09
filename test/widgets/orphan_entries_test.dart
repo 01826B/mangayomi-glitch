@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/history/providers/history_data_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:flex_color_scheme/flex_color_scheme.dart';
@@ -121,8 +122,10 @@ void main() {
         itemType: ItemType.manga,
       ),
     ];
+    final resolvedGlitch = await tester.runAsync(() => resolveHistoryDataGlitch(isar, entries)); // GLITCH
     await tester.pumpWidget(
       host(const HistoryTab(itemType: ItemType.manga, query: ''), [
+        historyDataGlitchProvider((ItemType.manga, '')).overrideWith((ref) async => resolvedGlitch!), // GLITCH
         getAllHistoryStreamProvider(
           itemType: ItemType.manga,
           search: '',

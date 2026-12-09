@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/wireguard/exit_error_glitch.dart'; // GLITCH
 import 'package:flutter/foundation.dart';
 import 'package:mangayomi/core/navigation/app_navigator.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
@@ -84,7 +85,7 @@ void toastError(
 /// Interpreter errors are the long ones: the first line carries the message
 /// and everything after it is frames.
 String errorToastMessage(Object error, {int maxLength = 180}) {
-  final first = redact(error.toString())
+  final first = redact(exitErrorTextGlitch(error.toString())!) // GLITCH
       .split('\n')
       .map((line) => line.trim())
       .firstWhere((line) => line.isNotEmpty, orElse: () => '');

@@ -1,0 +1,448 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:isar_community/isar.dart';
+import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
+import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/interval_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart';
+import 'package:mangayomi/glitch/services/reader/reading_session_glitch.dart';
+import 'package:mangayomi/main.dart' as app;
+import 'package:mangayomi/models/category.dart';
+import 'package:mangayomi/models/chapter.dart';
+import 'package:mangayomi/models/history.dart';
+import 'package:mangayomi/models/manga.dart';
+import 'package:mangayomi/models/settings.dart';
+import 'package:mangayomi/models/source.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+class _Harness {
+  late Isar db;
+  late Directory directory;
+  late HttpServer listener;
+  late LiveSyncJournalGlitch journal;
+  late ProviderContainer container;
+  late Manga work;
+  late Chapter chapter;
+  final sockets = <WebSocket>[];
+  final closed = <WebSocket>{};
+  final paths = <String>[];
+  final userAgents = <String?>{};
+  final sent = <Map<String, dynamic>>[];
+  bool allowConnection = true;
+  String readyCursor = '';
+  String? receiptCursor;
+  int pushStatus = 200;
+  String? pushRetryAfter;
+  int pushes = 0, pulls = 0, revision = 0;
+  Future<void> Function()? onPush;
+
+  LiveSyncRuntimeGlitch get runtime =>
+      container.read(liveSyncRuntimeProviderGlitch.notifier);
+  LiveSyncStatusGlitch get status =>
+      container.read(liveSyncRuntimeProviderGlitch);
+  String get cursor => jsonDecode(journal.getSync('control', 'cursor')!.data);
+
+  Future<void> start(String name) async {
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+    await Isar.initializeIsarCore(download: true);
+    directory = Directory.systemTemp.createTempSync('live_traffic_$name');
+    final file = File('${directory.path}/interval.json')
+      ..writeAsStringSync('{"enabled":false,"minutes":5}');
+    db = await Isar.open(
+      [
+        LiveSyncRecordGlitchSchema,
+        MangaSchema,
+        ChapterSchema,
+        SourceSchema,
+        SettingsSchema,
+        CategorySchema,
+        HistorySchema,
+      ],
+      directory: directory.path,
+      name: name,
+    );
+    app.isar = db;
+    listener = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    listener.listen((request) async {
+      userAgents.add(request.headers.value('user-agent'));
+      if (!allowConnection) {
+        request.response.statusCode = 503;
+        await request.response.close();
+        return;
+      }
+      final socket = await WebSocketTransformer.upgrade(request);
+      sockets.add(socket);
+      socket.listen((_) {}, onDone: () => closed.add(socket));
+      socket.add(jsonEncode({'type': 'ready', 'cursor': readyCursor}));
+    });
+    final server = 'http://127.0.0.1:${listener.port}';
+    final now = DateTime.now();
+    final data = {
+      'account_id': 'A',
+      'device_id': 'device-A',
+      'email': 'A@example.com',
+      'access_token': 'access-A',
+      'refresh_token': 'refresh-A',
+      'access_expires': now.add(const Duration(days: 1)).toIso8601String(),
+      'refresh_expires': now.add(const Duration(days: 90)).toIso8601String(),
+    };
+    journal = LiveSyncJournalGlitch(
+      db,
+      LiveSyncSessionGlitch(server, data).scope,
+    );
+    work = Manga(
+      author: '',
+      artist: '',
+      genre: [],
+      imageUrl: '',
+      description: '',
+      status: Status.unknown,
+      sourceId: 1,
+      source: 'source',
+      lang: 'ko',
+      name: 'work',
+      link: '/work',
+      favorite: true,
+    );
+    chapter = Chapter(
+      mangaId: 1,
+      name: 'chapter',
+      url: '/chapter',
+      lastPageRead: '1',
+    );
+    db.writeTxnSync(() {
+      db.settings.putSync(Settings());
+      db.sources.putSync(
+        Source(
+          id: 1,
+          name: 'source',
+          lang: 'ko',
+          repo: Repo(jsonUrl: 'https://example.com/repo'),
+        ),
+      );
+      db.mangas.putSync(work);
+      chapter.mangaId = work.id;
+      db.chapters.putSync(chapter);
+      journal.records.putAllSync([
+        journal.row('control', 'initialized', true),
+        journal.row('control', 'sync_protocol', 3),
+        journal.row('control', 'cursor', '0'),
+        journal.row('control', 'conflict_policy', 'server'),
+        journal.row('control', 'catalog_repaired', 2),
+        journal.row('control', 'ghost_chapters_repaired', true),
+      ]);
+    });
+    final api = LiveSyncApiGlitch(
+      MockClient((request) async {
+        final path = request.url.path.split('/').last;
+        paths.add(path);
+        userAgents.add(request.headers['user-agent']);
+        switch (path) {
+          case 'account':
+            return http.Response('{}', 200);
+          case 'info':
+            return http.Response(
+              '{"protocol":3,"capabilities":["sync_v3","accounts"]}',
+              200,
+            );
+          case 'pull':
+            pulls++;
+            return http.Response(
+              jsonEncode({
+                'changes': [],
+                'next_cursor': '${++revision}',
+                'has_more': false,
+              }),
+              200,
+            );
+        }
+        expect(path, 'push');
+        pushes++;
+        final callback = onPush;
+        onPush = null;
+        await callback?.call();
+        if (pushStatus != 200) {
+          return http.Response(
+            '{"error":"library_replaced"}',
+            pushStatus,
+            headers: {'retry-after': ?pushRetryAfter},
+          );
+        }
+        final body = jsonDecode(request.body);
+        final mutations = <Map<String, dynamic>>[
+          for (final group in body['groups'])
+            for (final change in group['changes'])
+              {...Map<String, dynamic>.from(change), 'entity': group['entity']},
+        ];
+        sent.addAll(mutations);
+        return http.Response(
+          jsonEncode({
+            'id': body['id'],
+            'sequence': body['sequence'],
+            'states': [],
+            'acks': [
+              for (final m in mutations)
+                {'id': m['id'], 'status': 'accepted', 'revision': '1'},
+            ],
+            'next_cursor': ?receiptCursor,
+          }),
+          200,
+        );
+      }),
+    );
+    container = ProviderContainer(
+      overrides: [
+        liveSyncIntervalFileProviderGlitch.overrideWith(
+          (ref) => Future.value(file),
+        ),
+        liveSyncStoreProviderGlitch.overrideWithValue(
+          LiveSyncStoreGlitch(
+            read: () async => jsonEncode({'server': server, 'session': data}),
+            write: (_) async {},
+            readMode: () async => true,
+            writeMode: (_) async {},
+          ),
+        ),
+        liveSyncApiProviderGlitch.overrideWithValue(api),
+      ],
+    );
+    addTearDown(() async {
+      readingSessionActiveGlitch = false;
+      container.dispose();
+      for (final socket in sockets) {
+        await socket.close();
+      }
+      await listener.close(force: true);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      LiveSyncJournalGlitch.active.remove(db);
+      await db.close(deleteFromDisk: true);
+      directory.deleteSync(recursive: true);
+    });
+    await container.read(liveSyncAccountProviderGlitch.notifier).ready;
+    await container.read(liveSyncIntervalProviderGlitch.future);
+    container.read(liveSyncRuntimeProviderGlitch);
+    await waitFor(() => pulls > 0 && status.connected);
+    await settle();
+  }
+
+  Future<void> waitFor(
+    bool Function() done, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (!done() && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(
+      done(),
+      true,
+      reason:
+          'pushes=$pushes pulls=$pulls sockets=${sockets.length} error=${status.error}',
+    );
+  }
+
+  Future<void> settle() async {
+    await waitFor(() => !status.busy);
+    await Future<void>.delayed(const Duration(milliseconds: 950));
+    await waitFor(() => !status.busy);
+  }
+
+  Future<void> event(String cursor) async {
+    sockets.last.add(jsonEncode({'type': 'changed', 'cursor': cursor}));
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+  }
+
+  void edit() {
+    work.favorite = !work.favorite!;
+    db.writeTxnSync(() {
+      db.mangas.putSync(work);
+      journal.captureSync(work);
+    });
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  PackageInfo.setMockInitialValues(
+    appName: 'Mangayomi Glitch',
+    packageName: 'me.espr.mangayomi',
+    version: '1.2.3',
+    buildNumber: '45',
+    buildSignature: '',
+  );
+
+  test(
+    'push receipts and event cursors decide whether a pull follows',
+    () async {
+      final h = _Harness();
+      await h.start('cursor');
+      expect(h.paths, isNot(contains('account')));
+      expect(
+        h.userAgents.whereType<String>(),
+        everyElement(startsWith('mangayomi/1.2.3+45 Dart/')),
+      );
+      expect(h.userAgents.whereType<String>(), isNotEmpty);
+
+      var before = h.pulls;
+      await h.event(h.cursor);
+      await h.settle();
+      expect(
+        h.pulls,
+        before,
+        reason: 'an event at the saved cursor needs no pull',
+      );
+
+      await h.event('elsewhere');
+      await h.settle();
+      expect(h.pulls, before + 1, reason: 'another cursor must be pulled');
+
+      before = h.pulls;
+      await h.event('');
+      await h.settle();
+      expect(h.pulls, before + 1, reason: 'an empty cursor keeps the old pull');
+
+      before = h.pulls;
+      var pushed = h.pushes;
+      h.edit();
+      await h.event(h.cursor);
+      await h.settle();
+      expect(
+        h.pushes,
+        pushed + 1,
+        reason: 'pending work is pushed on any event',
+      );
+      expect(
+        h.pulls,
+        before + 1,
+        reason: 'a receipt without next_cursor pulls',
+      );
+
+      before = h.pulls;
+      pushed = h.pushes;
+      h.receiptCursor = 'receipt-1';
+      h.edit();
+      h.runtime.wake(immediate: true);
+      await h.waitFor(() => h.pushes == pushed + 1);
+      await h.settle();
+      expect(
+        h.pulls,
+        before,
+        reason: 'a receipt with next_cursor replaces the pull',
+      );
+      expect(h.cursor, 'receipt-1');
+
+      before = h.pulls;
+      pushed = h.pushes;
+      h.receiptCursor = 'receipt-2';
+      h.onPush = () => h.event('peer');
+      h.edit();
+      h.runtime.wake(immediate: true);
+      await h.waitFor(() => h.pushes == pushed + 1);
+      await h.settle();
+      expect(
+        h.pulls,
+        before + 1,
+        reason: 'an event during the push still pulls',
+      );
+
+      final socket = h.sockets.single;
+      h.runtime.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(
+        h.closed,
+        isEmpty,
+        reason: 'the socket outlives a short background',
+      );
+      expect(h.status.connected, true);
+      h.runtime.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await h.settle();
+      expect(
+        h.sockets.single,
+        same(socket),
+        reason: 'no reconnect after resume',
+      );
+      expect(h.paths, isNot(contains('account')));
+    },
+  );
+
+  test(
+    'polling pauses while the websocket is connected and resumes without it',
+    () async {
+      final h = _Harness();
+      await h.start('poll');
+      final before = h.pulls;
+      await Future<void>.delayed(const Duration(seconds: 17));
+      expect(h.pulls, before, reason: 'no 15 s poll while connected');
+      h.allowConnection = false;
+      await h.sockets.single.close();
+      await h.waitFor(() => !h.status.connected);
+      final dropped = h.pulls;
+      await h.waitFor(
+        () => h.pulls > dropped,
+        timeout: const Duration(seconds: 17),
+      );
+    },
+  );
+
+  test('library_replaced while reading backs off instead of looping', () async {
+    final h = _Harness();
+    await h.start('replaced');
+    readingSessionActiveGlitch = true;
+    h.pushStatus = 409;
+    h.edit();
+    h.runtime.wake(immediate: true);
+    await h.waitFor(() => h.pushes == 1);
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    expect(h.pushes, lessThanOrEqualTo(2), reason: 'exponential backoff');
+    expect(h.status.error, 'library_replaced');
+    h.pushRetryAfter = '30';
+    final seen = h.pushes;
+    await h.waitFor(() => h.pushes > seen, timeout: const Duration(seconds: 6));
+    await Future<void>.delayed(const Duration(seconds: 3));
+    expect(h.pushes, seen + 1, reason: 'Retry-After on 409 is honoured');
+    readingSessionActiveGlitch = false;
+    await h.waitFor(
+      () => h.pushes == seen + 2,
+      timeout: const Duration(seconds: 3),
+    );
+  });
+
+  test(
+    'gzip covers replace-library uploads and Retry-After any status',
+    () async {
+      String? encoding;
+      int? length;
+      final api = LiveSyncApiGlitch(
+        MockClient((request) async {
+          encoding = request.headers['content-encoding'];
+          length = request.bodyBytes.length;
+          return http.Response(
+            '{"error":"library_replaced"}',
+            409,
+            headers: {'retry-after': '7'},
+          );
+        }),
+      );
+      final body = {'action': 'upload', 'data': 'x' * 8192};
+      final error = await api
+          .request('https://sync.example', 'replace-library', body: body)
+          .then<Object?>((_) => null, onError: (Object e) => e);
+      expect(encoding, 'gzip');
+      expect(length, lessThan(8192));
+      expect(error, isA<LiveSyncErrorGlitch>());
+      expect(
+        (error as LiveSyncErrorGlitch).retryAfter,
+        const Duration(seconds: 7),
+      );
+    },
+  );
+}

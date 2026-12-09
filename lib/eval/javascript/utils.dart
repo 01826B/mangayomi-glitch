@@ -47,6 +47,8 @@ class JsUtils {
       return JsUnpacker.unpackAndCombine(args[0]) ?? "";
     });
     runtime.onMessage('unpackJs', (dynamic args) {
+      return MBridge.unpackJs(args[0]) ?? ""; // GLITCH
+      // ignore: dead_code
       return JSPacker(args[0]).unpack() ?? "";
     });
     runtime.onMessage('parseDates', (dynamic args) {
@@ -58,7 +60,7 @@ class JsUtils {
     runtime.onMessage('evaluateJavascriptViaWebview', (dynamic args) async {
       return http
           .post(
-            Uri.parse('http://localhost:$cfPort/evaluateJavascriptViaWebview'),
+            webviewBridgeUriGlitch('/evaluateJavascriptViaWebview'), // GLITCH
             headers: {HttpHeaders.contentTypeHeader: 'application/json'},
             body: jsonEncode({
               'url': args[0]!,

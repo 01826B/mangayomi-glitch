@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/extensions_backup_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -124,6 +125,5 @@ List<(String, int)> _getSettingsList(BuildContext context) {
 }
 
 List<(String, int)> _getExtensionsList(BuildContext context) {
-  final l10n = context.l10n;
-  return [(l10n.extensions, 9)];
+  return [(extensionBackupLabelGlitch(context), 9)]; // GLITCH
 }

@@ -68,5 +68,6 @@ String.prototype.substringBetween = function(left, right) {
     startIndex = rightIndex + right.length;
     return this.substring(leftIndex, rightIndex);
 }
+void 0; // GLITCH
 ''');
 }

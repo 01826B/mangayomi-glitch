@@ -20,6 +20,9 @@ A new Flutter FFI plugin project.
   s.source           = { :path => '.' }
   s.source_files = 'Classes/**/*'
   s.dependency 'Flutter'
+  # GLITCH
+  s.libraries = 'c++'
+  s.frameworks = 'Metal', 'QuartzCore', 'Foundation', 'CoreGraphics', 'IOSurface', 'IOKit', 'UIKit'
   s.platform = :ios, '11.0'
 
   # Flutter.framework does not contain a i386 slice.

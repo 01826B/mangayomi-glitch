@@ -1,3 +1,4 @@
+import '../glitch/repositories/client_id_backfill_glitch.dart'; // GLITCH
 import 'dart:convert';
 
 import 'package:isar_community/isar.dart';
@@ -151,6 +152,7 @@ class ChangedPartRepository {
   }
 
   Future<void> backfillMissingClientIds(int Function() generateId) async {
+    if (await backfillClientIdsGlitch(isar, generateId)) return; // GLITCH
     final categories = isar.categorys.filter().clientIdIsNull().findAllSync();
     final mangas = isar.mangas.filter().clientIdIsNull().findAllSync();
     final chapters = isar.chapters.filter().clientIdIsNull().findAllSync();

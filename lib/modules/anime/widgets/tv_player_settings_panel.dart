@@ -1,3 +1,5 @@
+import '../../../glitch/modules/anime/widgets/player_settings_tabs_glitch.dart'; // GLITCH
+import '../../../glitch/modules/anime/video_enhance_tiles_glitch.dart'; // GLITCH
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
@@ -29,9 +31,11 @@ class TvPlayerSettingsPanel extends ConsumerStatefulWidget {
     required this.headerFocusNode,
     required this.onExitLeft,
     required this.onClose,
+    this.sourceId, // GLITCH
   });
 
   final Player player;
+  final int? sourceId; // GLITCH
   final ValueListenable<double> speedListenable;
   final ValueChanged<double> onSetSpeed;
   final ValueListenable<String> selectedShaderListenable;
@@ -130,7 +134,7 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
             width: width,
             color: context.shiori.color.ink0,
             child: SafeArea(
-              child: Column(
+              child: PlayerSettingsTabsGlitch(expanded: true, child: Column( // GLITCH
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _header(context),
@@ -141,7 +145,7 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
                         : _page(context, accent, _open!),
                   ),
                 ],
-              ),
+              )), // GLITCH
             ),
           ),
         ),
@@ -245,7 +249,7 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
       case 'audio':
         return _trackList(accent, widget.audioOptions, 'No audio tracks');
       case 'shaders':
-        return ValueListenableBuilder<String>(
+        return ShadersGateGlitch(sourceId: widget.sourceId, muted: true, child: ValueListenableBuilder<String>( // GLITCH
           valueListenable: widget.selectedShaderListenable,
           builder: (context, current, _) => ListView(
             children: [
@@ -259,7 +263,7 @@ class _TvPlayerSettingsPanelState extends ConsumerState<TvPlayerSettingsPanel> {
                 ),
             ],
           ),
-        );
+        )); // GLITCH
       case 'decoder':
         final currentHwdec = ref.watch(hwdecModeStateProvider());
         return ListView(

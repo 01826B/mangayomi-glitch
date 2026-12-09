@@ -91,3 +91,5 @@ flutter {
 dependencies {
     implementation(name: 'libmtorrentserver', ext: 'aar')
 }
+
+apply from: "glitch.gradle" // GLITCH

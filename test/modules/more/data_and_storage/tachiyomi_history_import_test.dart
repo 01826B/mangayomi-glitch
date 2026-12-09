@@ -1,3 +1,4 @@
+import '../../../glitch/utils/close_toasts_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -171,6 +172,7 @@ void main() {
         doRestoreProvider(path: path, context: ctx, merge: merge).future,
       );
     });
+    await closeToastsGlitch(tester); // GLITCH
   }
 
   History seriesHistory() {

@@ -114,6 +114,7 @@ class NovelPaginator {
     String? fontFamily,
     bool removeExtraSpacing = false,
     TextAlign textAlign = TextAlign.start,
+    TextScaler textScaler = TextScaler.noScaling, // GLITCH
   }) {
     if (htmlContent.trim().isEmpty) {
       return const NovelPaginationResult(
@@ -292,6 +293,7 @@ class NovelPaginator {
             height: lineHeight,
           ),
         ),
+        textScaler: textScaler, // GLITCH
         textDirection: TextDirection.ltr,
         textAlign: textAlign,
       )..layout(maxWidth: safeWidth);

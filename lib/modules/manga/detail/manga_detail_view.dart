@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/providers/chapter_number_notice_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/manga/detail/widgets/missing_chapters_label.dart';
 import 'package:mangayomi/modules/manga/detail/widgets/chapter_selection_reset_scope.dart';
@@ -87,8 +88,12 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
     final count = widget.manga!.unrecognizedChapterNumberCount();
     if (count == 0) return;
     _shownUnrecognizedNotice = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async { // GLITCH
       if (!mounted) return;
+      final hidden = await ref
+          .read(hideChapterNumberNoticeProviderGlitch.future)
+          .catchError((_) => false); // GLITCH
+      if (!mounted || hidden) return; // GLITCH
       final l10n = l10nLocalizations(context)!;
       botToast(l10n.unrecognized_chapter_numbers(count), second: 5);
     });
@@ -135,7 +140,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
     // On Android TV, anime gets a dedicated d-pad split detail (info left,
     // episodes right). Manga/novel and phones/desktop keep the classic detail.
     if (isTv && widget.itemType == ItemType.anime) {
-      return TvAnimeDetailView(manga: widget.manga!);
+      return TvAnimeDetailView(manga: widget.manga!, onDownloadGlitch: _downloadChaptersWithDestination); // GLITCH
     }
     // Watch all sort/filter providers so the list rebuilds whenever
     // the user changes settings in _showDraggableMenu().
@@ -149,8 +154,8 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
     );
     return ChapterSelectionResetScope(
       child: chapters.when(
-        data: (_) {
-          List<Chapter> chapters = widget.manga!.getSortedFilteredChapters();
+        data: (currentChapters) {
+          List<Chapter> chapters = widget.manga!.getSortedFilteredChapters(chaptersOverride: currentChapters); // GLITCH
           ref.read(chaptersListttStateProvider.notifier).set(chapters);
           _notifyUnrecognizedChapterNumbers();
           return _buildWidget(chapters: chapters);
@@ -184,7 +189,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
   }
 
   Widget _buildWidget({required List<Chapter> chapters}) {
-    final chapterList = ref.watch(chaptersListStateProvider);
+    final chapterList = ref.read(chaptersListStateProvider); // GLITCH
     final current = resumeChapterFor(
       widget.manga!,
       incognito: ref.watch(incognitoModeStateProvider),

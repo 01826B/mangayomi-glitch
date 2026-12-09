@@ -7,6 +7,11 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+// GLITCH
+#ifndef APP_TITLE
+#define APP_TITLE "Mangayomi"
+#endif
+
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
@@ -47,11 +52,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Mangayomi");
+    gtk_header_bar_set_title(header_bar, APP_TITLE);  // GLITCH
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "Mangayomi");
+    gtk_window_set_title(window, APP_TITLE);  // GLITCH
   }
 
   gtk_window_set_default_size(window, 1280, 720);

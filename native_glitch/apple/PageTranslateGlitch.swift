@@ -1,0 +1,159 @@
+import Foundation
+import Vision
+#if os(iOS)
+import Flutter
+import UIKit
+#else
+import FlutterMacOS
+import AppKit
+#endif
+#if canImport(Translation)
+import SwiftUI
+import Translation
+#endif
+
+final class PageTranslateChannelGlitch {
+  static let shared = PageTranslateChannelGlitch()
+  private let queue = DispatchQueue(label: "glitch.page_translate", qos: .userInitiated)
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "glitch/page_translate", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [self] call, result in
+      let args = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "supported":
+        #if canImport(Translation)
+        if #available(iOS 18.0, macOS 15.0, *) { result(true) } else { result(false) }
+        #else
+        result(false)
+        #endif
+      case "recognize":
+        guard let source = args["source"] as? String else { return result(FlutterError(code: "args", message: nil, details: nil)) }
+        let lang = args["lang"] as? String ?? "ja"
+        queue.async {
+          do {
+            let lines = try self.recognize(path: source, lang: lang)
+            DispatchQueue.main.async { result(lines) }
+          } catch {
+            DispatchQueue.main.async { result(FlutterError(code: "recognize", message: error.localizedDescription, details: nil)) }
+          }
+        }
+      case "translate", "prepare":
+        guard let texts = (call.method == "prepare" ? [] : args["texts"]) as? [String], let target = args["target"] as? String else {
+          return result(FlutterError(code: "args", message: nil, details: nil))
+        }
+        #if canImport(Translation)
+        if #available(iOS 18.0, macOS 15.0, *) {
+          TranslationHostGlitch.shared.translate(texts: texts, source: args["source"] as? String, target: target) { translated, error in
+            if let translated { result(translated) } else {
+              result(FlutterError(code: "translate", message: error?.localizedDescription, details: nil))
+            }
+          }
+          return
+        }
+        #endif
+        result(FlutterError(code: "unsupported", message: nil, details: nil))
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func recognize(path: String, lang: String) throws -> [[String: Any]] {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = true
+    let preferred: [String] = {
+      switch lang.prefix(2) {
+      case "ja": return ["ja-JP"]
+      case "ko": return ["ko-KR"]
+      case "zh": return ["zh-Hans", "zh-Hant"]
+      default: return ["en-US"]
+      }
+    }()
+    request.recognitionLanguages = preferred + ["ja-JP", "ko-KR", "zh-Hans", "zh-Hant", "en-US"].filter { !preferred.contains($0) }
+    if #available(iOS 16.0, macOS 13.0, *) { request.automaticallyDetectsLanguage = true }
+    try VNImageRequestHandler(url: URL(fileURLWithPath: path), options: [:]).perform([request])
+    return (request.results ?? []).compactMap { observation in
+      guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else { return nil }
+      let box = observation.boundingBox
+      return ["x": box.minX, "y": 1 - box.maxY, "w": box.width, "h": box.height, "text": text]
+    }
+  }
+}
+
+#if canImport(Translation)
+@available(iOS 18.0, macOS 15.0, *)
+final class TranslationHostGlitch: ObservableObject {
+  static let shared = TranslationHostGlitch()
+  @Published var configuration: TranslationSession.Configuration?
+  private var pending: [(texts: [String], done: ([String]?, Error?) -> Void)] = []
+  private var installed = false
+
+  func translate(texts: [String], source: String?, target: String, done: @escaping ([String]?, Error?) -> Void) {
+    DispatchQueue.main.async { [self] in
+      install()
+      pending.append((texts, done))
+      let targetLanguage = Locale.Language(identifier: target == "zh" ? "zh-Hans" : target)
+      let sourceLanguage = source.map { Locale.Language(identifier: $0 == "zh" ? "zh-Hans" : $0) }
+      if configuration?.target == targetLanguage && configuration?.source == sourceLanguage {
+        configuration?.invalidate()
+      } else {
+        configuration = .init(source: sourceLanguage, target: targetLanguage)
+      }
+    }
+  }
+
+  @MainActor
+  func run(_ session: TranslationSession) async {
+    while !pending.isEmpty {
+      let job = pending.removeFirst()
+      do {
+        try await session.prepareTranslation()
+        if job.texts.isEmpty { job.done([], nil); continue }
+        let requests = job.texts.enumerated().map {
+          TranslationSession.Request(sourceText: $0.element, clientIdentifier: "\($0.offset)")
+        }
+        var out = job.texts
+        for response in try await session.translations(from: requests) {
+          if let index = response.clientIdentifier.flatMap(Int.init), out.indices.contains(index) {
+            out[index] = response.targetText
+          }
+        }
+        job.done(out, nil)
+      } catch {
+        job.done(nil, error)
+      }
+    }
+  }
+
+  private func install() {
+    guard !installed else { return }
+    #if os(iOS)
+    guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+          let root = window.rootViewController else { return }
+    let host = UIHostingController(rootView: TranslationHostViewGlitch())
+    host.view.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+    host.view.backgroundColor = .clear
+    host.view.isUserInteractionEnabled = false
+    root.addChild(host)
+    root.view.addSubview(host.view)
+    host.didMove(toParent: root)
+    #else
+    guard let content = NSApp.keyWindow?.contentView ?? NSApp.windows.first?.contentView else { return }
+    let host = NSHostingView(rootView: TranslationHostViewGlitch())
+    host.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+    content.addSubview(host)
+    #endif
+    installed = true
+  }
+}
+
+@available(iOS 18.0, macOS 15.0, *)
+struct TranslationHostViewGlitch: View {
+  @ObservedObject var host = TranslationHostGlitch.shared
+  var body: some View {
+    Color.clear.frame(width: 1, height: 1)
+      .translationTask(host.configuration) { session in await host.run(session) }
+  }
+}
+#endif

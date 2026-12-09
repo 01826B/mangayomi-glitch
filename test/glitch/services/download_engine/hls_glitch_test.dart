@@ -1,0 +1,265 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:encrypt/encrypt.dart' as encrypt;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/io_client.dart';
+import 'package:mangayomi/glitch/services/download_engine/fetch_glitch.dart';
+import 'package:mangayomi/glitch/services/download_engine/hls_glitch.dart';
+import 'package:mangayomi/glitch/models/download_job_glitch.dart';
+
+void main() {
+  test('segments carry the key, IV and sequence in force where they stand', () {
+    final playlist = parseHlsGlitch('https://h/v/index.m3u8', '''
+#EXTM3U
+#EXT-X-MEDIA-SEQUENCE:7
+#EXT-X-MAP:URI="init.mp4"
+#EXTINF:4,
+a.ts
+#EXT-X-KEY:METHOD=AES-128,URI="k1",IV=0x00000000000000000000000000000102
+#EXTINF:4,
+b.ts
+#EXT-X-KEY:METHOD=AES-128,URI="https://k/k2"
+#EXTINF:4,
+/c.ts
+#EXT-X-KEY:METHOD=NONE
+#EXTINF:4,
+d.ts
+''');
+    final s = playlist.segments;
+    expect(s.map((e) => e.url), [
+      'https://h/v/init.mp4',
+      'https://h/v/a.ts',
+      'https://h/v/b.ts',
+      'https://h/c.ts',
+      'https://h/v/d.ts',
+    ]);
+    expect(s.map((e) => e.keyUrl), [
+      null,
+      null,
+      'https://h/v/k1',
+      'https://k/k2',
+      null,
+    ]);
+    expect(s.map((e) => e.sequence), [-1, 7, 8, 9, 10]);
+    expect(s[2].iv!.sublist(14), [1, 2]);
+    expect(s[3].iv, null);
+  });
+
+  test('byte ranges and unknown ciphers are refused', () {
+    expect(
+      () => parseHlsGlitch('https://h/i.m3u8', '#EXT-X-BYTERANGE:10@0\na.ts'),
+      throwsA(isA<DownloadFatalGlitch>()),
+    );
+    expect(
+      () => parseHlsGlitch(
+        'https://h/i.m3u8',
+        '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="k"\na.ts',
+      ),
+      throwsA(isA<DownloadFatalGlitch>()),
+    );
+  });
+
+  group('transfer', () {
+    late HttpServer server;
+    late Directory directory;
+    late IOClient client;
+    late Map<String, int> hits;
+    late Set<String> expired;
+    late Set<int> pages;
+    var token = 1;
+    final key = Uint8List.fromList(List.generate(16, (i) => i + 1));
+    final parts = [
+      for (var i = 0; i < 6; i++)
+        Uint8List.fromList(
+          List.generate(4096 + i * 16, (j) => (i * 31 + j) % 256),
+        ),
+    ];
+
+    Uint8List sealed(int index) {
+      final iv = Uint8List(16);
+      ByteData.view(iv.buffer).setUint64(8, index);
+      return encrypt
+          .AES(encrypt.Key(key), mode: encrypt.AESMode.cbc)
+          .encrypt(parts[index], iv: encrypt.IV(iv))
+          .bytes;
+    }
+
+    DownloadFetchGlitch fetch() => DownloadFetchGlitch(
+      client,
+      cancelled: () => false,
+      onCancel: (_) => () {},
+      pause: (_, {retryAfter}) => Duration.zero,
+    );
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('hls-glitch-');
+      client = IOClient(HttpClient());
+      hits = {};
+      expired = {};
+      pages = {};
+      token = 1;
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        final path = request.uri.path;
+        hits[path] = (hits[path] ?? 0) + 1;
+        final response = request.response;
+        if (path == '/master.m3u8') {
+          response.write(
+            '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmedia.m3u8\n',
+          );
+        } else if (path == '/media.m3u8') {
+          response.write('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n');
+          for (var i = 0; i < parts.length; i++) {
+            response.write('#EXTINF:4,\nseg$i.ts?t=$token\n');
+          }
+          response.write('#EXT-X-ENDLIST\n');
+        } else if (path == '/key') {
+          response.add(key);
+        } else {
+          final index = int.parse(path.substring(4, path.length - 3));
+          if (expired.contains(request.uri.toString())) {
+            response.statusCode = 403;
+          } else if (pages.contains(index)) {
+            response.write('<!DOCTYPE html><html>busy</html>');
+          } else {
+            response.add(sealed(index));
+          }
+        }
+        await response.close();
+      });
+    });
+
+    tearDown(() async {
+      client.close();
+      await server.close(force: true);
+      await directory.delete(recursive: true);
+    });
+
+    String url() => 'http://127.0.0.1:${server.port}/master.m3u8';
+    Uint8List whole() =>
+        Uint8List.fromList([for (final part in parts) ...part]);
+
+    test('a variant is followed, decrypted and merged', () async {
+      final output = File('${directory.path}/e.mp4');
+      final temp = Directory('${directory.path}/.tmp');
+      final seen = <double>[];
+      await transferHlsGlitch(
+        fetch: fetch(),
+        url: url(),
+        headers: null,
+        output: output,
+        temp: temp,
+        onProgress: seen.add,
+      );
+      expect(output.readAsBytesSync(), whole());
+      expect(temp.existsSync(), false);
+      expect(seen.last, 1);
+      expect(hits['/key'], 1);
+    });
+
+    test('keys given by address are used without fetching them', () async {
+      final output = File('${directory.path}/e.mp4');
+      await transferHlsGlitch(
+        fetch: fetch(),
+        url: url(),
+        headers: {
+          'X-Hls-Keys': jsonEncode({
+            'http://127.0.0.1:${server.port}/key': [
+              for (final byte in key) byte.toRadixString(16).padLeft(2, '0'),
+            ].join(),
+          }),
+        },
+        output: output,
+        temp: Directory('${directory.path}/.tmp'),
+        onProgress: (_) {},
+      );
+      expect(output.readAsBytesSync(), whole());
+      expect(hits['/key'], null);
+    });
+
+    test('segments already on disk are not fetched again', () async {
+      final output = File('${directory.path}/e.mp4');
+      final temp = Directory('${directory.path}/.tmp')..createSync();
+      File('${temp.path}/TS_1.ts').writeAsBytesSync(parts[0]);
+      File('${temp.path}/TS_2.ts').writeAsBytesSync(parts[1]);
+      await transferHlsGlitch(
+        fetch: fetch(),
+        url: url(),
+        headers: null,
+        output: output,
+        temp: temp,
+        onProgress: (_) {},
+      );
+      expect(output.readAsBytesSync(), whole());
+      expect(hits['/seg0.ts'], null);
+      expect(hits['/seg1.ts'], null);
+      expect(hits['/seg2.ts'], 1);
+    });
+
+    test(
+      'an expired segment address is replaced from a fresh playlist',
+      () async {
+        final output = File('${directory.path}/e.mp4');
+        expired.add('/seg3.ts?t=1');
+        var loads = 0;
+        final watch = server.port;
+        final running = transferHlsGlitch(
+          fetch: fetch(),
+          url: url(),
+          headers: null,
+          output: output,
+          temp: Directory('${directory.path}/.tmp'),
+          onProgress: (_) {
+            if (loads++ == 0) token = 2;
+          },
+          workers: 1,
+        );
+        await running;
+        expect(watch, server.port);
+        expect(output.readAsBytesSync(), whole());
+        expect(hits['/media.m3u8'], 2);
+      },
+    );
+
+    test('a web page served in place of a segment is not merged', () async {
+      pages.add(2);
+      final temp = Directory('${directory.path}/.tmp');
+      await expectLater(
+        transferHlsGlitch(
+          fetch: fetch(),
+          url: url(),
+          headers: null,
+          output: File('${directory.path}/e.mp4'),
+          temp: temp,
+          onProgress: (_) {},
+          workers: 1,
+        ),
+        throwsA(isA<DownloadRetryGlitch>()),
+      );
+      expect(File('${temp.path}/TS_3.ts').existsSync(), false);
+      expect(File('${temp.path}/TS_3.ts.raw').existsSync(), false);
+      expect(File('${directory.path}/e.mp4').existsSync(), false);
+    });
+
+    test('a segment that stays refused fails and keeps the rest', () async {
+      final temp = Directory('${directory.path}/.tmp');
+      expired.addAll(['/seg3.ts?t=1']);
+      await expectLater(
+        transferHlsGlitch(
+          fetch: fetch(),
+          url: url(),
+          headers: null,
+          output: File('${directory.path}/e.mp4'),
+          temp: temp,
+          onProgress: (_) {},
+          workers: 1,
+        ),
+        throwsA(isA<DownloadRetryGlitch>()),
+      );
+      expect(File('${temp.path}/TS_3.ts').existsSync(), true);
+      expect(File('${directory.path}/e.mp4').existsSync(), false);
+    });
+  });
+}

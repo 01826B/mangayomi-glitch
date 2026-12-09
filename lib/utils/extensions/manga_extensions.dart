@@ -1,10 +1,10 @@
+import 'package:mangayomi/glitch/utils/chapter_recognition_glitch.dart'; // GLITCH
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/repositories/download_repository.dart';
 import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/utils/chapter_gaps.dart';
-import 'package:mangayomi/utils/chapter_recognition.dart';
 
 /// Sort/identity keys that only bucket by season if numbering actually
 /// repeats across seasons (a real reset) — otherwise chapters key by raw
@@ -17,10 +17,9 @@ Map<int?, double?> _chapterSortKeys(
   String mangaTitle,
   List<Chapter> chapterList,
 ) {
-  final recognition = ChapterRecognition();
   final raw = <int?, (int, double?)>{
     for (final c in chapterList)
-      c.id: recognition.rawSeasonAndNumber(mangaTitle, c.name ?? ''),
+      c.id: chapterNumberGlitch(mangaTitle, c.name ?? ''), // GLITCH
   };
   final episodeToSeasons = <double, Set<int>>{};
   for (final pair in raw.values) {
@@ -72,8 +71,8 @@ extension MangaExtensions on Manga {
   }
 
   /// Every chapter, by chapter number.
-  List<Chapter> _chaptersByNumber() {
-    final data = chapters.toList();
+  List<Chapter> _chaptersByNumber([List<Chapter>? chaptersOverride]) { // GLITCH
+    final data = (chaptersOverride ?? chapters).toList(); // GLITCH
     final sortKeys = _chapterSortKeys(name ?? '', data);
     // List.sort isn't stable, so chapters tying at the same key (notably
     // every unrecognized-number chapter, which falls back to 0) would
@@ -91,7 +90,7 @@ extension MangaExtensions on Manga {
   /// Filtered chapters respecting the user's active filters (unread,
   /// bookmarked, downloaded, scanlator). Sorted by chapter number ascending.
   /// Base list — no user-chosen sort, no deduplication.
-  List<Chapter> getFilteredChapters([Settings? settingsOverride]) {
+  List<Chapter> getFilteredChapters([Settings? settingsOverride, List<Chapter>? chaptersOverride]) { // GLITCH
     final settings = settingsOverride ?? settingsRepository.current;
 
     final filterUnread =
@@ -119,7 +118,7 @@ extension MangaExtensions on Manga {
     final filter = scanlators.where((e) => e.mangaId == id);
     final filterScanlator = filter.firstOrNull?.scanlators ?? [];
 
-    final data = _chaptersByNumber();
+    final data = _chaptersByNumber(chaptersOverride); // GLITCH
 
     final chapterIds = data.map((c) => c.id).whereType<int>().toList();
     final downloadedIds = (filterDownloaded == 0 || chapterIds.isEmpty)
@@ -152,10 +151,14 @@ extension MangaExtensions on Manga {
 
   /// Filtered chapters for display in the chapter list UI: same filters as
   /// [getFilteredChapters] with the user's chosen sort order and direction applied.
-  List<Chapter> getSortedFilteredChapters() {
+  List<Chapter> getSortedFilteredChapters({
+    List<Chapter>? chaptersOverride,
+    SortChapter? sortOverrideGlitch, // GLITCH
+  }) {
     final settings = settingsRepository.current;
 
     final sortChapterEntry =
+        sortOverrideGlitch ?? // GLITCH
         (settings.sortChapterList ?? const [])
             .where((e) => e.mangaId == id)
             .firstOrNull ??
@@ -164,11 +167,11 @@ extension MangaExtensions on Manga {
     final reverse = sortChapterEntry.reverse!;
 
     // Build on getFilteredChapters so filter logic lives in one place.
-    List<Chapter> list = getFilteredChapters(settings);
+    List<Chapter> list = getFilteredChapters(settings, chaptersOverride); // GLITCH
 
     switch (sortIndex) {
       case 0: // by scanlator, then chapter number
-        final sortKeys = _chapterSortKeys(name ?? '', chapters.toList());
+        final sortKeys = _chapterSortKeys(name ?? '', (chaptersOverride ?? chapters).toList()); // GLITCH
         // Same stability concern as getFilteredChapters: break remaining
         // ties by list's current (already deterministic) order.
         final originalIndex = {

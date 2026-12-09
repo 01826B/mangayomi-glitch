@@ -1,3 +1,4 @@
+import '../glitch/services/download_manager/cached_receipt_glitch.dart'; // GLITCH
 // ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
 import 'dart:convert';
@@ -211,6 +212,7 @@ Future<void> _checkDownload(
   for (var i = 0; i < cachedPages; i++) {
     await File(p.join(pagesDirectory.path, '${padIndex(i)}.png'))
         .writeAsBytes(image);
+    await writeCachedReceiptGlitch(server.port, pagesDirectory, i); // GLITCH
   }
   final cbz = File(p.join(mangaDirectory.path, 'Chapter 1.cbz'));
   DownloadIsolatePool.configureForTesting();

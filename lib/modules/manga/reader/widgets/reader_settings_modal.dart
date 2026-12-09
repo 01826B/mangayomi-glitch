@@ -1,3 +1,6 @@
+import 'package:mangayomi/models/chapter.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/reader_common/widgets/tap_layout_row_glitch.dart'; // GLITCH
+import '../../../../glitch/modules/manga/reader/widgets/reader_settings_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/reader_common/key_bindings.dart';
 import 'package:mangayomi/modules/more/settings/reader/reader_switches.dart';
@@ -17,19 +20,7 @@ import 'package:mangayomi/modules/widgets/custom_draggable_tabbar.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 
-String _navLayoutName(int index, BuildContext context) {
-  final l10n = l10nLocalizations(context)!;
-  return switch (index) {
-    0 => l10n.nav_layout_default,
-    1 => l10n.nav_layout_l_shaped,
-    2 => l10n.nav_layout_kindle,
-    3 => l10n.nav_layout_edge,
-    4 => l10n.nav_layout_right_and_left,
-    5 => l10n.nav_layout_disabled,
-    _ => l10n.nav_layout_default,
-  };
-}
-
+// GLITCH
 /// Settings modal for the manga reader using Riverpod providers directly.
 ///
 /// This is a complete replacement for the _showModalSettings() method.
@@ -49,6 +40,9 @@ class ReaderSettingsModal {
   /// - [onFullScreenToggle]: Callback to toggle fullscreen
   /// - [onAutoPageScroll]: Callback to trigger auto-scroll
   static Future<void> show({
+    int? mangaIdGlitch, // GLITCH
+    Chapter? summaryChapterGlitch, // GLITCH
+    int summaryPageGlitch = 0, // GLITCH
     required BuildContext context,
     required TickerProvider vsync,
     required ProviderListenable<ReaderMode?> currentReaderModeProvider,
@@ -75,8 +69,9 @@ class ReaderSettingsModal {
     await customDraggableTabBar(
       tabs: [
         Tab(text: l10n.reading_mode),
-        Tab(text: l10n.general),
+        Tab(text: l10n.reader), // GLITCH
         Tab(text: l10n.custom_filter),
+        Tab(text: Localizations.localeOf(context).languageCode == 'ko' ? '글리치' : 'Glitch'), // GLITCH
       ],
       children: [
         // Reading Mode Tab
@@ -97,6 +92,7 @@ class ReaderSettingsModal {
 
         // Custom Filter Tab
         _CustomFilterTab(filterOn: filterOn),
+        MangaReaderSettingsGlitch(mangaId: mangaIdGlitch, chapter: summaryChapterGlitch, page: summaryPageGlitch), // GLITCH
       ],
       context: context,
       vsync: vsync,
@@ -359,13 +355,8 @@ class _GeneralTab extends ConsumerWidget {
           ShioriSettingsGroup(
             title: ReaderSettingsSection.navigation.title(context),
             children: [
-              ShioriValueRow<int>(
-                title: l10n.navigation_layout,
+              TapLayoutRowGlitch( // GLITCH
                 value: navigationLayout,
-                options: [
-                  for (var i = 0; i < 6; i++)
-                    ShioriChoice(i, _navLayoutName(i, context)),
-                ],
                 onChanged: (v) => ref
                     .read(readerNavigationLayoutStateProvider.notifier)
                     .set(v),

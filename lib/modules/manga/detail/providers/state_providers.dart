@@ -110,7 +110,7 @@ class SortChapterState extends _$SortChapterState {
       ..reverse = state.index == index ? !reverse : reverse;
     final settings = settingsRepository.current;
     List<SortChapter>? sortChapterList = [];
-    for (var sortChapter in settings.sortChapterList!) {
+    for (var sortChapter in settings.sortChapterList ?? const <SortChapter>[]) { // GLITCH
       if (sortChapter.mangaId != mangaId) {
         sortChapterList.add(sortChapter);
       }

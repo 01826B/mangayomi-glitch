@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/isolate_service_glitch.dart'; // GLITCH
 import 'package:mangayomi/eval/model/m_pages.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/providers/browse_state_provider.dart';
@@ -13,6 +14,7 @@ Future<MPages?> search(
   required Source source,
   required String query,
   required int page,
+  GlitchRequestCancellation? cancellation, // GLITCH
   required List<dynamic> filterList,
 }) async {
   if (source.name == "local" && source.lang == "") {
@@ -27,6 +29,7 @@ Future<MPages?> search(
     );
   }
   return getIsolateService.get<MPages?>(
+    cancellation: cancellation, // GLITCH
     query: query,
     filterList: filterList,
     source: source,

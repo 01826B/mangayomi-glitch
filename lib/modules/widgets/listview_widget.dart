@@ -24,6 +24,7 @@ class SuperListViewWidget extends StatelessWidget {
         padding: const EdgeInsets.only(top: ShioriSpace.s12)
             .add(pageBottomInsets(context)),
         controller: controller,
+        cacheExtent: 600, // GLITCH
         itemCount: itemCount,
         itemBuilder: itemBuilder,
       ),

@@ -15,9 +15,39 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		A13500000000000000000001 /* BackgroundDownloadsGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13500000000000000000002 /* BackgroundDownloadsGlitch.swift */; };
+		A13900000000000000000001 /* BackgroundDownloadPathGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13900000000000000000002 /* BackgroundDownloadPathGlitch.swift */; };
+		A1410000000000000000000B /* DownloadActivityStateGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14100000000000000000001 /* DownloadActivityStateGlitch.swift */; };
+		A1410000000000000000000C /* DownloadActivityAttributesGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14100000000000000000002 /* DownloadActivityAttributesGlitch.swift */; };
+		A1410000000000000000000D /* DownloadLiveActivityGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14100000000000000000003 /* DownloadLiveActivityGlitch.swift */; };
+		A14100000000000000000015 /* DownloadActivityStateGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14100000000000000000001 /* DownloadActivityStateGlitch.swift */; };
+		A14100000000000000000016 /* DownloadActivityAttributesGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14100000000000000000002 /* DownloadActivityAttributesGlitch.swift */; };
+		A14100000000000000000018 /* DownloadWidgetGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14100000000000000000004 /* DownloadWidgetGlitch.swift */; };
+		A1410000000000000000001A /* DownloadWidgetGlitch.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A14100000000000000000006 /* DownloadWidgetGlitch.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A14400000000000000000001 /* BackgroundDownloadRetryGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14400000000000000000002 /* BackgroundDownloadRetryGlitch.swift */; };
+		A14400000000000000000003 /* DownloadActivityContentGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14400000000000000000004 /* DownloadActivityContentGlitch.swift */; };
+		A15200000000000000000001 /* BackgroundDownloadFileGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15200000000000000000002 /* BackgroundDownloadFileGlitch.swift */; };
+		A17200000000000000000001 /* DownloadRuntimeGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000002 /* DownloadRuntimeGlitch.swift */; };
+		A17300000000000000000001 /* BackgroundDownloadStoreGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17300000000000000000002 /* BackgroundDownloadStoreGlitch.swift */; };
+		A17300000000000000000003 /* BackgroundDownloadArchiveGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17300000000000000000004 /* BackgroundDownloadArchiveGlitch.swift */; };
+		A19200000000000000000001 /* MetalFXImageGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19200000000000000000002 /* MetalFXImageGlitch.swift */; };
+		A19200000000000000000003 /* MetalFXChannelGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19200000000000000000004 /* MetalFXChannelGlitch.swift */; };
+		A1A700000000000000000001 /* MediaRemoteChannelGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A700000000000000000002 /* MediaRemoteChannelGlitch.swift */; };
+		A19200000000000000000007 /* PageTranslateGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19200000000000000000008 /* PageTranslateGlitch.swift */; };
+		A1920000000000000000000B /* CoreMLUpscaleGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1920000000000000000000C /* CoreMLUpscaleGlitch.swift */; };
+		A19200000000000000000010 /* ReservedRegionsChannelGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19200000000000000000011 /* ReservedRegionsChannelGlitch.swift */; };
+		A19200000000000000000012 /* DuoGlassChannelGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19200000000000000000013 /* DuoGlassChannelGlitch.swift */; };
+		A19200000000000000000016 /* DuoSystemBarChannelGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19200000000000000000017 /* DuoSystemBarChannelGlitch.swift */; };
+		A192000000000000000000A1 /* PageOcrGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A192000000000000000000A0 /* PageOcrGlitch.swift */; };
+		A1A100000000000000000011 /* CastActivityAttributesGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A100000000000000000001 /* CastActivityAttributesGlitch.swift */; };
+		A1A100000000000000000012 /* CastActivityChannelGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A100000000000000000002 /* CastActivityChannelGlitch.swift */; };
+		A1A100000000000000000013 /* CastActivityAttributesGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A100000000000000000001 /* CastActivityAttributesGlitch.swift */; };
+		A1A100000000000000000014 /* CastWidgetGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A100000000000000000003 /* CastWidgetGlitch.swift */; };
 		A3045F742B62677C0046BD95 /* Libmtorrentserver.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A3045F732B62677C0046BD95 /* Libmtorrentserver.xcframework */; };
 		A3045F752B62677C0046BD95 /* Libmtorrentserver.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A3045F732B62677C0046BD95 /* Libmtorrentserver.xcframework */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A33AA3042B62949C00A19BF1 /* libresolv.9.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = A33AA3032B62949C00A19BF1 /* libresolv.9.tbd */; };
+		A59500000000000000000011 /* AppleIntelligenceGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59500000000000000000012 /* AppleIntelligenceGlitch.swift */; };
+		A59500000000000000000021 /* AppleIntelligenceChannelGlitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59500000000000000000022 /* AppleIntelligenceChannelGlitch.swift */; };
 		BD6B77269478430A78AA58DF /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5E2094F599D0B1CB916B8786 /* Pods_RunnerTests.framework */; };
 		D081C25C294826C0006EB10B /* libc++.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = D081C25B294826C0006EB10B /* libc++.tbd */; };
 /* End PBXBuildFile section */
@@ -29,6 +59,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
+		};
+		A14100000000000000000023 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A14100000000000000000022;
+			remoteInfo = DownloadWidgetGlitch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -43,6 +80,17 @@
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 1;
+		};
+		A1410000000000000000001F /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1410000000000000000001A /* DownloadWidgetGlitch.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
 
@@ -69,8 +117,36 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9BC6943D730D907414E42A3C /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
+		A13500000000000000000002 /* BackgroundDownloadsGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloadsGlitch.swift; sourceTree = "<group>"; };
+		A13900000000000000000002 /* BackgroundDownloadPathGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloadPathGlitch.swift; sourceTree = "<group>"; };
+		A14100000000000000000001 /* DownloadActivityStateGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadActivityStateGlitch.swift; sourceTree = "<group>"; };
+		A14100000000000000000002 /* DownloadActivityAttributesGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadActivityAttributesGlitch.swift; sourceTree = "<group>"; };
+		A14100000000000000000003 /* DownloadLiveActivityGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadLiveActivityGlitch.swift; sourceTree = "<group>"; };
+		A14100000000000000000004 /* DownloadWidgetGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadWidgetGlitch.swift; sourceTree = "<group>"; };
+		A14100000000000000000005 /* InfoGlitch.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = InfoGlitch.plist; sourceTree = "<group>"; };
+		A14100000000000000000006 /* DownloadWidgetGlitch.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = DownloadWidgetGlitch.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A14400000000000000000002 /* BackgroundDownloadRetryGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloadRetryGlitch.swift; sourceTree = "<group>"; };
+		A14400000000000000000004 /* DownloadActivityContentGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadActivityContentGlitch.swift; sourceTree = "<group>"; };
+		A15200000000000000000002 /* BackgroundDownloadFileGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloadFileGlitch.swift; sourceTree = "<group>"; };
+		A17200000000000000000002 /* DownloadRuntimeGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRuntimeGlitch.swift; sourceTree = "<group>"; };
+		A17300000000000000000002 /* BackgroundDownloadStoreGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloadStoreGlitch.swift; sourceTree = "<group>"; };
+		A17300000000000000000004 /* BackgroundDownloadArchiveGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundDownloadArchiveGlitch.swift; sourceTree = "<group>"; };
+		A19200000000000000000002 /* MetalFXImageGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/MetalFXImageGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A19200000000000000000004 /* MetalFXChannelGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/MetalFXChannelGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A1A700000000000000000002 /* MediaRemoteChannelGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/MediaRemoteChannelGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A19200000000000000000008 /* PageTranslateGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/PageTranslateGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A1920000000000000000000C /* CoreMLUpscaleGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/CoreMLUpscaleGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A19200000000000000000011 /* ReservedRegionsChannelGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/ReservedRegionsChannelGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A19200000000000000000013 /* DuoGlassChannelGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/DuoGlassChannelGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A19200000000000000000017 /* DuoSystemBarChannelGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/DuoSystemBarChannelGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A192000000000000000000A0 /* PageOcrGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/PageOcrGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A1A100000000000000000001 /* CastActivityAttributesGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastActivityAttributesGlitch.swift; sourceTree = "<group>"; };
+		A1A100000000000000000002 /* CastActivityChannelGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/CastActivityChannelGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A1A100000000000000000003 /* CastWidgetGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastWidgetGlitch.swift; sourceTree = "<group>"; };
 		A3045F732B62677C0046BD95 /* Libmtorrentserver.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Libmtorrentserver.xcframework; path = Frameworks/Libmtorrentserver.xcframework; sourceTree = "<group>"; };
 		A33AA3032B62949C00A19BF1 /* libresolv.9.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libresolv.9.tbd; path = usr/lib/libresolv.9.tbd; sourceTree = SDKROOT; };
+		A59500000000000000000012 /* AppleIntelligenceGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/AppleIntelligenceGlitch.swift; sourceTree = SOURCE_ROOT; };
+		A59500000000000000000022 /* AppleIntelligenceChannelGlitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native_glitch/apple/AppleIntelligenceChannelGlitch.swift; sourceTree = SOURCE_ROOT; };
 		D081C25B294826C0006EB10B /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
 		D8DD1C19F61FEEC41B693519 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -84,6 +160,13 @@
 				A3045F742B62677C0046BD95 /* Libmtorrentserver.xcframework in Frameworks */,
 				D081C25C294826C0006EB10B /* libc++.tbd in Frameworks */,
 				77B018CFDB87B341CFAC5C3E /* Pods_Runner.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A14100000000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -146,6 +229,7 @@
 			isa = PBXGroup;
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
+				A1410000000000000000001E /* DownloadWidgetGlitch */,
 				97C146F01CF9000F007C117D /* Runner */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
@@ -158,6 +242,7 @@
 			isa = PBXGroup;
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
+				A14100000000000000000006 /* DownloadWidgetGlitch.appex */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 			);
 			name = Products;
@@ -173,9 +258,43 @@
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
+				A19200000000000000000004 /* MetalFXChannelGlitch.swift */,
+				A1A700000000000000000002 /* MediaRemoteChannelGlitch.swift */,
+				A19200000000000000000011 /* ReservedRegionsChannelGlitch.swift */,
+				A19200000000000000000013 /* DuoGlassChannelGlitch.swift */,
+				A19200000000000000000008 /* PageTranslateGlitch.swift */,
+				A59500000000000000000012 /* AppleIntelligenceGlitch.swift */,
+				A59500000000000000000022 /* AppleIntelligenceChannelGlitch.swift */,
+				A1920000000000000000000C /* CoreMLUpscaleGlitch.swift */,
+				A192000000000000000000A0 /* PageOcrGlitch.swift */,
+				A19200000000000000000017 /* DuoSystemBarChannelGlitch.swift */,
+				A19200000000000000000002 /* MetalFXImageGlitch.swift */,
+				A13500000000000000000002 /* BackgroundDownloadsGlitch.swift */,
+				A17200000000000000000002 /* DownloadRuntimeGlitch.swift */,
+				A17300000000000000000002 /* BackgroundDownloadStoreGlitch.swift */,
+				A17300000000000000000004 /* BackgroundDownloadArchiveGlitch.swift */,
+				A13900000000000000000002 /* BackgroundDownloadPathGlitch.swift */,
+				A15200000000000000000002 /* BackgroundDownloadFileGlitch.swift */,
+				A14400000000000000000002 /* BackgroundDownloadRetryGlitch.swift */,
+				A14100000000000000000001 /* DownloadActivityStateGlitch.swift */,
+				A14100000000000000000002 /* DownloadActivityAttributesGlitch.swift */,
+				A14100000000000000000003 /* DownloadLiveActivityGlitch.swift */,
+				A1A100000000000000000001 /* CastActivityAttributesGlitch.swift */,
+				A1A100000000000000000002 /* CastActivityChannelGlitch.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		A1410000000000000000001E /* DownloadWidgetGlitch */ = {
+			isa = PBXGroup;
+			children = (
+				A14100000000000000000004 /* DownloadWidgetGlitch.swift */,
+				A14400000000000000000004 /* DownloadActivityContentGlitch.swift */,
+				A1A100000000000000000003 /* CastWidgetGlitch.swift */,
+				A14100000000000000000005 /* InfoGlitch.plist */,
+			);
+			path = DownloadWidgetGlitch;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -210,6 +329,7 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				A1410000000000000000001F /* Embed App Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				2497549B1D2CECECBCB00D49 /* [CP] Embed Pods Frameworks */,
 				7CF7234A30B7984D7276A8D1 /* [CP] Copy Pods Resources */,
@@ -217,11 +337,28 @@
 			buildRules = (
 			);
 			dependencies = (
+				A14100000000000000000024 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A14100000000000000000022 /* DownloadWidgetGlitch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A14100000000000000000028 /* Build configuration list for PBXNativeTarget "DownloadWidgetGlitch" */;
+			buildPhases = (
+				A14100000000000000000020 /* Sources */,
+				A14100000000000000000021 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DownloadWidgetGlitch;
+			productName = DownloadWidgetGlitch;
+			productReference = A14100000000000000000006 /* DownloadWidgetGlitch.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -255,6 +392,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				A14100000000000000000022 /* DownloadWidgetGlitch */,
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 			);
@@ -408,7 +546,43 @@
 			buildActionMask = 2147483647;
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				A19200000000000000000003 /* MetalFXChannelGlitch.swift in Sources */,
+				A1A700000000000000000001 /* MediaRemoteChannelGlitch.swift in Sources */,
+				A19200000000000000000010 /* ReservedRegionsChannelGlitch.swift in Sources */,
+				A19200000000000000000012 /* DuoGlassChannelGlitch.swift in Sources */,
+				A19200000000000000000016 /* DuoSystemBarChannelGlitch.swift in Sources */,
+				A19200000000000000000007 /* PageTranslateGlitch.swift in Sources */,
+				A59500000000000000000011 /* AppleIntelligenceGlitch.swift in Sources */,
+				A59500000000000000000021 /* AppleIntelligenceChannelGlitch.swift in Sources */,
+				A1920000000000000000000B /* CoreMLUpscaleGlitch.swift in Sources */,
+				A192000000000000000000A1 /* PageOcrGlitch.swift in Sources */,
+				A19200000000000000000001 /* MetalFXImageGlitch.swift in Sources */,
+				A13500000000000000000001 /* BackgroundDownloadsGlitch.swift in Sources */,
+				A17200000000000000000001 /* DownloadRuntimeGlitch.swift in Sources */,
+				A17300000000000000000001 /* BackgroundDownloadStoreGlitch.swift in Sources */,
+				A17300000000000000000003 /* BackgroundDownloadArchiveGlitch.swift in Sources */,
+				A13900000000000000000001 /* BackgroundDownloadPathGlitch.swift in Sources */,
+				A15200000000000000000001 /* BackgroundDownloadFileGlitch.swift in Sources */,
+				A14400000000000000000001 /* BackgroundDownloadRetryGlitch.swift in Sources */,
+				A1410000000000000000000B /* DownloadActivityStateGlitch.swift in Sources */,
+				A1410000000000000000000C /* DownloadActivityAttributesGlitch.swift in Sources */,
+				A1410000000000000000000D /* DownloadLiveActivityGlitch.swift in Sources */,
+				A1A100000000000000000011 /* CastActivityAttributesGlitch.swift in Sources */,
+				A1A100000000000000000012 /* CastActivityChannelGlitch.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A14100000000000000000020 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A14100000000000000000015 /* DownloadActivityStateGlitch.swift in Sources */,
+				A14100000000000000000016 /* DownloadActivityAttributesGlitch.swift in Sources */,
+				A14100000000000000000018 /* DownloadWidgetGlitch.swift in Sources */,
+				A14400000000000000000003 /* DownloadActivityContentGlitch.swift in Sources */,
+				A1A100000000000000000013 /* CastActivityAttributesGlitch.swift in Sources */,
+				A1A100000000000000000014 /* CastWidgetGlitch.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -419,6 +593,11 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		A14100000000000000000024 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A14100000000000000000022 /* DownloadWidgetGlitch */;
+			targetProxy = A14100000000000000000023 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -483,7 +662,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = iphoneos;
@@ -499,13 +678,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = V87X58FQJD;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.kodjodevf.mangayomi;
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -522,7 +702,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.kodjodevf.mangayomi.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -540,7 +720,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.kodjodevf.mangayomi.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
@@ -556,7 +736,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.kodjodevf.mangayomi.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
@@ -610,7 +790,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -659,7 +839,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = iphoneos;
@@ -677,13 +857,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = V87X58FQJD;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.kodjodevf.mangayomi;
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -699,19 +880,95 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = V87X58FQJD;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.kodjodevf.mangayomi;
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
+		};
+		A14100000000000000000029 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = V87X58FQJD;
+				INFOPLIST_FILE = DownloadWidgetGlitch/InfoGlitch.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi.downloads;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1410000000000000000002A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = V87X58FQJD;
+				INFOPLIST_FILE = DownloadWidgetGlitch/InfoGlitch.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi.downloads;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1410000000000000000002B /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = V87X58FQJD;
+				INFOPLIST_FILE = DownloadWidgetGlitch/InfoGlitch.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.espr.mangayomi.downloads;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
 		};
 /* End XCBuildConfiguration section */
 
@@ -742,6 +999,16 @@
 				97C147061CF9000F007C117D /* Debug */,
 				97C147071CF9000F007C117D /* Release */,
 				249021D4217E4FDB00AE95B9 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A14100000000000000000028 /* Build configuration list for PBXNativeTarget "DownloadWidgetGlitch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A14100000000000000000029 /* Debug */,
+				A1410000000000000000002A /* Release */,
+				A1410000000000000000002B /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

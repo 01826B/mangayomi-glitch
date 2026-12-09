@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/duo_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/reader_common/widgets/reader_app_bar_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -51,6 +53,7 @@ class ReaderAppBar extends ConsumerWidget {
   /// Whether the chapter list button sits here (the novel reader) or in the
   /// bottom panel (the manga reader).
   final bool showChapterList;
+  final Widget? castAction; // GLITCH
 
   const ReaderAppBar({
     super.key,
@@ -65,6 +68,7 @@ class ReaderAppBar extends ConsumerWidget {
     this.onRefreshPressed,
     required this.backgroundColor,
     this.showChapterList = true,
+    this.castAction, // GLITCH
   });
 
   @override
@@ -77,6 +81,7 @@ class ReaderAppBar extends ConsumerWidget {
     // Out of a safe area when full screen: the bar reaches under the status
     // bar and keeps its content clear of it.
     final topInset = fullScreenReader ? MediaQuery.paddingOf(context).top : 0.0;
+    syncReaderChromeGlitch(isVisible); // GLITCH
     final refresh = !isLocalArchive ? onRefreshPressed : null;
     final webView = !isLocalArchive ? onWebViewPressed : null;
 
@@ -96,10 +101,11 @@ class ReaderAppBar extends ConsumerWidget {
             curve: curve,
             child: Material(
               color: backgroundColor(context),
-              child: Padding(
-                padding: EdgeInsets.only(top: topInset),
+              child: ReaderBarPaddingGlitch( // GLITCH
+                isVisible: isVisible,
+                fullScreen: topInset > 0,
                 child: SizedBox(
-                  height: kToolbarHeight,
+                  height: readerBarHeightGlitch(context), // GLITCH
                   child: Row(
                     children: [
                       BackButton(onPressed: onBackPressed),
@@ -126,6 +132,7 @@ class ReaderAppBar extends ConsumerWidget {
                           ],
                         ),
                       ),
+                      ?castAction, // GLITCH
                       if (showChapterList)
                         btnToShowChapterListDialog(
                           context,

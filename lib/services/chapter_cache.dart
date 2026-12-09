@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/chapter_cache_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -141,7 +142,7 @@ class ChapterCache {
       // Evict oldest entries if total cache size exceeds 100 MB. Not awaited:
       // the chapter being opened waits on this write, and need not wait for
       // every other cached chapter to be looked over.
-      unawaited(trimCache());
+      if (!chapterCacheTrimThrottledGlitch(await _getCacheDirectory())) unawaited(trimCache()); // GLITCH
     } catch (error, stackTrace) {
       recordError(error, stack: stackTrace, source: 'chapter_cache');
     }

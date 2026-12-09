@@ -1,9 +1,11 @@
+import '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/tile_decode_epoch_glitch.dart'; // GLITCH
+import '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/tiling_engine_glitch.dart'; // GLITCH
 import 'dart:ui' as ui;
 
 import 'ffi_image_decoder.dart';
 
 /// Represents an image tile in the grid
-class Tile {
+class Tile with TileDecodeEpochGlitch { // GLITCH
   final ui.Rect sRect;
   final int sampleSize;
   bool visible = false;
@@ -14,6 +16,7 @@ class Tile {
 
   /// Releases the graphical memory of the tile
   void dispose() {
+    invalidateDecodeGlitch(); // GLITCH
     image?.dispose();
     image = null;
     if (loading) {
@@ -55,6 +58,7 @@ class TilingEngine {
 
       tile.visible = (sampleSize == fullImageSampleSize);
       tileMap[sampleSize] = [tile];
+      tileMap[sampleSize] = tileGridGlitch(sWidth, sHeight, maxTileWidth, maxTileHeight, sampleSize); // GLITCH
 
       if (sampleSize == 1) {
         break;
@@ -77,6 +81,8 @@ class TilingEngine {
     required int targetSampleSize,
     required Function(Tile tile) loadTileCallback,
   }) {
+    return refreshRequiredTilesGlitch(scale: scale, vTranslate: vTranslate, viewSize: viewSize, rotation: rotation, sWidth: sWidth, sHeight: sHeight, targetSampleSize: targetSampleSize, loadTileCallback: loadTileCallback); // GLITCH
+    // ignore: dead_code
     for (final entry in tileMap.entries) {
       final tiles = entry.value;
 
@@ -96,6 +102,8 @@ class TilingEngine {
 
   /// Determines if the base layer is completely loaded
   bool isBaseLayerReady() {
+    return isBaseLayerReadyGlitch(); // GLITCH
+    // ignore: dead_code
     final baseGrid = tileMap[fullImageSampleSize];
     if (baseGrid == null || baseGrid.isEmpty) return false;
     for (final tile in baseGrid) {

@@ -1,8 +1,10 @@
+import 'package:mangayomi/glitch/providers/novel_epub_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/repositories/novel_translation_store_glitch.dart'; // GLITCH
+import 'package:mangayomi/services/isolate_service.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:mangayomi/src/rust/api/epub.dart';
 import 'package:html/parser.dart';
-import 'package:mangayomi/eval/lib.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/services/local_folders.dart';
 import 'package:mangayomi/providers/browse_state_provider.dart';
@@ -26,10 +28,7 @@ Future<(String, EpubNovel?)> getHtmlContent(
     if (chapter.archivePath != null && chapter.archivePath!.isNotEmpty) {
       final archivePath = await resolveLocalArchivePath(chapter.archivePath!);
       try {
-        final book = await parseEpubFromPath(
-          epubPath: archivePath,
-          fullData: true,
-        );
+        final book = await ref.watch((chapter.url?.isNotEmpty == true ? novelEpubChapterProviderGlitch((archivePath, chapter.url!)) : novelEpubProviderGlitch(archivePath)).future); // GLITCH
         String htmlContent = "";
         if (chapter.url != null && chapter.url!.isNotEmpty) {
           // Load specific chapter by its spine idref
@@ -102,6 +101,14 @@ Future<(String, EpubNovel?)> getHtmlContent(
             : raw;
         result = (_buildHtml(stripped), null);
       } else {
+        final saved = await novelTranslationStoreGlitch.original(
+          chapter,
+          chapter.manga.value!,
+        ); // GLITCH
+        if (saved != null) {
+          keepAlive.close();
+          return (saved, null);
+        }
         // Not downloaded: fetch from the source (needs network).
         final source = getSource(
           chapter.manga.value!.lang!,
@@ -110,13 +117,12 @@ Future<(String, EpubNovel?)> getHtmlContent(
           installedOnly: true,
         );
         final proxyServer = ref.read(androidProxyServerStateProvider);
-        final html = await withExtensionService(
-          source!,
-          proxyServer,
-          (service) async => await service.getHtmlContent(
-            chapter.manga.value!.name!,
-            chapter.url!,
-          ),
+        final html = await getIsolateService.get<String>( // GLITCH
+          source: source!,
+          url: chapter.url!,
+          query: chapter.manga.value!.name!,
+          proxyServer: proxyServer,
+          serviceType: 'getHtmlContent',
         );
         final stripped =
             html.length >= 2 && html.startsWith('"') && html.endsWith('"')

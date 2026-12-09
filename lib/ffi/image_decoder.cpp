@@ -3,6 +3,7 @@
 #endif
 
 #include "image_decoder.h"
+#include "image_decoder_glitch.h" // GLITCH
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -298,6 +299,7 @@ struct ImageDecoderContext {
         struct {
             CGImageSourceRef source;  // Source stream (for metadata/crop detection)
             CGImageRef cached_image;  // Decoded full image, cached across tile calls
+            int cached_max_dimension; // GLITCH
         } apple_ctx;
         #endif
         #ifdef __ANDROID__
@@ -306,6 +308,9 @@ struct ImageDecoderContext {
             size_t file_size;
             AImageDecoder* cached_decoder;  // Reusable decoder — avoids per-tile recreate
             unsigned char* full_rgba;       // Full pre-decoded RGBA for O(1) tile extraction
+            int pre_sample;                 // GLITCH
+            int pre_w;                      // GLITCH
+            int pre_h;
         } android_mem;
         #endif
         #ifdef _WIN32
@@ -364,6 +369,7 @@ static void perform_bmp_autocrop(ImageDecoderContext* ctx) {
 // APPLE Implementation (macOS / iOS)
 // ============================================================================
 #ifdef __APPLE__
+#include "image_decoder_apple_glitch.h" // GLITCH
 
 static void perform_apple_autocrop(ImageDecoderContext* ctx) {
     int w = ctx->width;
@@ -484,13 +490,7 @@ ImageDecoderContext* init_decoder(const char* file_path, bool crop_borders, int*
 
     // Decode the full image once and cache it — avoids re-decoding on every tile call.
     // kCGImageSourceShouldCacheImmediately ensures immediate decode into memory.
-    CFStringRef cache_key = kCGImageSourceShouldCacheImmediately;
-    CFDictionaryRef decode_opts = CFDictionaryCreate(NULL,
-        (const void**)&cache_key, (const void*[]){ kCFBooleanTrue },
-        1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    CGImageRef cached_image = CGImageSourceCreateImageAtIndex(source, 0, decode_opts);
-    CFRelease(decode_opts);
-    if (!cached_image) {
+    if (w <= 0 || h <= 0) { // GLITCH
         CFRelease(source);
         return NULL;
     }
@@ -500,7 +500,8 @@ ImageDecoderContext* init_decoder(const char* file_path, bool crop_borders, int*
     ctx->width = w;
     ctx->height = h;
     ctx->apple_ctx.source = source;
-    ctx->apple_ctx.cached_image = cached_image;
+    ctx->apple_ctx.cached_image = NULL; // GLITCH
+    ctx->apple_ctx.cached_max_dimension = 0;
     
     if (crop_borders) {
         perform_apple_autocrop(ctx);
@@ -529,11 +530,12 @@ bool decode_region(ImageDecoderContext* ctx, int left, int top, int right, int b
         return decode_bmp_region(ctx->bmp_ctx, raw_left, raw_top, raw_right, raw_bottom, sample_size, out_rgba_buffer);
     }
 
+    if (!glitch_apple_prepare(ctx, sample_size)) return false; // GLITCH
     // Reuse the cached CGImageRef — no full re-decode per tile.
     CGImageRef full_image = ctx->apple_ctx.cached_image;
     if (!full_image) return false;
     
-    CGRect crop_rect = CGRectMake(raw_left, raw_top, raw_right - raw_left, raw_bottom - raw_top);
+    CGRect crop_rect = glitch_apple_crop_rect(ctx, full_image, raw_left, raw_top, raw_right, raw_bottom); // GLITCH
     CGImageRef cropped_image = CGImageCreateWithImageInRect(full_image, crop_rect);
     if (!cropped_image) return false;
     
@@ -782,17 +784,7 @@ ImageDecoderContext* init_decoder(const char* file_path, bool crop_borders, int*
 
     // Pre-decode the full image to RGBA once — eliminates per-tile JPEG decompression.
     // Tile requests become simple memory copies instead of full re-decompression.
-    pAImageDecoder_setAndroidBitmapFormat(decoder, 1); // ANDROID_BITMAP_FORMAT_RGBA_8888
-    size_t full_stride = (size_t)w * 4;
-    size_t full_buffer_size = full_stride * (size_t)h;
-    unsigned char* full_rgba = (unsigned char*)malloc(full_buffer_size);
-    if (full_rgba) {
-        int dr = pAImageDecoder_decodeImage(decoder, full_rgba, full_stride, full_buffer_size);
-        if (dr != 0) {
-            free(full_rgba);
-            full_rgba = NULL;
-        }
-    }
+    unsigned char* full_rgba = NULL; // GLITCH
     // Free the decoder — no longer needed after pre-decode
     pAImageDecoder_delete(decoder);
 
@@ -804,6 +796,9 @@ ImageDecoderContext* init_decoder(const char* file_path, bool crop_borders, int*
     ctx->android_mem.file_size = size;
     ctx->android_mem.cached_decoder = NULL;
     ctx->android_mem.full_rgba = full_rgba;
+    ctx->android_mem.pre_sample = 0; // GLITCH
+    ctx->android_mem.pre_w = 0;
+    ctx->android_mem.pre_h = 0;
 
     if (crop_borders) {
         perform_android_autocrop(ctx);
@@ -818,6 +813,8 @@ ImageDecoderContext* init_decoder(const char* file_path, bool crop_borders, int*
     *out_height = ctx->crop_height;
     return ctx;
 }
+
+#include "image_decoder_android_glitch.h" // GLITCH
 
 bool decode_region(ImageDecoderContext* ctx, int left, int top, int right, int bottom, int sample_size, unsigned char* out_rgba_buffer) {
     if (!ctx || !out_rgba_buffer) return false;
@@ -838,24 +835,8 @@ bool decode_region(ImageDecoderContext* ctx, int left, int top, int right, int b
     if (dest_width <= 0 || dest_height <= 0) return false;
 
     // Fast path: copy from pre-decoded RGBA buffer (no decompression)
-    if (ctx->android_mem.full_rgba) {
-        int src_w = ctx->width;
-        for (int dy = 0; dy < dest_height; dy++) {
-            int sy = raw_top + dy * sample_size;
-            const unsigned char* src_row = ctx->android_mem.full_rgba + (size_t)sy * src_w * 4;
-            unsigned char* dst_row = out_rgba_buffer + (size_t)dy * dest_width * 4;
-            if (sample_size == 1) {
                 // Optimized: single memcpy for contiguous row slice
-                memcpy(dst_row, src_row + raw_left * 4, (size_t)dest_width * 4);
-            } else {
-                for (int dx = 0; dx < dest_width; dx++) {
-                    int sx = raw_left + dx * sample_size;
-                    memcpy(dst_row + dx * 4, src_row + sx * 4, 4);
-                }
-            }
-        }
-        return true;
-    }
+    if (glitch_android_cached_region(ctx, sample_size, raw_left, raw_top, dest_width, dest_height, out_rgba_buffer)) return true; // GLITCH
 
     // Fallback: use AImageDecoder (if pre-decode failed)
     AImageDecoder* decoder = ctx->android_mem.cached_decoder;
@@ -2008,19 +1989,8 @@ bool decode_region(ImageDecoderContext* ctx, int left, int top, int right, int b
     int dest_h = (raw_bottom - raw_top)  / sample_size;
     if (dest_w <= 0 || dest_h <= 0) return false;
 
-    int src_w = ctx->width;
-
-    for (int dy = 0; dy < dest_h; dy++) {
-        int sy = raw_top + dy * sample_size;
-        const unsigned char* src_row = ctx->linux_ctx.full_rgba + (size_t)sy * src_w * 4;
-        unsigned char* dst_row = out_rgba_buffer + (size_t)dy * dest_w * 4;
-        for (int dx = 0; dx < dest_w; dx++) {
-            int sx = raw_left + dx * sample_size;
-            const unsigned char* src = src_row + sx * 4;
-            unsigned char* dst = dst_row + dx * 4;
-            dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2]; dst[3] = src[3];
-        }
-    }
+    // GLITCH
+    glitch_box_downsample_rgba(ctx->linux_ctx.full_rgba, ctx->width, raw_left, raw_top, dest_w, dest_h, sample_size, out_rgba_buffer);
 
     return true;
 }
@@ -2039,6 +2009,12 @@ void free_decoder(ImageDecoderContext* ctx) {
 }
 
 #endif // Linux fallback
+
+// GLITCH
+DECODER_EXPORT void glitch_crop_rect(ImageDecoderContext* ctx, int* out) {
+    out[0] = ctx->crop_left; out[1] = ctx->crop_top; out[2] = ctx->crop_width;
+    out[3] = ctx->crop_height; out[4] = ctx->width; out[5] = ctx->height;
+}
 
 #ifdef __cplusplus
 }

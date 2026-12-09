@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/services/http/hls_client_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/hls_prefetch_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/http/hls_key_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -5,6 +8,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+part '../../glitch/services/http/hls_warm_glitch.dart'; // GLITCH
+part '../../glitch/services/http/hls_handle_glitch.dart'; // GLITCH
 
 enum HlsProxyResourceType { playlist, fmp4, transportStream, subtitle, key }
 
@@ -108,7 +113,9 @@ class HlsProxyService {
   static const _sessionLifetime = Duration(hours: 4);
   static const _maxPlaylistBytes = 4 * 1024 * 1024;
 
-  final _client = http.Client();
+  // GLITCH
+  final _client = hlsClientGlitch;
+  late final _prefetch = HlsPrefetchGlitch.disk(_client);
   final _random = Random.secure();
   final _sessions = <String, _HlsProxySession>{};
   HttpServer? _server;
@@ -116,18 +123,26 @@ class HlsProxyService {
 
   Future<String> createUrl(
     String upstreamUrl,
-    Map<String, String> headers,
-  ) async {
+    Map<String, String> headers, {
+    Duration start = Duration.zero, // GLITCH
+  }) async {
     final upstream = _validatedUpstream(upstreamUrl);
+    final keyGlitch = HlsKeyGlitch(headers); // GLITCH
     final server = await _ensureServer();
     _removeExpiredSessions();
 
     while (_sessions.length >= _maxSessions) {
+      _prefetch.forget(_sessions.entries.first.key); // GLITCH
       _sessions.remove(_sessions.entries.first.key);
     }
 
     final token = _createToken();
-    _sessions[token] = _HlsProxySession(Map.unmodifiable(headers));
+    _sessions[token] = _HlsProxySession(
+      Map.unmodifiable(keyGlitch.headers),
+      keyGlitch,
+      start,
+    );
+    _warmGlitch(token, upstream); // GLITCH
     return _buildUrl(server, token, upstream, HlsProxyResourceType.playlist);
   }
 
@@ -163,100 +178,9 @@ class HlsProxyService {
     return server;
   }
 
-  Future<void> _handleRequest(HttpRequest request) async {
-    try {
-      if (request.method != 'GET' && request.method != 'HEAD') {
-        request.response.statusCode = HttpStatus.methodNotAllowed;
-        request.response.headers.set(HttpHeaders.allowHeader, 'GET, HEAD');
-        await request.response.close();
-        return;
-      }
+  Future<void> _handleRequest(HttpRequest request) =>
+      _handleRequestGlitch(request); // GLITCH
 
-      final segments = request.uri.pathSegments;
-      final token = segments.isEmpty ? '' : segments.first;
-      final session = _sessions[token];
-      if (session == null || session.isExpired) {
-        _sessions.remove(token);
-        request.response.statusCode = HttpStatus.notFound;
-        await request.response.close();
-        return;
-      }
-      session.touch();
-
-      final encodedTarget = request.uri.queryParameters['url'];
-      if (encodedTarget == null) throw const FormatException('Missing URL');
-      final upstream = _validatedUpstream(
-        utf8.decode(base64Url.decode(base64Url.normalize(encodedTarget))),
-      );
-
-      final upstreamRequest = http.Request(request.method, upstream);
-      _copyRequestHeaders(session.headers, upstreamRequest.headers);
-      upstreamRequest.headers[HttpHeaders.acceptEncodingHeader] = 'identity';
-      final range = request.headers.value(HttpHeaders.rangeHeader);
-      if (range != null) {
-        upstreamRequest.headers[HttpHeaders.rangeHeader] = range;
-      }
-
-      final upstreamResponse = await _client.send(upstreamRequest);
-      request.response.statusCode = upstreamResponse.statusCode;
-      _copyHeaders(upstreamResponse.headers, request.response.headers);
-
-      final isPlaylist = segments.length >= 2 && segments[1].endsWith('.m3u8');
-      if (request.method == 'HEAD') {
-        request.response.headers.contentType = isPlaylist
-            ? ContentType('application', 'vnd.apple.mpegurl', charset: 'utf-8')
-            : _contentTypeForPath(segments.length >= 2 ? segments[1] : '');
-        if (!isPlaylist && upstreamResponse.contentLength != null) {
-          request.response.contentLength = upstreamResponse.contentLength!;
-        }
-        await request.response.close();
-        return;
-      }
-
-      if (isPlaylist &&
-          upstreamResponse.statusCode >= 200 &&
-          upstreamResponse.statusCode < 300) {
-        final bytes = await _readLimited(
-          upstreamResponse.stream,
-          _maxPlaylistBytes,
-        );
-        final body = utf8.decode(bytes, allowMalformed: true);
-        final effectiveUri = upstreamResponse.request?.url ?? upstream;
-        final rewritten = rewriteHlsPlaylist(
-          body,
-          effectiveUri,
-          (target, type) => _buildUrl(_server!, token, target, type),
-        );
-        final output = utf8.encode(rewritten);
-        request.response.headers
-          ..removeAll(HttpHeaders.contentEncodingHeader)
-          ..contentType = ContentType(
-            'application',
-            'vnd.apple.mpegurl',
-            charset: 'utf-8',
-          )
-          ..contentLength = output.length;
-        request.response.add(output);
-      } else {
-        request.response.headers.contentType = _contentTypeForPath(
-          segments.length >= 2 ? segments[1] : '',
-        );
-        if (upstreamResponse.contentLength != null) {
-          request.response.contentLength = upstreamResponse.contentLength!;
-        }
-        await request.response.addStream(upstreamResponse.stream);
-      }
-      await request.response.close();
-    } on FormatException {
-      await _sendBadGateway(request.response);
-    } on StateError {
-      await _sendBadGateway(request.response);
-    } on http.ClientException {
-      await _sendBadGateway(request.response);
-    } on SocketException {
-      await _sendBadGateway(request.response);
-    }
-  }
 
   String _buildUrl(
     HttpServer server,
@@ -291,7 +215,7 @@ class HlsProxyService {
   }
 
   void _removeExpiredSessions() {
-    _sessions.removeWhere((_, session) => session.isExpired);
+    _removeExpiredSessionsGlitch(); // GLITCH
   }
 
   static void _copyHeaders(
@@ -356,14 +280,21 @@ class HlsProxyService {
       // The upstream stream can fail after headers have already been sent.
       // Closing the local response is the only safe recovery at that point.
     }
-    await response.close();
+    await response.close().catchError((_) {}); // GLITCH
   }
 }
 
 class _HlsProxySession {
-  _HlsProxySession(this.headers) : _lastUsed = DateTime.now();
+  _HlsProxySession(this.headers, this.keyGlitch, this.startGlitch)
+    : _lastUsed = DateTime.now(); // GLITCH
 
   final Map<String, String> headers;
+  final HlsKeyGlitch keyGlitch; // GLITCH
+  Duration startGlitch; // GLITCH
+  List<Uri> segments = []; // GLITCH
+  ({Uri upstream, Future<_PreparedPlaylistGlitch?> result})? warmGlitch; // GLITCH
+  final keysGlitch = <Uri, Future<Uint8List?>>{};
+  final playlistsGlitch = <Uri, _PreparedPlaylistGlitch>{}; // GLITCH
   DateTime _lastUsed;
 
   bool get isExpired =>

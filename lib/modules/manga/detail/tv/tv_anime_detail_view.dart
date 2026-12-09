@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/modules/manga/detail/tv/episode_download_glitch.dart'; // GLITCH
+import 'package:mangayomi/modules/manga/detail/providers/state_providers.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/detail/tv/episode_menu_glitch.dart'; // GLITCH
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +35,9 @@ import 'package:shiori/shiori.dart';
 /// episodes; Left from the episodes returns to the actions. Reached only when
 /// `isTv` and the entry is anime.
 class TvAnimeDetailView extends ConsumerStatefulWidget {
-  const TvAnimeDetailView({super.key, required this.manga});
+  const TvAnimeDetailView({super.key, required this.manga, this.onDownloadGlitch}); // GLITCH
+
+  final Future<void> Function(BuildContext, List<Chapter>)? onDownloadGlitch; // GLITCH
 
   final Manga manga;
 
@@ -135,7 +140,8 @@ class _TvAnimeDetailViewState extends ConsumerState<TvAnimeDetailView> {
     } catch (_) {}
     // Filtered + sorted (ascending) episodes, respecting the scanlator/chapter
     // filters — the same list the classic detail shows.
-    final episodes = manga.getFilteredChapters();
+    final sortGlitch = ref.watch(sortChapterStateProvider(mangaId: manga.id!)); // GLITCH
+    final episodes = manga.getSortedFilteredChapters(sortOverrideGlitch: sortGlitch);
     final reading = manga.getChapterListForReading();
     final resume = _resumeEpisode(reading);
     final watched = episodes.where((c) => c.isRead ?? false).length;
@@ -256,6 +262,11 @@ class _TvAnimeDetailViewState extends ConsumerState<TvAnimeDetailView> {
                           Expanded(
                             child: TvDetailEpisodesPanel(
                               episodes: episodes,
+                              sortControlGlitch: TvEpisodeToolsGlitch(
+                                manga: manga,
+                                onDownload: widget.onDownloadGlitch,
+                              ), // GLITCH
+                              downloadsGlitch: !(manga.isLocalArchive ?? false), // GLITCH
                               resumeId: resume?.id,
                               loading: !hasLive && episodes.isEmpty,
                               onExitLeft: () =>
@@ -263,6 +274,14 @@ class _TvAnimeDetailViewState extends ConsumerState<TvAnimeDetailView> {
                               onOpen: (c) => c.pushToReaderView(
                                 context,
                                 ignoreIsRead: true,
+                              ),
+                              onMenuGlitch: (c) => showTvEpisodeMenuGlitch(
+                                // GLITCH
+                                context,
+                                ref,
+                                manga: manga,
+                                episodes: episodes,
+                                episode: c,
                               ),
                             ),
                           ),

@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'package:mangayomi/glitch/utils/rgba_image_glitch.dart'; // GLITCH
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -53,14 +53,9 @@ Future<Uint8List> decodeAvifToPng(Uint8List bytes) async {
   }
 }
 
-Future<ui.Image> _imageFromRgba(List<int> rgba, int width, int height) {
-  final completer = Completer<ui.Image>();
-  ui.decodeImageFromPixels(
-    rgba is Uint8List ? rgba : Uint8List.fromList(rgba),
-    width,
-    height,
-    ui.PixelFormat.rgba8888,
-    completer.complete,
-  );
-  return completer.future;
-}
+Future<ui.Image> _imageFromRgba(List<int> rgba, int width, int height) => // GLITCH
+    rgbaImageGlitch(
+      rgba is Uint8List ? rgba : Uint8List.fromList(rgba),
+      width,
+      height,
+    );

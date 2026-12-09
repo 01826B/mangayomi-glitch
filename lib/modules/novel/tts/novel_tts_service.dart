@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/novel/tts/flutter_tts_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -5,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:html/dom.dart' as dom;
+part '../../../glitch/modules/novel/tts/novel_page_tts_glitch.dart'; // GLITCH
 
 enum TtsState { stopped, playing, paused }
 
@@ -63,7 +65,7 @@ class NovelTtsService {
     if (_flutterTts != null) return;
     // Only assigned on full success below, so a failed init can be retried
     // instead of leaving _flutterTts non-null with nothing wired up.
-    final tts = FlutterTts();
+    final tts = FlutterTtsGlitch(); // GLITCH
     try {
       tts.setCompletionHandler(() {
         if (_isManualInterruptionActive) return;
@@ -102,6 +104,7 @@ class NovelTtsService {
       });
 
       await tts.awaitSpeakCompletion(true);
+      await tts.useEngineGlitch(); // GLITCH
       _flutterTts = tts;
     } catch (_) {
       _flutterTts = null;

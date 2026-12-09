@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/widgets/navigation_bottom_space_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
@@ -362,6 +363,7 @@ class _UpdateTabState extends ConsumerState<UpdateTab>
                         item1.latest.compareTo(item2.latest),
                     order: GroupedListOrder.DESC,
                   ),
+                  const NavigationBottomSpaceGlitch(), // GLITCH
                 ],
               );
             }

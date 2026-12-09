@@ -17,7 +17,12 @@ final class GetLatestUpdatesProvider
     with $FutureModifier<MPages?>, $FutureProvider<MPages?> {
   GetLatestUpdatesProvider._({
     required GetLatestUpdatesFamily super.from,
-    required ({Source source, int page}) super.argument,
+    required ({
+      Source source,
+      int page,
+      GlitchRequestCancellation? cancellation,
+    })
+    super.argument,
   }) : super(
          retry: null,
          name: r'getLatestUpdatesProvider',
@@ -43,8 +48,19 @@ final class GetLatestUpdatesProvider
 
   @override
   FutureOr<MPages?> create(Ref ref) {
-    final argument = this.argument as ({Source source, int page});
-    return getLatestUpdates(ref, source: argument.source, page: argument.page);
+    final argument =
+        this.argument
+            as ({
+              Source source,
+              int page,
+              GlitchRequestCancellation? cancellation,
+            });
+    return getLatestUpdates(
+      ref,
+      source: argument.source,
+      page: argument.page,
+      cancellation: argument.cancellation,
+    );
   }
 
   @override
@@ -58,13 +74,13 @@ final class GetLatestUpdatesProvider
   }
 }
 
-String _$getLatestUpdatesHash() => r'4014affec43c0351e8ed06fcca336afb0ae7ff16';
+String _$getLatestUpdatesHash() => r'a1e60a5a6058118dcf41093b41ce474e46e2aab5';
 
 final class GetLatestUpdatesFamily extends $Family
     with
         $FunctionalFamilyOverride<
           FutureOr<MPages?>,
-          ({Source source, int page})
+          ({Source source, int page, GlitchRequestCancellation? cancellation})
         > {
   GetLatestUpdatesFamily._()
     : super(
@@ -75,11 +91,14 @@ final class GetLatestUpdatesFamily extends $Family
         isAutoDispose: true,
       );
 
-  GetLatestUpdatesProvider call({required Source source, required int page}) =>
-      GetLatestUpdatesProvider._(
-        argument: (source: source, page: page),
-        from: this,
-      );
+  GetLatestUpdatesProvider call({
+    required Source source,
+    required int page,
+    GlitchRequestCancellation? cancellation,
+  }) => GetLatestUpdatesProvider._(
+    argument: (source: source, page: page, cancellation: cancellation),
+    from: this,
+  );
 
   @override
   String toString() => r'getLatestUpdatesProvider';

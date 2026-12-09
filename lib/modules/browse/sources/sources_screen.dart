@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/providers/browse_layout_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/repositories/source_size_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,7 +20,7 @@ final getSourcesStreamProvider = StreamProvider.family<List<Source>, ItemType>((
   ref,
   itemType,
 ) {
-  return sourceRepository.watchAddedAndActiveByItemType(itemType);
+  return repairSourcesGlitch(() => sourceRepository.watchAddedAndActiveByItemType(itemType)); // GLITCH
 });
 
 class SourcesScreen extends ConsumerStatefulWidget {
@@ -132,11 +134,15 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
               ],
             );
           }
+          final layoutGlitch = ref.watch(browseLayoutProviderGlitch).value ?? defaultBrowseLayoutGlitch; // GLITCH
+          final orderGlitch = layoutGlitch[widget.itemType.name] as List; // GLITCH
           final lastUsedEntries = sources.where((e) => e.lastUsed!).toList();
+          if (orderGlitch.isNotEmpty || layoutGlitch['hideRecent'] == true) lastUsedEntries.clear(); // GLITCH
           final isPinnedEntries = sources.where((e) => e.isPinned!).toList();
           final allEntriesWithoutIspinned = sources
               .where((element) => !element.isPinned!)
               .toList();
+          final orderedGlitch = orderGlitch.isEmpty ? sources : orderedBrowseSourcesGlitch(sources, orderGlitch); // GLITCH
           final showWarning = sources
               .where((e) => e.sourceCodeLanguage == SourceCodeLanguage.mihon)
               .isNotEmpty;
@@ -168,6 +174,12 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                       item1.name!.compareTo(item2.name!),
                   order: GroupedListOrder.ASC,
                 ),
+                if (orderGlitch.isNotEmpty) // GLITCH
+                  SliverList.builder( // GLITCH
+                    itemCount: sources.length,
+                    itemBuilder: (context, index) => _row(orderedGlitch[index]),
+                  )
+                else ...[ // GLITCH
                 CustomSliverGroupedListView<Source, String>(
                   elements: isPinnedEntries,
                   groupBy: (element) => "",
@@ -195,6 +207,7 @@ class _SourcesScreenState extends ConsumerState<SourcesScreen> {
                       item1.name!.compareTo(item2.name!),
                   order: GroupedListOrder.ASC,
                 ),
+                ], // GLITCH
                 SliverToBoxAdapter(
                   child: Column(
                     children: [

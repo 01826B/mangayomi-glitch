@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/novel/novel_page_controller_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 
@@ -35,7 +36,7 @@ mixin NovelPaginationAndTtsMixin<T extends ConsumerStatefulWidget>
   // ── Pagination State ──────────────────────────────────────────────────────
   PageMode? lastEffectivePageMode;
   ReaderMode? lastReaderMode;
-  late final PageController spreadController = PageController();
+  late final PageController spreadController = NovelPageControllerGlitch(); // GLITCH
   int currentSpreadIndex = 0;
   NovelPaginationResult? cachedPagination;
   String? _cachedPaginationHtml;
@@ -65,6 +66,7 @@ mixin NovelPaginationAndTtsMixin<T extends ConsumerStatefulWidget>
 
   void initTtsSubscriptions() {
     _ttsIndexSub = NovelTtsService.instance.paragraphIndexStream.listen((i) {
+      if (NovelTtsService.instance.state == TtsState.stopped) return; // GLITCH
       ttsProgress.value = (paragraph: i, wordStart: -1, wordEnd: -1);
       scrollToTtsParagraph(i);
       if (lastEffectivePageMode == PageMode.doublePage &&

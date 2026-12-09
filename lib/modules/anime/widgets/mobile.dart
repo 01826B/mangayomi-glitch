@@ -1,4 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages
+import 'package:mangayomi/glitch/utils/duo_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/providers/always_show_bars_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/player_chrome_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -233,6 +236,7 @@ class _MobileControllerWidgetState
         mount = true;
         visible = true;
       });
+      showPlayerStatusGlitch(); // GLITCH
 
       _timer?.cancel();
       _timer = Timer(controlsHoverDuration, () {
@@ -240,14 +244,14 @@ class _MobileControllerWidgetState
           setState(() {
             visible = false;
           });
-          SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
+          hideSystemBarsGlitch(SystemBarsSurfaceGlitch.player); // GLITCH
         }
       });
     } else {
       setState(() {
         visible = false;
       });
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
+      hideSystemBarsGlitch(SystemBarsSurfaceGlitch.player); // GLITCH
       _timer?.cancel();
     }
   }
@@ -259,7 +263,7 @@ class _MobileControllerWidgetState
         setState(() {
           visible = false;
         });
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
+        hideSystemBarsGlitch(SystemBarsSurfaceGlitch.player); // GLITCH
       }
     });
   }
@@ -287,7 +291,7 @@ class _MobileControllerWidgetState
         forward: forward,
       );
     });
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
+    hideSystemBarsGlitch(SystemBarsSurfaceGlitch.player); // GLITCH
   }
 
   void onDoubleTapSeekBackward() {
@@ -487,6 +491,7 @@ class _MobileControllerWidgetState
 
   @override
   Widget build(BuildContext context) {
+    syncReaderChromeGlitch(visible); // GLITCH
     final compactPortrait = usesCompactPortraitPlayerControls(
       orientation: MediaQuery.orientationOf(context),
       width: MediaQuery.sizeOf(context).width,

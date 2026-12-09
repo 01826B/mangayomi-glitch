@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/extensions_backup_glitch.dart'; // GLITCH
 import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/eval/model/source_preference.dart';
@@ -89,6 +90,10 @@ class MangayomiRestoreService {
       final currentSettings = settingsRepository.currentOrNull;
       await restoreRepository.run(() {
         if (merge) {
+          if (full) { // GLITCH
+            mergeBackupExtensionsGlitch(extensions);
+            restoreExtensionRepositoriesGlitch(backup, merge: true, legacy: settings?.firstOrNull);
+          }
           _mergeMangayomiBackup(
             manga: manga,
             chapters: chapters,
@@ -194,10 +199,7 @@ class MangayomiRestoreService {
             trackRepository.clearPreferencesSync();
             trackRepository.putAllPreferencesSync(trackPreferences);
           }
-          sourceRepository.clearSync();
-          if (extensions != null) {
-            sourceRepository.putAllSync(extensions);
-          }
+          replaceBackupExtensionsGlitch(extensions); // GLITCH
           sourcePreferenceRepository.clearSync();
           if (sourcesPrefs != null) {
             sourcePreferenceRepository.putAllSync(sourcesPrefs);
@@ -217,6 +219,7 @@ class MangayomiRestoreService {
                   .toList(),
             );
           }
+          restoreExtensionRepositoriesGlitch(backup, merge: false); // GLITCH
           customButtonRepository.clearSync();
           if (customButtons != null) {
             customButtonRepository.putAllSync(customButtons);

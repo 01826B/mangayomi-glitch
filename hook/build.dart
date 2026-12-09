@@ -17,6 +17,9 @@ void main(List<String> args) async {
       flags: [
         if (input.config.code.targetOS == OS.iOS ||
             input.config.code.targetOS == OS.macOS) ...[
+          // GLITCH
+          '-g',
+          '-save-temps=obj',
           '-framework',
           'CoreFoundation',
           '-framework',

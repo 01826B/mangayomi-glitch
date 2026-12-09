@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/anime/widgets/tv_control_keys_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter/services.dart';
@@ -49,6 +50,7 @@ class _TvFocusableState extends State<TvFocusable> {
       canRequestFocus: enabled,
       onFocusChange: (f) => setState(() => _focused = f),
       onKeyEvent: (node, event) {
+        if (enabled && tvControlKeyTailGlitch(event)) return KeyEventResult.handled; // GLITCH
         if (event is KeyDownEvent &&
             isTvPlayerSelectKey(event.logicalKey) &&
             enabled) {

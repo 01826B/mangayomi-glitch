@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/widgets/cover_image_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/browse_cover_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/widgets/in_library_badge.dart';
 import 'package:shiori/shiori.dart';
@@ -8,7 +10,6 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/modules/widgets/bottom_text_widget.dart';
 import 'package:mangayomi/modules/widgets/tv_pill.dart';
 import 'package:mangayomi/repositories/manga_repository.dart';
-import 'package:mangayomi/utils/cached_network.dart';
 import 'package:mangayomi/utils/constant.dart';
 import 'package:mangayomi/utils/headers.dart';
 
@@ -130,7 +131,7 @@ class _GlobalSearchResultCardState extends ConsumerState<GlobalSearchResultCard>
                                 borderRadius: BorderRadius.circular(
                                   ShioriShape.cover,
                                 ),
-                                child: cachedNetworkImage(
+                                child: cachedCoverImageGlitch( // GLITCH
                                   headers: ref.watch(
                                     headersProvider(
                                       source: widget.source.name!,
@@ -139,14 +140,7 @@ class _GlobalSearchResultCardState extends ConsumerState<GlobalSearchResultCard>
                                     ),
                                   ),
                                   imageUrl: toImgUrl(
-                                    hasData
-                                        ? snapshot
-                                                  .data!
-                                                  .first
-                                                  .customCoverFromTracker ??
-                                              snapshot.data!.first.imageUrl ??
-                                              ""
-                                        : getMangaDetail.imageUrl ?? "",
+                                    browseCoverUrlGlitch(getMangaDetail, hasData ? snapshot.data!.first : null), // GLITCH
                                   ),
                                   width: 110,
                                   height: 150,

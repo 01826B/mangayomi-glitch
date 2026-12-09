@@ -168,9 +168,11 @@ void main() {
       WindowGeometryStore.scheduleSave();
       expect(file.existsSync(), isFalse);
 
-      await Future<void>.delayed(
-        WindowGeometryStore.settleDelay + const Duration(milliseconds: 100),
-      );
+      final deadline = DateTime.now().add(const Duration(seconds: 5)); // GLITCH
+      while (!file.existsSync() && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(file.existsSync(), isTrue);
 
       expect(saved()['width'], 1000.0);
       expect(

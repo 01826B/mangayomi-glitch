@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/modules/library/tv_home_options_glitch.dart'; // GLITCH
+import 'package:mangayomi/modules/library/providers/library_source_badge_provider.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/providers/library_counts_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,9 +18,10 @@ class TvHomeCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final total = manga.chapters.length;
-    final read = manga.chapters.where((c) => c.isRead ?? false).length;
-    final unread = manga.chapters.where((c) => !(c.isRead ?? true)).length;
+    final counts = libraryCountsOfGlitch(ref, manga.id); // GLITCH
+    final total = counts.total;
+    final unread = counts.unreadTotal;
+    final read = total - unread;
     // Series progress = episodes watched / total (episode duration isn't
     // reliably stored, so within-episode progress isn't available).
     final progress = (total > 0 && read > 0 && read < total)
@@ -59,6 +63,7 @@ class TvHomeCard extends ConsumerWidget {
         singleManga: manga,
       ),
       children: [
+        ...tvCardBadgesGlitch(context, manga, counts.downloaded), // GLITCH
         if (unread > 0)
           Positioned(
             top: 0,
@@ -81,7 +86,7 @@ class TvHomeCard extends ConsumerWidget {
               ),
             ),
           ),
-        if (source.isNotEmpty)
+        if (source.isNotEmpty && ref.watch(librarySourceBadgeProvider)) // GLITCH
           Positioned(
             bottom: 0,
             left: 0,

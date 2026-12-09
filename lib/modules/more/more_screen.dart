@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/page_header_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/settings_screen_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,24 +40,7 @@ class MoreScreenState extends ConsumerState<MoreScreen> {
         padding: pageInsets(context),
         child: Column(
           children: [
-            SizedBox(height: MediaQuery.paddingOf(context).top),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                ShioriSpace.s16,
-                ShioriSpace.s16,
-                ShioriSpace.s16,
-                ShioriSpace.s8,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  l10n.more,
-                  style: context.shiori.text.screenTitle.copyWith(
-                    color: context.shiori.color.fg,
-                  ),
-                ),
-              ),
-            ),
+            ...pageHeaderGlitch(context, l10n.more), // GLITCH
             const _ReadingSummary(),
             // What the whole app does for now: only what is downloaded, or
             // nothing kept in the history.
@@ -75,7 +60,7 @@ class MoreScreenState extends ConsumerState<MoreScreen> {
                 // Downloads are hidden on TV: no offline use case, and the
                 // download buttons are hidden there too, so a queue entry
                 // would just dangle.
-                if (!isTv)
+                if (true) // GLITCH
                   ListTileWidget(
                     onTap: () => context.push('/downloadQueue'),
                     icon: Symbols.download_rounded,
@@ -125,6 +110,7 @@ class MoreScreenState extends ConsumerState<MoreScreen> {
                   icon: Symbols.settings_rounded,
                   title: l10n.settings,
                 ),
+                const GlitchSettingsTile(), // GLITCH
                 ListTileWidget(
                   onTap: () => context.push('/about'),
                   icon: Symbols.info_rounded,

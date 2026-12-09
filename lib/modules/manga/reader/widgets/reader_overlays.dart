@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/reader_common/scroll_stop_tap_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,7 @@ class ReaderOverlays extends ConsumerWidget {
   final bool isReverseHorizontal;
   final bool hasCurrentPageImageError;
   final bool isContinuousMode;
+  final ScrollController? scrollControllerGlitch; // GLITCH
   final VoidCallback onToggleUI;
   final VoidCallback onPreviousPage;
   final VoidCallback onNextPage;
@@ -30,6 +32,7 @@ class ReaderOverlays extends ConsumerWidget {
     required this.isReverseHorizontal,
     required this.hasCurrentPageImageError,
     required this.isContinuousMode,
+    this.scrollControllerGlitch, // GLITCH
     required this.onToggleUI,
     required this.onPreviousPage,
     required this.onNextPage,
@@ -41,7 +44,8 @@ class ReaderOverlays extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Stack(
+    final overlay = Stack(
+      // GLITCH
       children: [
         Consumer(
           builder: (context, ref, child) {
@@ -85,6 +89,11 @@ class ReaderOverlays extends ConsumerWidget {
             ),
           ),
       ],
+    );
+    return ReaderScrollStopScopeGlitch(
+      // GLITCH
+      controller: scrollControllerGlitch,
+      child: overlay,
     );
   }
 }

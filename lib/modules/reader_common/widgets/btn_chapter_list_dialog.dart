@@ -1,3 +1,4 @@
+import "package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart"; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:shiori/shiori.dart';
@@ -40,13 +41,14 @@ Future<void> showChapterListPanel(
   required String title,
   required Chapter chapter,
 }) {
+  final selectGlitch = ReaderChapterTurnGlitch.of(context)?.select; // GLITCH
   final size = MediaQuery.sizeOf(context);
   if (size.width <= size.height) {
     return showShioriSheet<void>(
       context,
       title: title,
       maxHeightFactor: 0.8,
-      builder: (_) => ChapterListWidget(chapter: chapter),
+      builder: (_) => ChapterListWidget(chapter: chapter, onSelectGlitch: selectGlitch),
     );
   }
   final width = (size.width * 0.45).clamp(320.0, 460.0);
@@ -101,7 +103,7 @@ Future<void> showChapterListPanel(
                     ],
                   ),
                 ),
-                Expanded(child: ChapterListWidget(chapter: chapter)),
+                Expanded(child: ChapterListWidget(chapter: chapter, onSelectGlitch: selectGlitch)),
               ],
             ),
           ),
@@ -119,7 +121,8 @@ Future<void> showChapterListPanel(
 
 class ChapterListWidget extends StatefulWidget {
   final Chapter chapter;
-  const ChapterListWidget({super.key, required this.chapter});
+  final ValueChanged<Chapter>? onSelectGlitch; // GLITCH
+  const ChapterListWidget({super.key, required this.chapter, this.onSelectGlitch}); // GLITCH
 
   @override
   State<ChapterListWidget> createState() => _ChapterListWidgetState();
@@ -191,6 +194,7 @@ class _ChapterListWidgetState extends State<ChapterListWidget> {
                   child: ChapterListTile(
                     chapter: chapter,
                     currentChap: currentChap,
+                    onSelectGlitch: widget.onSelectGlitch, // GLITCH
                   ),
                 );
               },
@@ -203,12 +207,14 @@ class _ChapterListWidgetState extends State<ChapterListWidget> {
 }
 
 class ChapterListTile extends StatefulWidget {
+  final ValueChanged<Chapter>? onSelectGlitch; // GLITCH
   final Chapter chapter;
   final bool currentChap;
   const ChapterListTile({
     super.key,
     required this.chapter,
     required this.currentChap,
+    this.onSelectGlitch, // GLITCH
   });
 
   @override
@@ -242,7 +248,9 @@ class _ChapterListTileState extends State<ChapterListTile> {
           borderRadius: BorderRadius.circular(ShioriShape.card),
           onTap: () async {
             if (!widget.currentChap) {
+              final selectGlitch = widget.onSelectGlitch; // GLITCH
               Navigator.pop(context);
+              if (selectGlitch != null) { selectGlitch(chapter); return; } // GLITCH
               ReaderChapterNavigation.markNavigatingToChapter();
               pushReplacementMangaReaderView(
                 context: context,

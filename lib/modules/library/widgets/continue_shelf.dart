@@ -81,7 +81,9 @@ List<ContinueEntry> continueEntries(
 /// "Continue" at the top of a library: the series in progress for this
 /// media, one tap from the reader. Renders nothing when there is none.
 class ContinueShelf extends ConsumerWidget {
-  const ContinueShelf({super.key, required this.itemType});
+  const ContinueShelf({super.key, required this.itemType, this.entriesGlitch}); // GLITCH
+
+  final List<ContinueEntry>? entriesGlitch; // GLITCH
 
   final ItemType itemType;
 
@@ -90,8 +92,8 @@ class ContinueShelf extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(continueShelfProvider)) return const SizedBox.shrink();
-    final history = ref.watch(getAllHistoryStreamProvider(itemType: itemType));
-    final entries = history.whenOrNull(
+    final history = entriesGlitch == null ? ref.watch(getAllHistoryStreamProvider(itemType: itemType)) : const AsyncData<List<History>>([]); // GLITCH
+    final entries = entriesGlitch ?? history.whenOrNull( // GLITCH
       data: (rows) {
         final chapterIds = rows.map((h) => h.chapterId).nonNulls.toList();
         final chapterById = {

@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/download_engine/control_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/extensions/download_leftovers_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +49,7 @@ extension ChapterExtension on Chapter {
   }
 
   void cancelDownloads(int? downloadId) {
+    DownloadControlGlitch.cancel(id!); // GLITCH
     // Cancel via the Isolate pool (new system)
     DownloadIsolatePool.instance.cancelTask('$id');
     DownloadIsolatePool.instance.cancelTask('m3u8_$id');
@@ -95,6 +98,7 @@ extension ChapterExtension on Chapter {
         File(p.join(mangaDir.path, "$name.html")),
         File(p.join(chapterDir!.path, "$chapterName.html")),
         chapterDir,
+        ...downloadLeftoversGlitch(mangaDir, chapterName), // GLITCH
       ]) {
         try {
           if (entity.existsSync()) entity.deleteSync(recursive: true);

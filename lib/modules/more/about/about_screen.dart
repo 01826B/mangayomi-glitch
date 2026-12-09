@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/more/about/providers/check_for_update_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/about/about_fork_notice_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -5,7 +7,6 @@ import 'package:mangayomi/modules/widgets/error_state.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
 import 'package:mangayomi/modules/more/about/providers/check_for_update.dart';
 import 'package:mangayomi/modules/more/about/providers/download_file_screen.dart';
@@ -20,7 +21,6 @@ import 'package:mangayomi/utils/log/logger.dart';
 import 'package:mangayomi/utils/share.dart';
 import 'package:path/path.dart' as path;
 import 'package:share_plus/share_plus.dart';
-import 'package:mangayomi/services/external_browser.dart';
 
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
@@ -52,7 +52,7 @@ class AboutScreen extends ConsumerWidget {
                         height: 88,
                       ),
                       Text(
-                        l10n.beta_version(data.version),
+                        l10n.beta_version(glitchNormalizeVersion(data.version, data.buildNumber)), // GLITCH
                         style: context.shiori.caption,
                       ),
                     ],
@@ -115,25 +115,7 @@ class AboutScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'GitHub',
-                      onPressed: () => _launchInBrowser(
-                        Uri.parse('https://github.com/kodjodevf/mangayomi'),
-                      ),
-                      icon: const FaIcon(FontAwesomeIcons.github),
-                    ),
-                    IconButton(
-                      tooltip: 'Discord',
-                      onPressed: () => _launchInBrowser(
-                        Uri.parse('https://discord.com/invite/EjfBuYahsP'),
-                      ),
-                      icon: const FaIcon(FontAwesomeIcons.discord),
-                    ),
-                  ],
-                ),
+                const AboutForkNoticeGlitch(), // GLITCH
                 const SizedBox(height: ShioriSpace.s24),
               ],
             ),
@@ -181,9 +163,4 @@ class AboutScreen extends ConsumerWidget {
     );
   }
 }
-
-Future<void> _launchInBrowser(Uri url) async {
-  if (!await ExternalBrowser.open(url.toString())) {
-    throw 'Could not launch $url';
-  }
-}
+// GLITCH

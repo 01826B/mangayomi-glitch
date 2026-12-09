@@ -6,6 +6,9 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 
+part '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/ffi_image_decoder_glitch.dart'; // GLITCH
+part '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/ffi_image_decoder_pool_glitch.dart'; // GLITCH
+
 /// Required parameters to decode an image region
 class DecodeParams {
   final String filePath;
@@ -135,6 +138,7 @@ class FfiImageDecoder {
     });
 
     _sendPort = await completer.future;
+    await spawnExtraIsolatesGlitch(); // GLITCH
     _isRunning = true;
   }
 
@@ -253,7 +257,7 @@ class FfiImageDecoder {
     // lruOrder tracks insertion order; LinkedHashMap isn't directly available in isolate
     // so we use a plain Map (Dart Maps maintain insertion order since Dart 2) as O(1) ordered set.
     final Map<String, bool> lruOrder = {};
-    const int maxCacheSize = 5;
+    const int maxCacheSize = decoderIsolateCacheSizeGlitch; // GLITCH
 
     receivePort.listen((message) async {
       if (message is Map<String, dynamic>) {
@@ -503,7 +507,7 @@ class FfiImageDecoder {
         _processNext();
       });
 
-      _sendPort!.send({
+      sendPortForGlitch(job.params.filePath).send({ // GLITCH
         'action': job.action,
         'params': job.params.toJson(),
         'responsePort': responsePort.sendPort,
@@ -551,6 +555,7 @@ class FfiImageDecoder {
     try {
       _sendPort?.send('dispose');
     } catch (_) {}
+    stopExtraIsolatesGlitch(); // GLITCH
     _cIsolate?.kill(priority: Isolate.immediate);
     _receivePort?.close();
     _sendPort = null;

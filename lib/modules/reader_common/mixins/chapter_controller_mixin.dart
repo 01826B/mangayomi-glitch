@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/reader_common/history_manga_glitch.dart'; // GLITCH
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/history.dart';
 import 'package:mangayomi/models/manga.dart';
@@ -107,7 +108,7 @@ mixin ChapterControllerMixin {
     try {
       final manga = getManga();
 
-      final m = chapter.manga.value!;
+      final m = historyMangaGlitch(chapter); // GLITCH
       m.lastRead = DateTime.now().millisecondsSinceEpoch;
       await mangaRepository.save(m);
 

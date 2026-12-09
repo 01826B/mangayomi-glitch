@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/providers/player_input_glitch.dart'; // GLITCH
 import 'package:flutter/widgets.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/modules/reader_common/key_bindings.dart';
@@ -40,10 +41,10 @@ String playerShortcutLabel(
 }) => switch (shortcut) {
   PlayerShortcut.playPause => l10n.shortcut_play_pause,
   PlayerShortcut.seekBackShort => l10n.shortcut_seek_back(
-    playerShortSeekSeconds,
+    PlayerInputGlitch.current.seekSeconds, // GLITCH
   ),
   PlayerShortcut.seekForwardShort => l10n.shortcut_seek_forward(
-    playerShortSeekSeconds,
+    PlayerInputGlitch.current.seekSeconds, // GLITCH
   ),
   PlayerShortcut.seekBackLong => l10n.shortcut_seek_back(playerLongSeekSeconds),
   PlayerShortcut.seekForwardLong => l10n.shortcut_seek_forward(

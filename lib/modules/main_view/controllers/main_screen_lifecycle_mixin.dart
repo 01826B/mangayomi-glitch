@@ -10,7 +10,6 @@ import 'package:mangayomi/services/discord_rpc.dart';
 import 'package:mangayomi/services/fetch_item_sources.dart';
 import 'package:mangayomi/services/sync_host/sync_host_controller.dart';
 import 'package:mangayomi/services/sync_server.dart';
-import 'package:mangayomi/utils/platform_utils.dart';
 
 mixin MainScreenLifecycleMixin<T extends ConsumerStatefulWidget>
     on ConsumerState<T> {
@@ -95,7 +94,7 @@ mixin MainScreenLifecycleMixin<T extends ConsumerStatefulWidget>
       }
     });
     Future.delayed(const Duration(seconds: 5), () {
-      if (!mounted || isTv) return;
+      if (!mounted) return; // GLITCH
       ref.listenManual<AsyncValue<UpdateInfo?>>(checkForUpdateProvider, (
         _,
         next,

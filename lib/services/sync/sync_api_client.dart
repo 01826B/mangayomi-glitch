@@ -7,6 +7,7 @@
 // Deliberately knows nothing about Isar or Riverpod - it only turns
 // (server, token, body) into a decoded JSON response or a refusal, so it can be
 // exercised without a database or a widget tree.
+import 'package:mangayomi/glitch/services/sync/sync_api_client_glitch.dart'; // GLITCH
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -44,6 +45,9 @@ class SyncApiClient {
     String accessToken,
     Map<String, dynamic> body,
   ) async {
+    // GLITCH
+    return glitchPostSync(_http, server, accessToken, body);
+    // ignore: dead_code
     final response = await _http.post(
       Uri.parse('$server/api/sync/v1'),
       headers: {

@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/widgets/tv_menu_focus_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter/services.dart';
@@ -72,6 +73,7 @@ class _TvMenuState extends State<_TvMenu> {
   }
 
   void _move(int delta) {
+    _index = tvMenuFocusGlitch(_nodes, _index); // GLITCH
     _index = (_index + delta).clamp(0, _nodes.length - 1);
     _nodes[_index].requestFocus();
   }
@@ -95,6 +97,13 @@ class _TvMenuState extends State<_TvMenu> {
                   focusNode: _nodes[i],
                   onKey: (event) {
                     final k = event.logicalKey;
+                    if (k == LogicalKeyboardKey.goBack || // GLITCH
+                        k == LogicalKeyboardKey.browserBack ||
+                        k == LogicalKeyboardKey.escape ||
+                        k == LogicalKeyboardKey.gameButtonB) {
+                      if (event is KeyDownEvent) Navigator.pop(context);
+                      return true;
+                    }
                     if (k == LogicalKeyboardKey.arrowDown) {
                       _move(1);
                       return true;

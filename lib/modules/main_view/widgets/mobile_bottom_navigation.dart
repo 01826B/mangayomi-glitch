@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/main_view/menu_always_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,6 +91,7 @@ class MainMobileBottomNavigation extends StatelessWidget {
     String? location,
   ) {
     if (isLongPressed) return 0;
+    if (menuAlwaysGlitch) return null; // GLITCH
 
     const validLocations = {
       '/MangaLibrary',

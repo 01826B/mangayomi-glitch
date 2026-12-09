@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/library_update_runner_glitch.dart'; // GLITCH
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/models/manga.dart';
@@ -68,6 +69,15 @@ class LibraryUpdateNotifier extends Notifier<LibraryUpdateState> {
     bool wholeLibrary = false,
     void Function(int done, int failed, int total)? onProgress,
   }) async {
+    final glitchResult = await runLibraryUpdateWithDownloadsGlitch( // GLITCH
+      ref: ref,
+      mangaList: filterForUpdate(mangaList, wholeLibrary: wholeLibrary),
+      itemtype: itemtype,
+      cancelled: () => state.cancelRequested,
+      queueNewChapters: _queueNewChapters,
+      onProgress: onProgress,
+    );
+    if (glitchResult != null) return glitchResult; // GLITCH
     mangaList = filterForUpdate(mangaList, wholeLibrary: wholeLibrary);
     final settings = settingsRepository.current;
     final downloadNew = settings.downloadNewChapters ?? false;

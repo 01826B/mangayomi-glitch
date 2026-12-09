@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   app_links
+  bonsoir_windows
   connectivity_plus
   desktop_webview_window
   flutter_inappwebview_windows

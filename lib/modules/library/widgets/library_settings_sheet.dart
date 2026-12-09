@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/library/tv_home_options_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/library/widgets/active_filter_chips.dart';
 import 'package:mangayomi/modules/library/widgets/continue_shelf.dart';
@@ -346,7 +348,7 @@ class _DisplayTab extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Display mode
-          _SectionLabel(l10n.display_mode),
+          _SectionLabel(l10n.display_mode).wrapGlitch((option) => tvHomeUnusedOptionGlitch(itemType, option)), // GLITCH
           Padding(
             padding: const EdgeInsets.symmetric(
               vertical: ShioriSpace.s8,
@@ -364,7 +366,7 @@ class _DisplayTab extends ConsumerWidget {
                   ),
               ],
             ),
-          ),
+          ).wrapGlitch((option) => tvHomeUnusedOptionGlitch(itemType, option)), // GLITCH
 
           // Grid size
           _GridSizeSlider(itemType: itemType),
@@ -443,7 +445,7 @@ class _DisplayTab extends ConsumerWidget {
                         )
                         .set(!continueReaderBtn);
                   },
-                ),
+                ).wrapGlitch((option) => tvHomeUnusedOptionGlitch(itemType, option)), // GLITCH
               ],
             ),
           ),
@@ -467,7 +469,7 @@ class _DisplayTab extends ConsumerWidget {
                         )
                         .set(!showCategoryTabs);
                   },
-                ),
+                ).wrapGlitch((option) => tvHomeUnusedOptionGlitch(itemType, option)), // GLITCH
                 ListTileChapterFilter(
                   label: l10n.show_numbers_of_items,
                   type: showNumbersOfItems ? 1 : 0,
@@ -505,7 +507,7 @@ class _DisplayTab extends ConsumerWidget {
                           .set(!showChips),
                     );
                   },
-                ),
+                ).wrapGlitch((option) => tvHomeUnusedOptionGlitch(itemType, option)), // GLITCH
               ],
             ),
           ),

@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/thumbnail_provider_glitch.dart'; // GLITCH
+import 'package:mangayomi/utils/constant.dart'; // GLITCH
 import 'package:extended_image/extended_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
@@ -33,7 +35,9 @@ ImageProvider coverProvider(
   bool cache = true,
   Duration? cacheMaxAge,
 }) {
-  return ExtendedResizeImage(
+  // GLITCH
+  if (url.trim().isEmpty) return const AssetImage(transparentAsset);
+  return thumbnailProviderGlitch(
     CustomExtendedNetworkImageProvider(
       url,
       headers: headers,
@@ -43,8 +47,7 @@ ImageProvider coverProvider(
       // title, rather than staying an empty tile for minutes.
       timeLimit: const Duration(seconds: 20),
     ),
-    maxBytes: maxBytes,
-  );
+  ); // GLITCH
 }
 
 Widget cachedNetworkImage({
@@ -57,6 +60,8 @@ Widget cachedNetworkImage({
   bool useCustomNetworkImage = true,
   Widget errorWidget = const Icon(Symbols.error_rounded, fill: 1, size: 50),
 }) {
+  // GLITCH
+  if (imageUrl.trim().isEmpty) return SizedBox(width: width, height: height);
   return ExtendedImage(
     image: useCustomNetworkImage
         ? CustomExtendedNetworkImageProvider(imageUrl, headers: headers)

@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/library/widgets/library_empty_pending_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/providers/library_counts_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/browse/providers/browse_initial_tab_provider.dart';
 import 'package:mangayomi/modules/browse/browse_screen.dart';
@@ -16,7 +18,6 @@ import 'package:mangayomi/modules/widgets/cover_grid_skeleton.dart';
 import 'package:mangayomi/modules/widgets/error_state.dart';
 import 'package:mangayomi/modules/library/widgets/library_update_runner.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
-import 'package:mangayomi/utils/extensions/manga_extensions.dart';
 import 'package:shiori/shiori.dart';
 
 /// Displays the library body content for a given category (or uncategorized).
@@ -78,7 +79,7 @@ class LibraryBody extends ConsumerWidget {
           sortLibraryMangaStateProvider(itemType: itemType, settings: settings),
         )
         .index;
-    final mangaIdsList = ref.watch(mangasListStateProvider);
+    final mangaIdsList = const <int>{}; // GLITCH
     final sourceBadge = ref.watch(librarySourceBadgeProvider);
 
     // Watch the global manga stream and filter by category in-memory,
@@ -125,6 +126,7 @@ class LibraryBody extends ConsumerWidget {
           // A search or a filter that matches nothing is not an empty
           // library; say which it is.
           final narrowed = searchQuery.isNotEmpty || data.isNotEmpty;
+          if (libraryEmptyPendingGlitch(ref) case final pending?) return pending; // GLITCH
           return ShioriEmptyState(
             icon: narrowed
                 ? Symbols.search_off_rounded
@@ -149,7 +151,7 @@ class LibraryBody extends ConsumerWidget {
                   ? sortByUnreadCount(
                       entries,
                       unreadCountOf: (manga) =>
-                          manga.unreadChaptersCount(settings),
+                          libraryUnreadCountGlitch(ref, manga, settings), // GLITCH
                       descending: true,
                     )
                   : entries.reversed.toList()
@@ -247,11 +249,7 @@ class CategoryBadge extends ConsumerWidget {
     final mangas = ref.watch(
       getAllMangaStreamProvider(categoryId: null, itemType: itemType),
     );
-    final sortType = ref
-        .watch(
-          sortLibraryMangaStateProvider(itemType: itemType, settings: settings),
-        )
-        .index;
+    // GLITCH
 
     return mangas.when(
       data: (allMangas) {
@@ -267,7 +265,7 @@ class CategoryBadge extends ConsumerWidget {
             bookmarkedFilterType: bookmarkedFilterType,
             completedFilterType: completedFilterType,
             trackingFilterType: trackingFilterType,
-            sortType: sortType ?? 0,
+            sortType: -1, // GLITCH
             downloadedOnly: downloadedOnly,
             searchQuery: searchQuery,
             ignoreFiltersOnSearch: ignoreFiltersOnSearch,

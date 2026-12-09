@@ -65,7 +65,7 @@ class DetailBanner extends ConsumerWidget {
                       children: [
                         Container(
                           width: context.width(1),
-                          height: AppBar().preferredSize.height,
+                          height: AppBar.preferredHeightFor(context, AppBar().preferredSize), // GLITCH
                           color: context.isTablet
                               ? context.shiori.color.ink0
                               : context.shiori.color.ink0.withValues(

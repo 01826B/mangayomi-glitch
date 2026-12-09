@@ -1,3 +1,9 @@
+import 'package:mangayomi/glitch/utils/rgba_image_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/decoded_page_cache_glitch.dart'; // GLITCH
+import 'package:mangayomi/modules/widgets/custom_extended_image_provider.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/subsampling_scale_image_view/src/source_rect_image_glitch.dart'; // GLITCH
+import '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/webtoon_decode_cap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/fit_resize_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:ui' as ui;
@@ -13,7 +19,10 @@ import 'package:mangayomi/utils/extensions/build_context_extensions.dart';
 import 'package:mangayomi/utils/extensions/others.dart';
 import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/subsampling_scale_image_view.dart';
 
+part '../../../../../glitch/modules/manga/reader/subsampling_scale_image_view/src/min_subsampling_image_view_glitch.dart'; // GLITCH
+
 class MinSubsamplingImage extends ConsumerStatefulWidget {
+  final Object? imageIdentityGlitch; // GLITCH
   final UChapDataPreload data;
   final BoxFit fit;
   final Color? color;
@@ -28,6 +37,7 @@ class MinSubsamplingImage extends ConsumerStatefulWidget {
 
   const MinSubsamplingImage({
     super.key,
+    this.imageIdentityGlitch, // GLITCH
     required this.data,
     required this.fit,
     this.color,
@@ -47,6 +57,7 @@ class MinSubsamplingImage extends ConsumerStatefulWidget {
 
 class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
   ui.Image? _uiImage;
+  Rect? _uiRectGlitch; // GLITCH
   bool _isLoading = true;
   bool _hasError = false;
   ImageStreamListener? _streamListener;
@@ -58,6 +69,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
     super.initState();
     if (widget.data.decodedImage != null) {
       _uiImage = widget.data.decodedImage!.clone();
+      _uiRectGlitch = decodedSourceRectGlitch[widget.data]; // GLITCH
       _isLoading = false;
       _hasError = false;
     } else {
@@ -72,10 +84,12 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
     if (dataChanged) {
       _cleanStream();
       ffiImageDecoder.cancel(this);
+      if (_keepsImageGlitch(oldWidget)) return _reloadKeepingImageGlitch(); // GLITCH
       _uiImage?.dispose();
       _uiImage = null;
       if (widget.data.decodedImage != null) {
         _uiImage = widget.data.decodedImage!.clone();
+        _uiRectGlitch = decodedSourceRectGlitch[widget.data]; // GLITCH
         _isLoading = false;
         _hasError = false;
         return;
@@ -92,6 +106,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
     if (imageLoaded) {
       _uiImage?.dispose();
       _uiImage = widget.data.decodedImage!.clone();
+      _uiRectGlitch = decodedSourceRectGlitch[widget.data]; // GLITCH
       _isLoading = false;
       _hasError = false;
       return;
@@ -128,7 +143,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
       _uiImage?.dispose();
       _uiImage = null;
       try {
-        final provider = widget.data.getImageProvider(ref, true);
+        final provider = capWebtoonProviderGlitch(context, widget.data.getImageProvider(ref, true), fitHeight: widget.isHorizontal, sourceRect: widget.data.srcRect); // GLITCH
         await provider.evict();
       } catch (_) {}
     } else if (refresh) {
@@ -137,6 +152,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
     }
 
     if (widget.data.decodedImage != null && !refresh && !evictCache) {
+      if (_uiImage == null) _uiRectGlitch = decodedSourceRectGlitch[widget.data]; // GLITCH
       _uiImage ??= widget.data.decodedImage!.clone();
       if (mounted) {
         setState(() {
@@ -156,6 +172,8 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
       });
     }
 
+    return _loadImageTailGlitch(); // GLITCH
+    // ignore: dead_code
     final String? path =
         widget.data.resolvedFilePath ?? await widget.data.getLocalFilePath;
     if (path != null) {
@@ -225,6 +243,8 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
   }
 
   Future<void> _loadFromPath(String path) async {
+    return _loadFromPathGlitch(path); // GLITCH
+    // ignore: dead_code
     if (!mounted) return;
 
     try {
@@ -360,6 +380,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
     if (_uiImage == null && widget.data.decodedImage != null) {
       _uiImage?.dispose();
       _uiImage = widget.data.decodedImage!.clone();
+      _uiRectGlitch = decodedSourceRectGlitch[widget.data]; // GLITCH
       _isLoading = false;
       _hasError = false;
     }
@@ -378,7 +399,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
       },
     );
 
-    if (widget.loadStateChanged != null) {
+    if (widget.loadStateChanged != null && _uiImage == null) { // GLITCH
       final customWidget = widget.loadStateChanged!(subsamplingState);
       if (customWidget != null) return customWidget;
     }
@@ -415,7 +436,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
       );
     }
 
-    if (_hasError || _uiImage == null) {
+    if (_uiImage == null) { // GLITCH
       return Container(
         color: getBackgroundColor(backgroundColor),
         height: placeholderHeight,
@@ -429,6 +450,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
       );
     }
 
+    if (_uiRectGlitch != null) return _sourceRectImageGlitch(); // GLITCH
     final Widget rawImage = RawImage(
       image: _uiImage,
       fit: widget.fit,

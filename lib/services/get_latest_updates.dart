@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/isolate_service_glitch.dart'; // GLITCH
 import 'package:mangayomi/eval/model/m_pages.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/providers/browse_state_provider.dart';
@@ -12,6 +13,7 @@ Future<MPages?> getLatestUpdates(
   Ref ref, {
   required Source source,
   required int page,
+  GlitchRequestCancellation? cancellation, // GLITCH
 }) async {
   if (source.name == "local" && source.lang == "") {
     return localSourcePage(
@@ -24,6 +26,7 @@ Future<MPages?> getLatestUpdates(
     );
   }
   return getIsolateService.get<MPages?>(
+    cancellation: cancellation, // GLITCH
     page: page,
     source: source,
     serviceType: 'getLatestUpdates',

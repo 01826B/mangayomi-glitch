@@ -33,9 +33,19 @@ webpki-roots = "1"
 # The sync host: device identities, a mutual-TLS server and a pinned client,
 # shared with the sync server.
 mangayomi_sync_host = { path = "sync_host" }
+# GLITCH
+tract-onnx = "=0.22.1"
+tract-linalg = { version = "=0.22.1", features = ["multithread-mm"] }
+boringtun = { version = "=0.7.1", default-features = false }
+tokio-smoltcp = { version = "=0.7.0", default-features = false, features = ["proto-ipv4", "proto-ipv6"] }
+base64 = "0.22.1"
+futures-sink = "0.3.31"
 
 [workspace]
 members = [".", "sync_host"]
+
+[build-dependencies]
+cc = "1"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/extensions_backup_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/glitch_settings_backup_glitch.dart'; // GLITCH
 import 'dart:convert';
 import 'dart:io';
 
@@ -124,6 +126,7 @@ Future<String> writeMangayomiBackupZip({
   if (list.contains(6)) {
     final res = settingsRepository.getAll().map((e) => e.toJson()).toList();
     datas.addAll({"settings": res});
+    datas.addAll({"glitch": await backupGlitchSettingsGlitch()}); // GLITCH
   } else {
     final setting = Settings()..themeIsDark = isTv;
     datas.addAll({
@@ -147,6 +150,7 @@ Future<String> writeMangayomiBackupZip({
   if (list.contains(9)) {
     final res = sourceRepository.getAll().map((e) => e.toJson()).toList();
     datas.addAll({"extensions": res});
+    datas["extension_repositories"] = backupExtensionRepositoriesGlitch(settingsRepository.current); // GLITCH
   }
   if (list.contains(10)) {
     final res = customButtonRepository.getAll().map((e) => e.toJson()).toList();

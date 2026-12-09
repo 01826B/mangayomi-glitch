@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/utils/toast_leading_glitch.dart'; // GLITCH
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -916,14 +917,17 @@ void Function() botToast(
   int maxLines = 6,
   VoidCallback? onDetails,
   String? detailsLabel,
+  Widget? leading, // GLITCH
   ShioriToastTone? tone,
   List<ShioriToastAction> actions = const [],
 }) {
   final context = navigatorKey.currentState?.context;
+  if (!onlyOne) BotToast.removeAll(BotToast.notificationKey); // GLITCH
   return BotToast.showCustomNotification(
     onlyOne: onlyOne,
     dismissDirections: dismissDirections,
-    align: Alignment(alignX, alignY),
+    align: Alignment(alignX, alignY).toastGlitch, // GLITCH
+    wrapToastAnimation: toastLiftGlitch(alignY), // GLITCH
     duration: Duration(seconds: second),
     animationDuration: Duration(milliseconds: animationDuration),
     animationReverseDuration: Duration(milliseconds: animationDuration),
@@ -936,6 +940,7 @@ void Function() botToast(
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: ShioriSpace.s16),
         child: ShioriToastCard(
+          leading: leading ?? toastAppIconGlitch(context), // GLITCH
           message: title,
           fontSize: fontSize,
           maxLines: maxLines,

@@ -187,6 +187,27 @@ final catalogue = <WidgetbookNode>[
         useCases: [WidgetbookUseCase(name: 'Actions', builder: _menu)],
       ),
       WidgetbookComponent(
+        name: 'ShioriReaderBoundary',
+        useCases: [
+          WidgetbookUseCase(
+            name: 'Preparation',
+            builder: (_) => const ShioriReaderBoundary(
+              label: 'Next chapter',
+              loading: true,
+            ),
+          ),
+          WidgetbookUseCase(
+            name: 'Retry',
+            builder: (_) => ShioriReaderBoundary(
+              label: 'Previous chapter',
+              error: 'Could not load the chapter.',
+              retryLabel: 'Retry',
+              onRetry: () {},
+            ),
+          ),
+        ],
+      ),
+      WidgetbookComponent(
         name: 'ShioriLoading',
         useCases: [
           WidgetbookUseCase(name: 'Sizes', builder: _loading),

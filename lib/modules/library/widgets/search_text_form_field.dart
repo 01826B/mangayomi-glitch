@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/widgets/text_field_focus_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/hangul_keyboard_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
@@ -25,7 +27,7 @@ class SeachFormTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = l10nLocalizations(context)!;
     return Flexible(
-      child: TextFormField(
+      child: HangulKeyboardGlitch(controller: controller, onChanged: onChanged, child: AutofocusGlitch(enabled: autofocus, child: TextFormField( // GLITCH
         autofocus: autofocus,
         focusNode: focusNode,
         controller: controller,
@@ -53,7 +55,7 @@ class SeachFormTextField extends StatelessWidget {
           focusedBorder: const OutlineInputBorder(borderSide: BorderSide.none),
           border: const OutlineInputBorder(borderSide: BorderSide.none),
         ),
-      ),
+      ))), // GLITCH
     );
   }
 }

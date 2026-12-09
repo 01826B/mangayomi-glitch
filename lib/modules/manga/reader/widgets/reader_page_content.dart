@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/reader_motion_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,7 +43,7 @@ class ReaderPageContent extends ConsumerWidget {
 
   /// The page currently shown by the paged PageView, for the single-page
   /// branch's `isVisible` check.
-  final int currentPageViewIndex;
+  final ValueListenable<int?> currentPageViewIndex; // GLITCH
 
   /// Total pages as seen by the page-view controller (halved in double-page
   /// mode) - depends on state (double-page toggle, singleFirst setting) that
@@ -179,12 +181,11 @@ class ReaderPageContent extends ConsumerWidget {
               // Builds the spread on either side too, so it decodes while this
               // one is read, as single pages do below.
               allowImplicitScrolling: true,
+              pageSnapping: false, // GLITCH
               controller: extendedController,
               scrollDirection: scrollDirection,
               reverse: isReverseHorizontal,
-              physics: isCurrentPageZoomed
-                  ? const NeverScrollableScrollPhysics()
-                  : const ClampingScrollPhysics(),
+              physics: GlitchReaderMotion.pagePhysics(zoomed: isCurrentPageZoomed), // GLITCH
               itemBuilder: (context, index) {
                 final singleFirst = ref.watch(
                   doublePageSingleFirstPageStateProvider,
@@ -242,27 +243,27 @@ class ReaderPageContent extends ConsumerWidget {
               // only as it slid into view, every page showed its loading
               // ring, prefetched or not.
               allowImplicitScrolling: true,
+              pageSnapping: false, // GLITCH
               controller: extendedController,
               scrollDirection: scrollDirection,
               reverse: isReverseHorizontal,
-              physics: isCurrentPageZoomed
-                  ? const NeverScrollableScrollPhysics()
-                  : const ClampingScrollPhysics(),
+              physics: GlitchReaderMotion.pagePhysics(zoomed: isCurrentPageZoomed), // GLITCH
               itemBuilder: (BuildContext context, int index) {
                 final page = pages[index];
-                return ReaderPagedItem(
+                Widget itemGlitch(int? visibleIndex) => ReaderPagedItem( // GLITCH
                   key: ValueKey('paged-${page.widgetKey(index)}'),
                   index: index,
                   page: page,
                   chapter: chapter,
                   pageController: extendedController,
                   controller: pageControllerFor(index),
-                  isVisible: index == currentPageViewIndex,
+                  isVisible: index == visibleIndex, // GLITCH
                   backgroundColor: backgroundColor,
                   onFailedToLoadImage: onFailedToLoadImage,
                   onWidePage: onWidePage,
                   onWideSinglePageLoaded: onWideSinglePageLoaded,
                 );
+                return ValueListenableBuilder<int?>(valueListenable: currentPageViewIndex, builder: (_, visibleIndex, _) => itemGlitch(visibleIndex)); // GLITCH
               },
               itemCount: pages.length,
               onPageChanged: onPageChanged,

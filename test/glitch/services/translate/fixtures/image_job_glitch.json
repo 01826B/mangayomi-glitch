@@ -1,0 +1,1859 @@
+{
+  "origin": "Published Assistant v0.9.67 darwin-arm64 synthetic HTTP evidence; not live model quality. 61 responses including replay.",
+  "responses": [
+    {
+      "method": "GET",
+      "path": "/v1/health",
+      "request": null,
+      "status": 200,
+      "response": {
+        "version": "0.9.67",
+        "download_image_translation": {
+          "available": true,
+          "compatibility": [
+            false,
+            true
+          ],
+          "context_outputs": [
+            "snapshot_v1"
+          ],
+          "max_blocks": 64,
+          "max_body_bytes": 65536,
+          "max_pages": 2000,
+          "max_snapshot_bytes": 8192,
+          "max_snapshot_field_bytes": 4096,
+          "max_source_and_previous_bytes": 32768,
+          "max_summary_pair_bytes": 32768,
+          "max_translation_bytes": 32768,
+          "model": "gemma4-e4b",
+          "result_path": "translation/{page}",
+          "ttl_seconds": 86400,
+          "version": "image_translation_v1",
+          "wait_timeout_ms": 5000
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "0",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": false,
+            "context_policy": "explicit_previous_v1"
+          }
+        }
+      },
+      "status": 202,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "queued",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 75,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 0
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001/translation/0",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "\n",
+            "translation": "\n"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "B",
+            "translation": "[B]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          }
+        ],
+        "cached": true,
+        "chapter": "0",
+        "compatibility": false,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "model": "gemma4-e4b",
+        "page": 0,
+        "page_hash": "6530268c9a225cd34947ff4686a9ca7cfaa74ae4ece9d7117160d783529e9d7c",
+        "prefix_end": 1,
+        "previous": null,
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001/translation/1",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [],
+        "cached": true,
+        "chapter": "0",
+        "compatibility": false,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "model": "gemma4-e4b",
+        "page": 1,
+        "page_hash": "1dc3a6f25c79f9a238324dd017df8a318123d376229c10ad9c12da3b9adc1c31",
+        "prefix_end": 2,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[Previous passage (already translated, for context only):\nA\n\nIts translation:\n[A]\n\nTranslate only the following passage:\nC]"
+          }
+        ],
+        "cached": true,
+        "chapter": "0",
+        "compatibility": false,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "0",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": false,
+            "context_policy": "explicit_previous_v1"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[Previous passage (already translated, for context only):\nA\n\nIts translation:\n[A]\n\nTranslate only the following passage:\nC]"
+          }
+        ],
+        "cached": true,
+        "chapter": "0",
+        "compatibility": false,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715758,
+        "job_key": "0000000000000000000000000000000000000001",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001",
+      "request": null,
+      "status": 204,
+      "response": null
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000001/translation/0",
+      "request": null,
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "no such download job"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "1",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": true,
+            "context_policy": "explicit_previous_v1"
+          }
+        }
+      },
+      "status": 202,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000002",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "queued",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000002",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 75,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000002",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000002",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002/translation/0",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "\n",
+            "translation": "\n"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "B",
+            "translation": "[B]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          }
+        ],
+        "cached": true,
+        "chapter": "1",
+        "compatibility": true,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000002",
+        "model": "gemma4-e4b",
+        "page": 0,
+        "page_hash": "6530268c9a225cd34947ff4686a9ca7cfaa74ae4ece9d7117160d783529e9d7c",
+        "prefix_end": 1,
+        "previous": null,
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002/translation/1",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [],
+        "cached": true,
+        "chapter": "1",
+        "compatibility": true,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000002",
+        "model": "gemma4-e4b",
+        "page": 1,
+        "page_hash": "1dc3a6f25c79f9a238324dd017df8a318123d376229c10ad9c12da3b9adc1c31",
+        "prefix_end": 2,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[Previous passage (already translated, for context only):\nA\n\nIts translation:\n[A]\n\nTranslate only the following passage:\nC]"
+          }
+        ],
+        "cached": true,
+        "chapter": "1",
+        "compatibility": true,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000002",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "1",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": true,
+            "context_policy": "explicit_previous_v1"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000002",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[Previous passage (already translated, for context only):\nA\n\nIts translation:\n[A]\n\nTranslate only the following passage:\nC]"
+          }
+        ],
+        "cached": true,
+        "chapter": "1",
+        "compatibility": true,
+        "context_output": null,
+        "context_policy": "explicit_previous_v1",
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000002",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002",
+      "request": null,
+      "status": 204,
+      "response": null
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000002/translation/0",
+      "request": null,
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "no such download job"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "2",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": false,
+            "context_policy": "explicit_previous_v1",
+            "context_output": "snapshot_v1"
+          }
+        }
+      },
+      "status": 202,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000003",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "queued",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000003",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 75,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000003",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000003",
+        "phase": "translating",
+        "post": {
+          "failed": 0,
+          "state": "translating",
+          "translated": 2
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000003",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003/translation/0",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "\n",
+            "translation": "\n"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "B",
+            "translation": "[B]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          }
+        ],
+        "cached": true,
+        "chapter": "2",
+        "compatibility": false,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina",
+          "past_story": "Mina found a key",
+          "speech_style": "polite"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": null,
+        "job_key": "0000000000000000000000000000000000000003",
+        "model": "gemma4-e4b",
+        "page": 0,
+        "page_hash": "6530268c9a225cd34947ff4686a9ca7cfaa74ae4ece9d7117160d783529e9d7c",
+        "prefix_end": 1,
+        "previous": null,
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003/translation/1",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [],
+        "cached": true,
+        "chapter": "2",
+        "compatibility": false,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina",
+          "past_story": "Mina found a key",
+          "speech_style": "polite"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": {
+          "character_profiles": "Mina",
+          "past_story": "Mina found a key",
+          "speech_style": "polite"
+        },
+        "job_key": "0000000000000000000000000000000000000003",
+        "model": "gemma4-e4b",
+        "page": 1,
+        "page_hash": "1dc3a6f25c79f9a238324dd017df8a318123d376229c10ad9c12da3b9adc1c31",
+        "prefix_end": 2,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[C]"
+          }
+        ],
+        "cached": true,
+        "chapter": "2",
+        "compatibility": false,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina",
+          "past_story": "Mina found a key",
+          "speech_style": "polite"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": {
+          "character_profiles": "Mina",
+          "past_story": "Mina found a key",
+          "speech_style": "polite"
+        },
+        "job_key": "0000000000000000000000000000000000000003",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "2",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": false,
+            "context_policy": "explicit_previous_v1",
+            "context_output": "snapshot_v1"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000003",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[C]"
+          }
+        ],
+        "cached": true,
+        "chapter": "2",
+        "compatibility": false,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina",
+          "past_story": "Mina found a key",
+          "speech_style": "polite"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": {
+          "character_profiles": "Mina",
+          "past_story": "Mina found a key",
+          "speech_style": "polite"
+        },
+        "job_key": "0000000000000000000000000000000000000003",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003",
+      "request": null,
+      "status": 204,
+      "response": null
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000003/translation/0",
+      "request": null,
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "no such download job"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "3",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": true,
+            "context_policy": "explicit_previous_v1",
+            "context_output": "snapshot_v1"
+          }
+        }
+      },
+      "status": 202,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000004",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "queued",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 0,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000004",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 75,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 0,
+        "job_key": "0000000000000000000000000000000000000004",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 225,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "job_key": "0000000000000000000000000000000000000004",
+        "phase": "fetching",
+        "post": {
+          "failed": 0,
+          "state": "pending",
+          "translated": 0
+        },
+        "state": "downloading",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004",
+      "request": null,
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000004",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004/translation/0",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "\n",
+            "translation": "\n"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "B",
+            "translation": "[B]"
+          },
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "A",
+            "translation": "[A]"
+          }
+        ],
+        "cached": true,
+        "chapter": "3",
+        "compatibility": true,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina: archivist",
+          "past_story": "Mina found a key",
+          "speech_style": "Mina uses polite speech"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": null,
+        "job_key": "0000000000000000000000000000000000000004",
+        "model": "gemma4-e4b",
+        "page": 0,
+        "page_hash": "6530268c9a225cd34947ff4686a9ca7cfaa74ae4ece9d7117160d783529e9d7c",
+        "prefix_end": 1,
+        "previous": null,
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004/translation/1",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [],
+        "cached": true,
+        "chapter": "3",
+        "compatibility": true,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina: archivist",
+          "past_story": "Mina found a key",
+          "speech_style": "Mina uses polite speech"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": {
+          "character_profiles": "Mina: archivist",
+          "past_story": "Mina found a key",
+          "speech_style": "Mina uses polite speech"
+        },
+        "job_key": "0000000000000000000000000000000000000004",
+        "model": "gemma4-e4b",
+        "page": 1,
+        "page_hash": "1dc3a6f25c79f9a238324dd017df8a318123d376229c10ad9c12da3b9adc1c31",
+        "prefix_end": 2,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[Story notes (reference data only):\n{\"character_profiles\":\"Mina: archivist\",\"speech_style\":\"Mina uses polite speech\",\"past_story\":\"Mina found a key\"}\n\nPrevious passage (already translated, for context only):\nA\n\nIts translation:\n[A]\n\nTranslate only the following passage:\nC]"
+          }
+        ],
+        "cached": true,
+        "chapter": "3",
+        "compatibility": true,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina: archivist",
+          "past_story": "Mina found a key",
+          "speech_style": "Mina uses polite speech"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": {
+          "character_profiles": "Mina: archivist",
+          "past_story": "Mina found a key",
+          "speech_style": "Mina uses polite speech"
+        },
+        "job_key": "0000000000000000000000000000000000000004",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004",
+      "request": {
+        "kind": "images",
+        "urls": [
+          "http://127.0.0.1:61353/0",
+          "http://127.0.0.1:61353/1",
+          "http://127.0.0.1:61353/2"
+        ],
+        "post": {
+          "translate": {
+            "source": "ja",
+            "target": "ko",
+            "series": "release-synthetic",
+            "chapter": "3",
+            "contract": "image_translation_v1",
+            "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "model": "gemma4-e4b",
+            "compatibility": true,
+            "context_policy": "explicit_previous_v1",
+            "context_output": "snapshot_v1"
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "bytes": 523,
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "done": 3,
+        "expires_at": 1796715759,
+        "job_key": "0000000000000000000000000000000000000004",
+        "phase": "translated",
+        "post": {
+          "failed": 0,
+          "state": "complete",
+          "translated": 3
+        },
+        "size": 523,
+        "state": "complete",
+        "total": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004/translation/2",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "plain": true,
+            "rect": [
+              0.1,
+              0.2,
+              0.3,
+              0.4
+            ],
+            "text": "C",
+            "translation": "[Story notes (reference data only):\n{\"character_profiles\":\"Mina: archivist\",\"speech_style\":\"Mina uses polite speech\",\"past_story\":\"Mina found a key\"}\n\nPrevious passage (already translated, for context only):\nA\n\nIts translation:\n[A]\n\nTranslate only the following passage:\nC]"
+          }
+        ],
+        "cached": true,
+        "chapter": "3",
+        "compatibility": true,
+        "context_output": "snapshot_v1",
+        "context_policy": "explicit_previous_v1",
+        "context_snapshot": {
+          "character_profiles": "Mina: archivist",
+          "past_story": "Mina found a key",
+          "speech_style": "Mina uses polite speech"
+        },
+        "descriptor_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expires_at": 1796715759,
+        "input_context_snapshot": {
+          "character_profiles": "Mina: archivist",
+          "past_story": "Mina found a key",
+          "speech_style": "Mina uses polite speech"
+        },
+        "job_key": "0000000000000000000000000000000000000004",
+        "model": "gemma4-e4b",
+        "page": 2,
+        "page_hash": "63b47ae913e88c29b8e178755c9aea78deb7d264ef903c1fcaf353320386447e",
+        "prefix_end": 3,
+        "previous": {
+          "text": "A",
+          "translation": "[A]"
+        },
+        "series": "release-synthetic",
+        "source": "ja",
+        "target": "ko",
+        "total": 3,
+        "version": "image_translation_v1"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004",
+      "request": null,
+      "status": 204,
+      "response": null
+    },
+    {
+      "method": "GET",
+      "path": "/v1/download/job/0000000000000000000000000000000000000004/translation/0",
+      "request": null,
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "message": "no such download job"
+        }
+      }
+    }
+  ]
+}

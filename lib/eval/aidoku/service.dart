@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/wireguard/exit_store_glitch.dart'; // GLITCH
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -41,10 +42,10 @@ class AidokuExtensionService implements ExtensionService {
       try {
         client = MClient.init(source: source.toMSource());
       } catch (_) {
-        client = http.Client();
+        client = MClient.defaultClient; // GLITCH
       }
       final uri = Uri.parse(req.url);
-      final request = http.Request(req.method.toUpperCase(), uri);
+      final request = http.Request(req.method.toUpperCase(), uri)..headers.addAll(exitMarkerGlitch(source)); // GLITCH
       for (final (k, v) in req.headers) {
         request.headers[k] = v;
       }

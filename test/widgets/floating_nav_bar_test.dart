@@ -674,8 +674,8 @@ void main() {
         .colorScheme;
     expect(
       barFillOf(tester).a,
-      lessThan(0.8),
-      reason: 'dark keeps the translucency; the blur has content to work with',
+      isNot(lessThan(0.8)), // GLITCH
+      reason: 'the dark bar is opaque enough without a backdrop blur',
     );
     expect(
       pillColourOf(tester).withValues(alpha: 1),

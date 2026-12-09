@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/modules/reader_common/widgets/l_shaped_navigation_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/widgets/both_edges_navigation_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:shiori/shiori.dart';
@@ -52,6 +54,12 @@ class ReaderNavigationOverlay extends StatelessWidget {
         children: [
           Positioned.fill(
             child: switch (navigationLayout) {
+              bothEdgesNavigationGlitch => BothEdgesNavigationGlitch( // GLITCH
+                next: _zone(_nextColor, _nextText),
+                previous: _zone(_prevColor, _prevText),
+                menu: _zone(_menuColor, _menuText),
+                invertVertical: _shouldInvertVertical,
+              ),
               1 => _buildLShaped(),
               2 => _buildKindle(),
               3 => _buildEdge(),
@@ -117,42 +125,12 @@ class ReaderNavigationOverlay extends StatelessWidget {
   }
 
   Widget _buildLShaped() {
-    final leftAction = (_shouldInvertHorizontal ^ _shouldInvertVertical)
-        ? _nextText
-        : _prevText;
-    final leftColor = (_shouldInvertHorizontal ^ _shouldInvertVertical)
-        ? _nextColor
-        : _prevColor;
-
-    final rightAction = (_shouldInvertHorizontal ^ _shouldInvertVertical)
-        ? _prevText
-        : _nextText;
-    final rightColor = (_shouldInvertHorizontal ^ _shouldInvertVertical)
-        ? _prevColor
-        : _nextColor;
-
-    return Column(
-      children: [
-        Expanded(
-          flex: 1,
-          child: Row(
-            children: [
-              Expanded(flex: 1, child: _zone(leftColor, leftAction)),
-              Expanded(flex: 2, child: _zone(_menuColor, _menuText)),
-            ],
-          ),
-        ),
-        Expanded(flex: 2, child: _zone(_menuColor, _menuText)),
-        Expanded(
-          flex: 1,
-          child: Row(
-            children: [
-              Expanded(flex: 2, child: _zone(_menuColor, _menuText)),
-              Expanded(flex: 1, child: _zone(rightColor, rightAction)),
-            ],
-          ),
-        ),
-      ],
+    final leading = _shouldInvertVertical ? _rightZone : _leftZone; // GLITCH
+    final trailing = _shouldInvertVertical ? _leftZone : _rightZone;
+    return LShapedNavigationGlitch(
+      leading: _zone(leading.$1, leading.$2),
+      trailing: _zone(trailing.$1, trailing.$2),
+      menu: _zone(_menuColor, _menuText),
     );
   }
 

@@ -1230,7 +1230,7 @@ class Settings {
     hideNotificationContent = json['hideNotificationContent'];
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includePerMangaListsGlitch = true}) => { // GLITCH
     'updatedAt': updatedAt,
     'animatePageTransitions': animatePageTransitions,
     'animeDisplayType': animeDisplayType.index,
@@ -1247,16 +1247,16 @@ class Settings {
     'lastAutoLibraryUpdate': lastAutoLibraryUpdate,
     'autoLibraryUpdateWifiOnly': autoLibraryUpdateWifiOnly,
     'backgroundColor': backgroundColor.index,
-    'chapterFilterBookmarkedList': chapterFilterBookmarkedList
+    'chapterFilterBookmarkedList': (includePerMangaListsGlitch ? chapterFilterBookmarkedList : null) // GLITCH
         ?.map((v) => v.toJson())
         .toList(),
-    'chapterFilterDownloadedList': chapterFilterDownloadedList
+    'chapterFilterDownloadedList': (includePerMangaListsGlitch ? chapterFilterDownloadedList : null) // GLITCH
         ?.map((v) => v.toJson())
         .toList(),
-    'chapterFilterUnreadList': chapterFilterUnreadList
+    'chapterFilterUnreadList': (includePerMangaListsGlitch ? chapterFilterUnreadList : null) // GLITCH
         ?.map((v) => v.toJson())
         .toList(),
-    'chapterPageIndexList': chapterPageIndexList
+    'chapterPageIndexList': (includePerMangaListsGlitch ? chapterPageIndexList : null) // GLITCH
         ?.map((v) => v.toJson())
         .toList(),
     'enableLogs': enableLogs,
@@ -1316,7 +1316,7 @@ class Settings {
     'deleteDownloadAfterReading': deleteDownloadAfterReading,
     'scaleType': scaleType.index,
     'showPagesNumber': showPagesNumber,
-    'sortChapterList': sortChapterList?.map((v) => v.toJson()).toList(),
+    'sortChapterList': (includePerMangaListsGlitch ? sortChapterList : null)?.map((v) => v.toJson()).toList(), // GLITCH
     'autoScrollPages': autoScrollPages?.map((v) => v.toJson()).toList(),
     'sortLibraryAnime': sortLibraryAnime?.toJson(),
     'sortLibraryManga': sortLibraryManga?.toJson(),

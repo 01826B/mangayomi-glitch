@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:isar_community/isar.dart';
@@ -121,18 +122,18 @@ class HistoryRepository {
   Future<void> save(History history) => dbWriteQueue.run(() {
     isar.writeTxnSync(() {
       history.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      isar.historys.putSync(history);
+      isar.historys.liveGlitch.putSync(history);
       history.chapter.saveSync();
     });
   });
 
   Future<void> deleteAll(List<int> ids) =>
-      dbWriteQueue.run(() => isar.writeTxn(() => isar.historys.deleteAll(ids)));
+      dbWriteQueue.run(() => isar.writeTxn(() => isar.historys.liveGlitch.deleteAll(ids)));
 
   Future<void> delete(int id) => dbWriteQueue.run(() {
     isar.writeTxnSync(() {
       final clientId = isar.historys.getSync(id)?.clientId;
-      isar.historys.deleteSync(id);
+      isar.historys.liveGlitch.deleteSync(id);
       changedPartRepository.recordIfSyncOn(
         ActionType.removeHistory,
         id,
@@ -146,18 +147,18 @@ class HistoryRepository {
   // Sync primitives below are for callers already inside a write transaction
   // opened by transaction()/writeTransaction() — they don't queue on their own.
 
-  void deleteSync(int id) => isar.historys.deleteSync(id);
+  void deleteSync(int id) => isar.historys.liveGlitch.deleteSync(id);
 
-  void putSync(History history) => isar.historys.putSync(history);
+  void putSync(History history) => isar.historys.liveGlitch.putSync(history);
 
   void putAllSync(List<History> histories) =>
-      isar.historys.putAllSync(histories);
+      isar.historys.liveGlitch.putAllSync(histories);
 
-  void clearSync() => isar.historys.clearSync();
+  void clearSync() => isar.historys.liveGlitch.clearSync();
 
-  Future<int> putAsync(History history) => isar.historys.put(history);
+  Future<int> putAsync(History history) => isar.historys.liveGlitch.put(history);
 
-  Future<bool> deleteAsync(int id) => isar.historys.delete(id);
+  Future<bool> deleteAsync(int id) => isar.historys.liveGlitch.delete(id);
 
   // Escape hatch for history-rooted transactions too specific to name.
   Future<T> transaction<T>(FutureOr<T> Function() body) =>

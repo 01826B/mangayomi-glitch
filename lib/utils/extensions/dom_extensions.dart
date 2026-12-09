@@ -2,6 +2,9 @@ import 'package:html/dom.dart';
 import 'package:pseudom/pseudom.dart' as pseudom;
 import 'package:mangayomi/utils/reg_exp_matcher.dart';
 import 'package:xpath_selector_html_parser/xpath_selector_html_parser.dart';
+part '../../glitch/utils/dom_selector_cache_glitch.dart'; // GLITCH
+part '../../glitch/utils/dom_xpath_glitch.dart'; // GLITCH
+part '../../glitch/utils/dom_attr_glitch.dart'; // GLITCH
 
 void _initPseudoSelector() {
   (int, int) parseNth(String arg) {
@@ -290,9 +293,8 @@ String _fixSelector(String selector) {
 extension DocumentExtension on Document? {
   List<Element>? select(String selector) {
     try {
-      _initPseudoSelector();
       final dom = this?.documentElement;
-      return pseudom.parse(_fixSelector(selector)).select(dom!).toList();
+      return selectorGlitch(selector).select(dom!).toList(); // GLITCH
     } catch (e) {
       return null;
     }
@@ -300,9 +302,8 @@ extension DocumentExtension on Document? {
 
   Element? selectFirst(String selector) {
     try {
-      _initPseudoSelector();
       final dom = this?.documentElement;
-      return pseudom.parse(_fixSelector(selector)).selectFirst(dom!);
+      return selectorGlitch(selector).selectFirst(dom!); // GLITCH
     } catch (e) {
       return null;
     }
@@ -315,6 +316,8 @@ extension DocumentExtension on Document? {
   String? xpathFirst(String xpath) {
     final dom = this?.documentElement;
     if (dom == null) return null;
+    return xpathFirstGlitch(dom, xpath); // GLITCH
+    // ignore: dead_code
     var htmlXPath = HtmlXPath.node(dom);
     var query = htmlXPath.query(xpath);
     return query.attr;
@@ -323,6 +326,8 @@ extension DocumentExtension on Document? {
   List<String> xpath(String xpath) {
     final dom = this?.documentElement;
     if (dom == null) return [];
+    return xpathGlitch(dom, xpath); // GLITCH
+    // ignore: dead_code
     var htmlXPath = HtmlXPath.node(dom);
     var query = htmlXPath.query(xpath);
     if (query.nodes.length > 1) {
@@ -343,25 +348,23 @@ extension DocumentExtension on Document? {
 extension ElementtExtension on Element {
   List<Element>? select(String selector) {
     try {
-      _initPseudoSelector();
-      return pseudom
-          .parse(_fixSelector(selector))
-          .select(
-            parent!.nodes.firstWhere((element) => element == this) as Element,
-          )
-          .toList();
+      return selectorGlitch(selector).select(this).toList(); // GLITCH
     } catch (e) {
       return null;
     }
   }
 
   String? xpathFirst(String xpath) {
+    return xpathFirstGlitch(this, xpath); // GLITCH
+    // ignore: dead_code
     var htmlXPath = HtmlXPath.node(this);
     var query = htmlXPath.query(xpath);
     return query.attr;
   }
 
   List<String> xpath(String xpath) {
+    return xpathGlitch(this, xpath); // GLITCH
+    // ignore: dead_code
     var htmlXPath = HtmlXPath.node(this);
     var query = htmlXPath.query(xpath);
     if (query.nodes.length > 1) {
@@ -372,12 +375,7 @@ extension ElementtExtension on Element {
 
   Element? selectFirst(String selector) {
     try {
-      _initPseudoSelector();
-      return pseudom
-          .parse(_fixSelector(selector))
-          .selectFirst(
-            parent!.nodes.firstWhere((element) => element == this) as Element,
-          );
+      return selectorGlitch(selector).selectFirst(this); // GLITCH
     } catch (e) {
       return null;
     }
@@ -397,6 +395,8 @@ extension ElementtExtension on Element {
 
   String? get getSrc {
     try {
+      return attrValueGlitch(regSrcMatcher(outerHtml)); // GLITCH
+      // ignore: dead_code
       return regSrcMatcher(outerHtml);
     } catch (e) {
       return null;
@@ -405,6 +405,8 @@ extension ElementtExtension on Element {
 
   String? get getImg {
     try {
+      return attrValueGlitch(regImgMatcher(outerHtml)); // GLITCH
+      // ignore: dead_code
       return regImgMatcher(outerHtml);
     } catch (e) {
       return null;
@@ -413,6 +415,8 @@ extension ElementtExtension on Element {
 
   String? get getHref {
     try {
+      return attrValueGlitch(regHrefMatcher(outerHtml)); // GLITCH
+      // ignore: dead_code
       return regHrefMatcher(outerHtml);
     } catch (e) {
       return null;
@@ -421,6 +425,8 @@ extension ElementtExtension on Element {
 
   String? get getDataSrc {
     try {
+      return attrValueGlitch(regDataSrcMatcher(outerHtml)); // GLITCH
+      // ignore: dead_code
       return regDataSrcMatcher(outerHtml);
     } catch (e) {
       return null;

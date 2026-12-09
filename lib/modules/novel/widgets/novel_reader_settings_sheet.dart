@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/novel/novel_font_options_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -291,7 +292,7 @@ class _ReaderSettingsTabState extends ConsumerState<ReaderSettingsTab> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final option in novelReaderFontOptions)
+                for (final option in novelReaderFontOptionsGlitch(ref, novelReaderFontOptions)) // GLITCH
                   ChoiceChip(
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,

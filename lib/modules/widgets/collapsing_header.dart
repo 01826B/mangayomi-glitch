@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/widgets/collapse_room_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 
@@ -28,7 +29,7 @@ class CollapseOnScroll extends StatelessWidget {
       onNotification: (notification) {
         if (notification.metrics.axis != Axis.vertical) return false;
         if (accept != null && !accept!(notification)) return false;
-        collapsed.value = notification.metrics.pixels > threshold;
+        collapsed.value = collapseRoomGlitch(collapsed.value, notification.metrics, threshold); // GLITCH
         return false;
       },
       child: child,

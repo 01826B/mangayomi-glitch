@@ -19,10 +19,18 @@ class Download {
 
   bool? isStartDownload;
 
+  String? transferPlan; // GLITCH
+  String? phase;
+  int generation = 0;
+  int attempts = 0;
+  int retryAt = 0;
+  String? detail;
+
   final chapter = IsarLink<Chapter>();
 
   Download({
     this.id = 0,
+    this.generation = 0, // GLITCH
     required this.succeeded,
     required this.failed,
     required this.total,

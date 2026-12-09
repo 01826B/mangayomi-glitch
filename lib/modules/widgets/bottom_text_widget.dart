@@ -1,3 +1,4 @@
+import '../../glitch/modules/widgets/bottom_text_widget_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 
@@ -61,7 +62,7 @@ class BottomTextWidget extends StatelessWidget {
         text,
         style: tokens.text.card.copyWith(
           color: textColor ?? Colors.white,
-          shadows: const [Shadow(color: ShioriScrim.shadow, blurRadius: 3)],
+          shadows: coverTitleShadowsGlitch, // GLITCH
         ),
         maxLines: lines,
         overflow: TextOverflow.ellipsis,

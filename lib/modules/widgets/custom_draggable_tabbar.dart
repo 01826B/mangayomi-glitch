@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/widgets/tab_focus_glitch.dart'; // GLITCH
 import 'package:flutter/foundation.dart';
 
 import 'dart:ui' show lerpDouble;
@@ -153,6 +154,7 @@ class _TabbedSheetState extends State<_TabbedSheet>
               child: TabBar(
                 controller: _controller,
                 tabs: widget.tabs,
+                onFocusChange: tabFocusSelectsGlitch(_controller), // GLITCH
                 isScrollable: true,
                 tabAlignment: TabAlignment.center,
                 dividerColor: Colors.transparent,

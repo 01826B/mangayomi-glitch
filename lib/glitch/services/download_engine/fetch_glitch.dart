@@ -1,0 +1,230 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:http/http.dart';
+import 'package:mangayomi/services/download_manager/download_retry.dart';
+
+import 'package:mangayomi/glitch/models/download_job_glitch.dart';
+
+class DownloadFetchGlitch {
+  DownloadFetchGlitch(
+    this.client, {
+    required this.onCancel,
+    required this.cancelled,
+    this.attempts = 3,
+    this.stall = const Duration(seconds: 30),
+    this.pause = retryDelay,
+  });
+
+  final Client client;
+  final void Function() Function(void Function()) onCancel;
+  final bool Function() cancelled;
+  final int attempts;
+  final Duration stall;
+  final Duration Function(int attempt, {Duration? retryAfter}) pause;
+
+  Future<Uint8List> bytes(String url, Map<String, String>? headers) =>
+      _retry(() async {
+        final response = await _send(url, headers);
+        _status(response);
+        final body = BytesBuilder(copy: false);
+        await _pipe(response.stream, (chunk) {
+          body.add(chunk);
+          return null;
+        });
+        return body.takeBytes();
+      });
+
+  Future<void> file(
+    String url,
+    Map<String, String>? headers,
+    File target, {
+    void Function(int received, int? total)? onBytes,
+  }) => _retry(() => _file(url, headers, target, onBytes));
+
+  Future<void> _file(
+    String url,
+    Map<String, String>? headers,
+    File target,
+    void Function(int received, int? total)? onBytes,
+  ) async {
+    final part = File('${target.path}.part');
+    final meta = File('${part.path}.meta-glitch');
+    var offset = 0;
+    String? validator;
+    if (part.existsSync()) {
+      validator = _resumable(meta, url);
+      offset = validator == null ? 0 : part.lengthSync();
+    }
+    final response = await _send(url, {
+      ...?headers,
+      if (offset > 0) 'Range': 'bytes=$offset-',
+      if (offset > 0) 'If-Range': validator!,
+    });
+    if (offset > 0 && response.statusCode == 416) {
+      await _drain(response);
+      _remove(part);
+      _remove(meta);
+      throw const HttpException('Range not satisfiable');
+    }
+    _status(response);
+    final range = _range(response.headers['content-range']);
+    if (offset > 0 && (response.statusCode != 206 || range?.start != offset)) {
+      offset = 0;
+    }
+    final total = response.statusCode == 206
+        ? range?.total
+        : response.contentLength;
+    final fresh = response.headers['etag'] ?? response.headers['last-modified'];
+    await target.parent.create(recursive: true);
+    if (fresh != null && !fresh.startsWith('W/')) {
+      meta.writeAsStringSync(jsonEncode({'url': url, 'validator': fresh}));
+    } else {
+      _remove(meta);
+    }
+    final output = await part.open(
+      mode: offset > 0 ? FileMode.append : FileMode.write,
+    );
+    var received = offset;
+    try {
+      await _pipe(response.stream, (chunk) {
+        received += chunk.length;
+        onBytes?.call(received, total);
+        return output.writeFrom(chunk);
+      });
+    } finally {
+      await output.close();
+    }
+    if (received == 0 || (total != null && received != total)) {
+      throw const HttpException('Incomplete response');
+    }
+    await part.rename(target.path);
+    _remove(meta);
+  }
+
+  Future<T> _retry<T>(Future<T> Function() body) async {
+    for (var attempt = 1; ; attempt++) {
+      if (cancelled()) throw const DownloadCancelledGlitch();
+      try {
+        return await body();
+      } on DownloadFaultGlitch {
+        rethrow;
+      } catch (error) {
+        if (cancelled()) throw const DownloadCancelledGlitch();
+        final limited = error is RateLimitedException ? error : null;
+        if (attempt >= (limited == null ? attempts : rateLimitedAttempts)) {
+          rethrow;
+        }
+        await _sleep(pause(attempt, retryAfter: limited?.retryAfter));
+      }
+    }
+  }
+
+  Future<void> _sleep(Duration duration) {
+    final done = Completer<void>();
+    final timer = Timer(duration, done.complete);
+    final remove = onCancel(() {
+      timer.cancel();
+      if (!done.isCompleted) {
+        done.completeError(const DownloadCancelledGlitch());
+      }
+    });
+    return done.future.whenComplete(remove);
+  }
+
+  Future<StreamedResponse> _send(String url, Map<String, String>? headers) {
+    final request = Request('GET', Uri.parse(url))
+      ..headers.addAll({...?headers});
+    return client.send(request).timeout(stall);
+  }
+
+  void _status(StreamedResponse response) {
+    final status = response.statusCode;
+    if (status >= 200 && status < 300) return;
+    unawaited(_drain(response));
+    final limited = RateLimitedException.fromResponse(
+      status,
+      response.headers['retry-after'],
+    );
+    if (limited != null) throw limited;
+    if (status == 408 || status == 425 || status >= 500) {
+      throw HttpException('HTTP $status');
+    }
+    throw DownloadRetryGlitch('HTTP $status', refresh: true);
+  }
+
+  Future<void> _drain(StreamedResponse response) async {
+    try {
+      await response.stream.listen(null).cancel();
+    } catch (_) {}
+  }
+
+  Future<void> _pipe(
+    Stream<List<int>> stream,
+    Future<void>? Function(List<int>) add,
+  ) {
+    final done = Completer<void>();
+    late final StreamSubscription<List<int>> subscription;
+    Timer? timer;
+    void fail(Object error, [StackTrace? stack]) {
+      unawaited(subscription.cancel());
+      if (!done.isCompleted) done.completeError(error, stack);
+    }
+
+    void arm() {
+      timer?.cancel();
+      timer = Timer(stall, () => fail(TimeoutException('Download stalled')));
+    }
+
+    subscription = stream.listen(
+      (chunk) {
+        arm();
+        try {
+          final pending = add(chunk);
+          if (pending != null) {
+            subscription.pause(pending.catchError(fail));
+          }
+        } catch (error, stack) {
+          fail(error, stack);
+        }
+      },
+      onError: fail,
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+      cancelOnError: true,
+    );
+    final remove = onCancel(() => fail(const DownloadCancelledGlitch()));
+    arm();
+    return done.future.whenComplete(() {
+      timer?.cancel();
+      remove();
+    });
+  }
+
+  static String? _resumable(File meta, String url) {
+    try {
+      final map = jsonDecode(meta.readAsStringSync()) as Map;
+      final saved = Uri.parse(map['url'] as String);
+      final next = Uri.parse(url);
+      if (saved.host != next.host || saved.path != next.path) return null;
+      return map['validator'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static ({int start, int? total})? _range(String? header) {
+    final match = RegExp(r'bytes (\d+)-\d+/(\d+|\*)').firstMatch(header ?? '');
+    if (match == null) return null;
+    return (start: int.parse(match[1]!), total: int.tryParse(match[2]!));
+  }
+
+  static void _remove(File file) {
+    try {
+      if (file.existsSync()) file.deleteSync();
+    } catch (_) {}
+  }
+}

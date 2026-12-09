@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/dpad_scroll_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:mangayomi/modules/browse/sources/widgets/source_list_tile.dart';
@@ -130,7 +132,7 @@ class _MigrationScreenScreenState extends ConsumerState<MigrationScreen> {
               },
             )
           : Container(),
-    );
+    ).wrapGlitch((child) => DpadScrollGlitch(child: child)); // GLITCH
   }
 
   @override

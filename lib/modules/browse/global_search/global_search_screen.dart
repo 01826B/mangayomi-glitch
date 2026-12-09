@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/isolate_service_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/widgets/cover_image_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +21,6 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/services/fetch_gate.dart';
 import 'package:mangayomi/services/get_popular.dart';
 import 'package:mangayomi/services/search.dart';
-import 'package:mangayomi/utils/cached_network.dart';
 import 'package:mangayomi/utils/item_type_localization.dart';
 import 'package:mangayomi/utils/constant.dart';
 import 'package:mangayomi/utils/headers.dart';
@@ -283,6 +284,15 @@ class SourceSearchScreen extends ConsumerStatefulWidget {
 }
 
 class _SourceSearchScreenState extends ConsumerState<SourceSearchScreen> {
+  // GLITCH
+  final _requestCancellationGlitch = GlitchRequestCancellation();
+
+  @override
+  void dispose() {
+    _requestCancellationGlitch.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -309,11 +319,12 @@ class _SourceSearchScreenState extends ConsumerState<SourceSearchScreen> {
       // page, without inventing a heavier request just for this screen.
       pages = widget.query.trim().isEmpty
           ? await ref.read(
-              getPopularProvider(source: widget.source, page: 1).future,
+              getPopularProvider(source: widget.source, page: 1, cancellation: _requestCancellationGlitch).future, // GLITCH
             )
           : await ref.read(
               searchProvider(
                 source: widget.source,
+                cancellation: _requestCancellationGlitch, // GLITCH
                 page: 1,
                 query: widget.query,
                 filterList: const [],
@@ -599,7 +610,7 @@ class _MangaGlobalImageCardState extends ConsumerState<MangaGlobalImageCard>
                                 borderRadius: BorderRadius.circular(
                                   ShioriShape.cover,
                                 ),
-                                child: cachedNetworkImage(
+                                child: cachedCoverImageGlitch( // GLITCH
                                   headers: ref.watch(
                                     headersProvider(
                                       source: widget.source.name!,

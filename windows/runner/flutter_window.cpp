@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "upscale_shutdown_glitch.h"  // GLITCH
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -43,6 +44,8 @@ void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
+
+  ShutdownUpscaleGlitch();  // GLITCH
 
   Win32Window::OnDestroy();
 }

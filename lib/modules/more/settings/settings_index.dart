@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/more/settings/settings_index_glitch.dart'; // GLITCH
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 
 /// One setting, or settings screen, that the search in Settings can find.
@@ -27,6 +28,7 @@ class SettingsEntry {
 /// once it is listed here. test/modules/more/settings_index_test.dart checks
 /// that every route still exists.
 final settingsIndex = <SettingsEntry>[
+  ...settingsIndexGlitch, // GLITCH
   SettingsEntry(
     title: (l) => l.general,
     subtitle: null,

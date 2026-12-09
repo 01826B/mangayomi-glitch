@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- GLITCH -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- GLITCH -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Scans the QR code another of your devices shows, to sync with it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -19,16 +25,18 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<!-- GLITCH -->
 	<key>CFBundleDisplayName</key>
-	<string>Mangayomi</string>
+	<string>Mangayomi Glitch</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<!-- GLITCH -->
 	<key>CFBundleName</key>
-	<string>mangayomi</string>
+	<string>mangayomi-glitch</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -45,6 +53,21 @@
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
+		<!-- GLITCH -->
+		<string>processing</string>
+	</array>
+	<!-- GLITCH -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*</string>
+	</array>
+	<!-- GLITCH -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Chromecast 기기를 찾아 만화와 영상을 전송합니다.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_googlecast._tcp</string>
+		<string>_0A223E0D._googlecast._tcp</string>
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Mangayomi needs to authenticate using Face ID.</string>
@@ -86,8 +109,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- GLITCH -->
 	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
+	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>UIFileSharingEnabled</key>

@@ -1,0 +1,22 @@
+{
+  "Ass.framework": "Upstream prebuilt package has no dSYM",
+  "Avcodec.framework": "Upstream prebuilt package has no dSYM",
+  "Avfilter.framework": "Upstream prebuilt package has no dSYM",
+  "Avformat.framework": "Upstream prebuilt package has no dSYM",
+  "Avutil.framework": "Upstream prebuilt package has no dSYM",
+  "Dav1d.framework": "Upstream prebuilt package has no dSYM",
+  "Freetype.framework": "Upstream prebuilt package has no dSYM",
+  "Fribidi.framework": "Upstream prebuilt package has no dSYM",
+  "Harfbuzz.framework": "Upstream prebuilt package has no dSYM",
+  "Libmtorrentserver.framework": "Legacy binary has no preserved matching dSYM",
+  "Lua.framework": "Upstream prebuilt package has no dSYM",
+  "Mbedcrypto.framework": "Upstream prebuilt package has no dSYM",
+  "Mbedtls.framework": "Upstream prebuilt package has no dSYM",
+  "Mbedx509.framework": "Upstream prebuilt package has no dSYM",
+  "Mpv.framework": "Upstream prebuilt package has no dSYM",
+  "Png16.framework": "Upstream prebuilt package has no dSYM",
+  "Swresample.framework": "Upstream prebuilt package has no dSYM",
+  "Swscale.framework": "Upstream prebuilt package has no dSYM",
+  "Uchardet.framework": "Upstream prebuilt package has no dSYM",
+  "Xml2.framework": "Upstream prebuilt package has no dSYM"
+}

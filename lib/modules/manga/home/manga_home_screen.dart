@@ -1,3 +1,7 @@
+import 'package:mangayomi/utils/error_toast.dart'; // GLITCH
+import 'package:mangayomi/services/isolate_service.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/isolate_service_glitch.dart'; // GLITCH
+import 'package:mangayomi/utils/headers.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -39,11 +43,14 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 import 'package:mangayomi/modules/widgets/tv_menu.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 
+part '../../../glitch/modules/manga/home/manga_home_glitch.dart'; // GLITCH
+
 class MangaHomeScreen extends ConsumerStatefulWidget {
   final Source source;
   final bool isSearch;
   final bool isLatest;
   final String query;
+  final List<dynamic>? initialFiltersGlitch; // GLITCH
 
   /// A genre to browse: picked in the source's filters when it has that one,
   /// searched for as text otherwise.
@@ -54,6 +61,7 @@ class MangaHomeScreen extends ConsumerStatefulWidget {
     this.isSearch = false,
     this.isLatest = false,
     this.genre,
+    this.initialFiltersGlitch, // GLITCH
     super.key,
   });
 
@@ -67,7 +75,7 @@ class TypeMangaSelector {
   TypeMangaSelector(this.icon, this.title);
 }
 
-class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
+class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> with _BrowseMetadataStateGlitch { // GLITCH
   bool _isLoading = false;
   final ScrollController _scrollController = ScrollController();
   int _fullDataLength = 50;
@@ -94,6 +102,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
   }
 
   Future<MPages?> _loadMore() async {
+    final staleGlitch = listingGuardGlitch(); // GLITCH
     MPages? mangaRes;
     if (_isLoading) {
       if (source.isFullData!) {
@@ -102,16 +111,17 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
       } else {
         if (_selectedIndex == 0 && !_isSearch && _query.isEmpty) {
           mangaRes = await ref.read(
-            getPopularProvider(source: source, page: _page + 1).future,
+            getPopularProvider(source: source, cancellation: listingCancellationGlitch, page: _page + 1).future, // GLITCH
           );
         } else if (_selectedIndex == 1 && !_isSearch && _query.isEmpty) {
           mangaRes = await ref.read(
-            getLatestUpdatesProvider(source: source, page: _page + 1).future,
+            getLatestUpdatesProvider(source: source, cancellation: listingCancellationGlitch, page: _page + 1).future, // GLITCH
           );
         } else if (_selectedIndex == 2 && (_isSearch && _query.isNotEmpty) ||
             _isFiltering) {
           mangaRes = await ref.read(
             searchProvider(
+              cancellation: listingCancellationGlitch, // GLITCH
               source: source,
               query: _query,
               page: _page + 1,
@@ -120,6 +130,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
           );
         }
       }
+      if (staleGlitch(mangaRes)) return null; // GLITCH
       if (mangaRes!.list.isNotEmpty) {
         if (mounted) {
           setState(() {
@@ -184,6 +195,8 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
           !_isLoading &&
           !(_getManga?.isLoading ?? false)) {
         setState(() => _isLoading = true);
+        return unawaited(loadMoreGlitch(setState, context)); // GLITCH
+        // ignore: dead_code
         _loadMore().then((value) {
           if (mounted && value != null) {
             setState(() {
@@ -220,6 +233,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
         _isFiltering) {
       ref.invalidate(
         searchProvider(
+          cancellation: listingCancellationGlitch, // GLITCH
           source: source,
           query: _query,
           page: 1,
@@ -227,13 +241,14 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
         ),
       );
     } else if (_selectedIndex == 1 && !_isSearch && _query.isEmpty) {
-      ref.invalidate(getLatestUpdatesProvider(source: source, page: 1));
+      ref.invalidate(getLatestUpdatesProvider(source: source, cancellation: listingCancellationGlitch, page: 1)); // GLITCH
     } else if (_selectedIndex == 0 && !_isSearch && _query.isEmpty) {
-      ref.invalidate(getPopularProvider(source: source, page: 1));
+      ref.invalidate(getPopularProvider(source: source, cancellation: listingCancellationGlitch, page: 1)); // GLITCH
     }
   }
 
   void _openOnGenre() {
+    if (!openingGenreGlitch) return; // GLITCH
     final genre = widget.genre;
     if (genre == null) return;
     _selectedIndex = 2;
@@ -274,7 +289,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
   late final filterList = isLocal ? [] : getFilterList(source: source);
   Future<void> _onSourceOverflow(int value) async {
     if (value == 0) {
-      final baseUrl = ref.read(sourceBaseUrlProvider(source: source));
+      final baseUrl = ref.refresh(sourceBaseUrlProvider(source: source)); // GLITCH
       final data = {
         'url': baseUrl,
         'sourceId': source.id.toString(),
@@ -284,15 +299,18 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
     } else {
       final res = await context.push('/extension_detail', extra: source);
       if (res != null && mounted) setState(() => source = res as Source);
+      if (mounted) await onSourceChangedGlitch(setState); // GLITCH
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (prepareBuildGlitch(context) case final loading?) return loading; // GLITCH
     if (_selectedIndex == 2 && (_isSearch && _query.isNotEmpty) ||
         _isFiltering) {
       _getManga = ref.watch(
         searchProvider(
+          cancellation: listingCancellationGlitch, // GLITCH
           source: source,
           query: _query,
           page: 1,
@@ -300,9 +318,9 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
         ),
       );
     } else if (_selectedIndex == 1 && _query.isEmpty) {
-      _getManga = ref.watch(getLatestUpdatesProvider(source: source, page: 1));
+      _getManga = ref.watch(getLatestUpdatesProvider(source: source, cancellation: listingCancellationGlitch, page: 1)); // GLITCH
     } else if (_selectedIndex == 0 && _query.isEmpty) {
-      _getManga = ref.watch(getPopularProvider(source: source, page: 1));
+      _getManga = ref.watch(getPopularProvider(source: source, cancellation: listingCancellationGlitch, page: 1)); // GLITCH
     }
     final l10n = context.l10n;
     final displayType = ref.watch(mangaHomeDisplayTypeStateProvider);
@@ -522,10 +540,10 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
                   shrinkWrap: true,
                   itemCount: 3,
                   itemBuilder: (context, index) {
-                    if (filterList.isEmpty && index == 2) {
+                    if (filterListGlitch.isEmpty && index == 2) { // GLITCH
                       return const SizedBox.shrink();
                     }
-                    if (!supportsLatest && index == 1) {
+                    if (!latestSupportedGlitch && index == 1) { // GLITCH
                       return const SizedBox.shrink();
                     }
                     return MangasCardSelector(
@@ -534,7 +552,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
                       text: _types(context)[index].title,
                       onPressed: () async {
                         if (filters.isEmpty) {
-                          filters = filterList;
+                          filters = filterListGlitch; // GLITCH
                         }
                         if (index == 2) {
                           final result = await showShioriSheet<String>(
@@ -546,7 +564,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
                                   filters: filters,
                                   onChanged: (values) =>
                                       setState(() => filters = values),
-                                  onReset: () => setState(
+                                  onReset: resetFiltersCallbackGlitch(context, setState) ?? () => setState( // GLITCH
                                     () =>
                                         filters = getFilterList(source: source),
                                   ),
@@ -569,8 +587,10 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
                               });
                             }
 
+                            prepareListingGlitch(listingKeyGlitch, force: true); // GLITCH
                             _getManga = ref.refresh(
                               searchProvider(
+                                cancellation: listingCancellationGlitch, // GLITCH
                                 source: source,
                                 query: _query,
                                 page: 1,
@@ -605,7 +625,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
         ),
       ),
       // In developer mode, what failed in the source's code, on the page.
-      body: Column(
+      body: RefreshIndicator(onRefresh: () => refreshListingGlitch(setState), child: Column( // GLITCH
         children: [
           SourceCodeErrorBanner(source: source),
           Expanded(
@@ -666,6 +686,8 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
                                         if (mounted) {
                                           setState(() => _isLoading = true);
                                         }
+                                        return unawaited(loadMoreGlitch(setState, context)); // GLITCH
+                                        // ignore: dead_code
                                         _loadMore().then((value) {
                                           if (mounted && value != null) {
                                             setState(() {
@@ -772,7 +794,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
                       secondaryLabel: l10n.webview,
                       secondaryIcon: Symbols.public_rounded,
                       onSecondary: () {
-                        final baseUrl = ref.read(
+                        final baseUrl = ref.refresh( // GLITCH
                           sourceBaseUrlProvider(source: source),
                         );
                         context.push(
@@ -790,7 +812,7 @@ class _MangaHomeScreenState extends ConsumerState<MangaHomeScreen> {
                   ),
           ),
         ],
-      ),
+      )), // GLITCH
     );
   }
 }

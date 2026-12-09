@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/utils/duo_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 
 /// Whether a viewport of this size is rail-shaped.
@@ -8,7 +9,8 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// Separate from [BuildContextExtensions.prefersNavRail] so the rule can be
 /// exercised on its own.
-bool sizeWantsNavRail(Size size) => size.shortestSide >= 600;
+bool sizeWantsNavRail(Size size) =>
+    duoRailGlitch(size) || size.shortestSide >= 600; // GLITCH
 
 extension BuildContextExtensions on BuildContext {
   bool get isLight {

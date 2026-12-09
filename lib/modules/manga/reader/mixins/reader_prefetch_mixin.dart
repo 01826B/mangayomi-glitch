@@ -1,3 +1,4 @@
+import 'package:mangayomi/utils/extensions/manga_extensions.dart'; // GLITCH
 import 'dart:async';
 import 'dart:io';
 
@@ -221,7 +222,8 @@ mixin ReaderPrefetchMixin<T extends ConsumerStatefulWidget>
     final chapter = activeChapterForPrefetch;
     await checkAndReloadEvictedPages(chapter);
 
-    final evictedIndices = preloadManager.evictOldChapters(chapter);
+    if (!mounted || chapter.id != activeChapterForPrefetch.id) return; // GLITCH
+    final evictedIndices = preloadManager.evictOldChapters(chapter, readingOrderGlitch: activeReaderControllerForPrefetch.getManga().getChapterListForReading(current: chapter)); // GLITCH
     for (final evictedIdx in evictedIndices) {
       cropBorderCheckList.remove(evictedIdx);
     }

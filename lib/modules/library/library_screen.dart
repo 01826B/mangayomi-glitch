@@ -1,5 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
+import '../../glitch/modules/library/widgets/continue_shelf_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/providers/library_stream_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +34,6 @@ import 'package:mangayomi/modules/widgets/error_text.dart';
 import 'package:mangayomi/modules/widgets/restore_bottom_padding.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/modules/library/widgets/active_filter_chips.dart';
-import 'package:mangayomi/modules/library/widgets/continue_shelf.dart';
 import 'package:mangayomi/modules/library/widgets/library_entry_utils.dart';
 import 'package:mangayomi/modules/library/utils/last_category.dart';
 import 'package:mangayomi/repositories/settings_repository.dart';
@@ -171,7 +172,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   @override
   Widget build(BuildContext context) {
-    final settingsStream = ref.watch(getSettingsStreamProvider);
+    // GLITCH
+    final settingsStream = ref.watch(librarySettingsStreamGlitchProvider);
     return settingsStream.when(
       data: (settings) => _buildWithSettings(settings),
       error: (error, _) => ErrorText(error),
@@ -686,7 +688,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   NavGroupSwitcher(route: route),
-                  ContinueShelf(itemType: widget.itemType),
+                  ContinueShelfGlitch(itemType: widget.itemType), // GLITCH
                   ActiveFilterChips(
                     itemType: widget.itemType,
                     settings: _settings,
@@ -702,8 +704,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   Widget _buildBottomBar() {
-    return Builder(
-      builder: (context) {
+    return Consumer( // GLITCH
+      builder: (context, ref, _) {
         final mangaIds = ref.watch(mangasListStateProvider);
         final l10n = context.l10n;
         return BottomSelectBar(

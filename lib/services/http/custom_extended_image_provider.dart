@@ -1,4 +1,5 @@
 // ignore_for_file: non_nullable_equals_parameter, depend_on_referenced_packages, implementation_imports
+import 'package:mangayomi/glitch/services/http/image_client_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -12,11 +13,11 @@ import 'package:flutter/widgets.dart';
 import 'package:http_client_helper/http_client_helper.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/repositories/settings_repository.dart';
-import 'package:mangayomi/services/http/m_client.dart';
 import 'package:mangayomi/utils/avif.dart';
 import 'package:path/path.dart';
 import 'package:extended_image_library/src/network/extended_network_image_provider.dart'
     as image_provider;
+part '../../glitch/services/http/image_file_cache_glitch.dart'; // GLITCH
 
 // NOTE: encoded image bytes are intentionally NOT cached in memory here.
 // The on-disk cache plus Flutter's decoded imageCache already cover repeat
@@ -378,10 +379,7 @@ class CustomExtendedNetworkImageProvider
     Object? lastError;
     if (cache) {
       try {
-        final Uint8List? data = await _loadCache(key, chunkEvents, md5Key);
-        if (data != null) {
-          result = await instantiateImageCodec(data, decode);
-        }
+        result = await _cachedCodecGlitch(key, chunkEvents, md5Key, decode); // GLITCH
       } catch (e) {
         lastError = e;
         if (kDebugMode) {
@@ -455,6 +453,7 @@ class CustomExtendedNetworkImageProvider
     StreamController<ImageChunkEvent>? chunkEvents,
     String md5Key,
   ) async {
+    if (key.cache) return _cachedBytesGlitch(key, chunkEvents, md5Key); // GLITCH
     final Directory cacheImagesDirectory = await StorageProvider()
         .createCacheDirectory(imageCacheFolderName);
     Uint8List? data;
@@ -583,15 +582,17 @@ class CustomExtendedNetworkImageProvider
     if (request.headers['User-Agent'] == 'Aidoku') {
       request.headers['User-Agent'] = settingsRepository.current.userAgent!;
     }
-    StreamedResponse response = await MClient.init(
+    // GLITCH
+    StreamedResponse response = await imageHttpClientGlitch(
       showCloudFlareError: showCloudFlareError,
     ).send(request);
 
-    if (response.statusCode != HttpStatus.ok) {
+    if (imageRetryWithDartGlitch(response.statusCode)) { // GLITCH
+      await response.stream.listen(null).cancel(); // GLITCH
       final retryRequest = Request('GET', resolved);
       retryRequest.headers.addAll(optimizedHeaders);
-      final res = await MClient.init(
-        reqcopyWith: {'useDartHttpClient': true},
+      final res = await imageHttpClientGlitch( // GLITCH
+        useDartHttpClient: true,
         showCloudFlareError: showCloudFlareError,
       ).send(retryRequest);
       return res;

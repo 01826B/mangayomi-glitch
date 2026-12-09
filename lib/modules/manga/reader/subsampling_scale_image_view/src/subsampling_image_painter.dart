@@ -17,6 +17,7 @@ class SubsamplingImageRenderWidget extends LeafRenderObjectWidget {
   final bool showDebug;
   final Color? color;
   final BlendMode? colorBlendMode;
+  final ColorFilter? colorFilterGlitch; // GLITCH
   final FilterQuality filterQuality;
   final Size preferredSize;
 
@@ -31,6 +32,7 @@ class SubsamplingImageRenderWidget extends LeafRenderObjectWidget {
     required this.showDebug,
     this.color,
     this.colorBlendMode,
+    this.colorFilterGlitch, // GLITCH
     required this.filterQuality,
     required this.preferredSize,
   });
@@ -46,6 +48,7 @@ class SubsamplingImageRenderWidget extends LeafRenderObjectWidget {
       sHeight: sHeight,
       color: color,
       colorBlendMode: colorBlendMode,
+      colorFilterGlitch: colorFilterGlitch, // GLITCH
       filterQuality: filterQuality,
       preferredSize: preferredSize,
     );
@@ -65,8 +68,10 @@ class SubsamplingImageRenderWidget extends LeafRenderObjectWidget {
       ..sHeight = sHeight
       ..color = color
       ..colorBlendMode = colorBlendMode
+      ..colorFilterGlitch = colorFilterGlitch // GLITCH
       ..filterQuality = filterQuality
       ..preferredSize = preferredSize;
+    renderObject.markNeedsPaint(); // GLITCH
   }
 }
 
@@ -82,9 +87,17 @@ class RenderSubsamplingImage extends RenderBox {
     required this._sHeight,
     this._color,
     this._colorBlendMode,
+    this._colorFilterGlitch, // GLITCH
     required this._filterQuality,
     required this._preferredSize,
   });
+
+  ColorFilter? _colorFilterGlitch; // GLITCH
+  set colorFilterGlitch(ColorFilter? value) {
+    if (_colorFilterGlitch == value) return;
+    _colorFilterGlitch = value;
+    markNeedsPaint();
+  }
 
   TilingEngine _tilingEngine;
   TilingEngine get tilingEngine => _tilingEngine;
@@ -211,7 +224,7 @@ class RenderSubsamplingImage extends RenderBox {
         _colorBlendMode ?? BlendMode.srcIn,
       );
     } else {
-      _paint.colorFilter = null;
+      _paint.colorFilter = _colorFilterGlitch; // GLITCH
     }
 
     // 3. Draws all visible tiles currently loaded using cached sortedKeys

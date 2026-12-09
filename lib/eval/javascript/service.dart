@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/eval/javascript/runtime_glitch.dart'; // GLITCH
 import 'dart:collection';
 import 'dart:convert';
 
@@ -18,19 +19,24 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/models/video.dart';
 
 import '../interface.dart';
+part '../../glitch/eval/javascript/service_glitch.dart'; // GLITCH
 
 class JsExtensionService implements ExtensionService {
   late JavascriptRuntime runtime;
   @override
   late Source source;
   bool _isInitialized = false;
+  bool _hasRuntime = false; // GLITCH
   late JsDomSelector _jsDomSelector;
 
   JsExtensionService(this.source);
 
   void _init() {
     if (_isInitialized) return;
-    runtime = getJavascriptRuntime();
+    // GLITCH
+    if (_hasRuntime) dispose();
+    runtime = JavascriptRuntimeGlitch();
+    _hasRuntime = true;
     JsHttpClient(runtime).init();
     _jsDomSelector = JsDomSelector(runtime)..init();
     JsUtils(runtime).init();
@@ -101,8 +107,11 @@ var extention = new DefaultExtension();
 
   @override
   void dispose() {
-    if (!_isInitialized) return;
+    // GLITCH
+    if (!_hasRuntime) return;
     _jsDomSelector.dispose();
+    runtime.dispose(); // GLITCH
+    _hasRuntime = false;
     _isInitialized = false;
   }
 
@@ -121,7 +130,7 @@ var extention = new DefaultExtension();
 
   @override
   String get sourceBaseUrl {
-    return source.baseUrl!;
+    return sourceBaseUrlGlitch(); // GLITCH
   }
 
   @override
@@ -193,7 +202,7 @@ var extention = new DefaultExtension();
   @override
   Future<String> getHtmlContent(String name, String url) async {
     _init();
-    final res = (await runtime.handlePromise(
+    final res = (await Future.value( // GLITCH
       await runtime.evaluateAsync(
         'jsonStringify(() => extention.getHtmlContent(${jsonEncode(name)}, ${jsonEncode(url)}))',
       ),
@@ -204,7 +213,7 @@ var extention = new DefaultExtension();
   @override
   Future<String> cleanHtmlContent(String html) async {
     _init();
-    final res = (await runtime.handlePromise(
+    final res = (await Future.value( // GLITCH
       await runtime.evaluateAsync(
         'jsonStringify(() => extention.cleanHtmlContent(${jsonEncode(html)}))',
       ),
@@ -262,7 +271,7 @@ var extention = new DefaultExtension();
     );
     _throwIfError(evaluated, call);
 
-    final promised = await runtime.handlePromise(evaluated);
+    final promised = evaluated; // GLITCH
     _throwIfError(promised, call);
 
     return jsonDecode(promised.stringResult) as T;

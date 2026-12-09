@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/repositories/download_repository_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:isar_community/isar.dart';
@@ -41,6 +42,13 @@ class DownloadRepository {
       )
       .isDownloadEqualTo(true)
       .count();
+
+  Stream<List<Download>> watchDownloadedNovelsGlitch() => isar.downloads // GLITCH
+      .where()
+      .isDownloadEqualTo(true)
+      .filter()
+      .chapter((q) => q.manga((m) => m.itemTypeEqualTo(ItemType.novel)))
+      .watch(fireImmediately: true);
 
   Stream<List<Download>> watchDownloaded() => isar.downloads
       .where()
@@ -92,6 +100,12 @@ class DownloadRepository {
             isStartDownload: true,
           );
       download
+        ..generation = DateTime.now().microsecondsSinceEpoch // GLITCH
+        ..attempts = 0
+        ..retryAt = 0
+        ..detail = null
+        ..transferPlan = null
+        ..phase = 'queued'
         ..succeeded = 0
         ..failed = 0
         ..total = 100
@@ -112,13 +126,7 @@ class DownloadRepository {
     () => isar.writeTxnSync(() => isar.downloads.deleteSync(id)),
   );
 
-  Future<void> deleteAll(List<int> ids) => dbWriteQueue.run(() {
-    isar.writeTxnSync(() {
-      for (final id in ids) {
-        isar.downloads.deleteSync(id);
-      }
-    });
-  });
+  Future<void> deleteAll(List<int> ids) => deleteDownloadsGlitch(ids); // GLITCH
 
   // Escape hatch for download-rooted read transactions too specific to name.
   Future<T> transaction<T>(T Function() body) =>

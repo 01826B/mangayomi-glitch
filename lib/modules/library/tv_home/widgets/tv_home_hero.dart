@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/library/providers/library_counts_glitch.dart'; // GLITCH
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -28,13 +30,14 @@ class _TvHomeHeroState extends State<TvHomeHero>
     with SingleTickerProviderStateMixin {
   static const _dwell = Duration(seconds: 7);
   int _index = 0;
+  bool _paused = false; // GLITCH
   late final AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
     // One clock drives both the dwell timer and the progress indicator.
-    _ctrl = AnimationController(vsync: this, duration: _dwell)
+    _ctrl = AnimationController(vsync: this, duration: _dwell, animationBehavior: AnimationBehavior.preserve) // GLITCH
       ..addStatusListener((s) {
         if (s == AnimationStatus.completed && mounted) {
           setState(() => _index = (_index + 1) % widget.items.length);
@@ -47,6 +50,8 @@ class _TvHomeHeroState extends State<TvHomeHero>
   /// Pause the dwell while the hero is focused so it never rotates out from
   /// under you; resume when focus leaves.
   void _setPaused(bool paused) {
+    _paused = paused; // GLITCH
+    if (widget.items.length <= 1) _ctrl.reset();
     if (widget.items.length <= 1) return;
     if (paused) {
       _ctrl.stop();
@@ -59,7 +64,7 @@ class _TvHomeHeroState extends State<TvHomeHero>
   void didUpdateWidget(TvHomeHero old) {
     super.didUpdateWidget(old);
     if (_index >= widget.items.length) _index = 0;
-    if (widget.items.length > 1 && !_ctrl.isAnimating) _ctrl.forward();
+    _setPaused(_paused); // GLITCH
   }
 
   @override
@@ -79,7 +84,7 @@ class _TvHomeHeroState extends State<TvHomeHero>
       child: Stack(
         children: [
           AnimatedSwitcher(
-            duration: ShioriMotion.exitSlow,
+            duration: ShioriMotion.of(context, ShioriMotion.exitSlow), // GLITCH
             child: _HeroContent(key: ValueKey(manga.id), manga: manga),
           ),
           if (widget.items.length > 1)
@@ -90,7 +95,7 @@ class _TvHomeHeroState extends State<TvHomeHero>
                 controller: _ctrl,
                 count: widget.items.length,
                 index: _index,
-              ),
+              ).wrapGlitch((child) => RepaintBoundary(child: child)), // GLITCH
             ),
         ],
       ),
@@ -158,9 +163,10 @@ class _HeroContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final image = resolveCoverImage(manga, ref);
-    final total = manga.chapters.length;
-    final read = manga.chapters.where((c) => c.isRead ?? false).length;
-    final unread = manga.chapters.where((c) => !(c.isRead ?? true)).length;
+    final counts = libraryCountsOfGlitch(ref, manga.id); // GLITCH
+    final total = counts.total;
+    final unread = counts.unreadTotal;
+    final read = total - unread;
     final resume = tvResumeChapter(manga);
     final posMs = int.tryParse(resume?.lastPageRead ?? '') ?? 0;
 

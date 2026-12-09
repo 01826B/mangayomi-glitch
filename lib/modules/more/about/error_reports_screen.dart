@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/more/about/error_reports_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter/services.dart';
@@ -143,7 +144,7 @@ class _ReportTile extends StatelessWidget {
             // Network and extension failures do not belong in this
             // repository, and a fault already sent does not need sending
             // twice (#917, #918).
-            if (scope == CrashReportScope.app)
+            if (scope == CrashReportScope.app && errorReportsUpstreamButtonGlitch) // GLITCH
               ShioriButton(
                 onPressed: CrashReports.wasReported(report)
                     ? null

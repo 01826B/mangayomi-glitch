@@ -1,3 +1,6 @@
+import 'package:mangayomi/glitch/providers/player_input_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/mobile_seek_shortcuts_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/utils/always_on_top_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
@@ -8,7 +11,6 @@ import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/modules/anime/mixins/anime_mpv_bridge_mixin.dart';
 import 'package:mangayomi/modules/anime/mixins/anime_player_settings_mixin.dart';
 import 'package:mangayomi/modules/anime/mixins/anime_track_selection_mixin.dart';
-import 'package:mangayomi/modules/anime/utils/always_on_top.dart';
 import 'package:mangayomi/modules/anime/utils/player_shortcuts.dart';
 import 'package:mangayomi/modules/anime/widgets/desktop.dart';
 import 'package:mangayomi/modules/anime/widgets/mobile_player_controls_layout.dart';
@@ -32,10 +34,11 @@ import 'package:shiori/shiori.dart';
 mixin AnimePlayerControlsMixin<T extends riv.ConsumerStatefulWidget>
     on
         riv.ConsumerState<T>,
-        AlwaysOnTopStateMixin<T>,
+        AlwaysOnTopGlitch<T>, // GLITCH
         AnimeMpvBridgeMixin<T>,
         AnimeTrackSelectionMixin<T>,
         AnimePlayerSettingsMixin<T> {
+  Widget? get castActionGlitch => null; // GLITCH
   VideoController get controlsVideoController;
   ValueNotifier<Duration?> get controlsTempPosition;
   ValueNotifier<bool> get controlsIsLocked;
@@ -191,6 +194,7 @@ mixin AnimePlayerControlsMixin<T extends riv.ConsumerStatefulWidget>
       buildQualityOptions: buildTvQualityOptions,
       speedListenable: settingsPlaybackSpeed,
       onSetSpeed: settingsSetPlaybackSpeed,
+      onSetSubtitleGlitch: setSubtitleTrack, // GLITCH
     );
   }
 
@@ -443,6 +447,7 @@ mixin AnimePlayerControlsMixin<T extends riv.ConsumerStatefulWidget>
         wideActions: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ?castActionGlitch, // GLITCH
             if (supportsAlwaysOnTop)
               IconButton(
                 tooltip: context.l10n.always_on_top,
@@ -467,6 +472,7 @@ mixin AnimePlayerControlsMixin<T extends riv.ConsumerStatefulWidget>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ?castActionGlitch, // GLITCH
               KeyedSubtree(
                 key: const ValueKey('mobile-player-portrait-episodes'),
                 child: episodesButton(),
@@ -494,6 +500,7 @@ mixin AnimePlayerControlsMixin<T extends riv.ConsumerStatefulWidget>
       PlayerShortcut.playPause: mpvBridgePlayer.playOrPause,
       PlayerShortcut.seekBackLong: () => seekBy(-playerLongSeekSeconds),
       PlayerShortcut.seekForwardLong: () => seekBy(playerLongSeekSeconds),
+      ...mobileSeekShortcutsGlitch(seekBy), // GLITCH
     };
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -531,15 +538,15 @@ mixin AnimePlayerControlsMixin<T extends riv.ConsumerStatefulWidget>
         // Desktop debugging: a mouse has no d-pad, so let hover and clicks
         // reveal the auto-hiding controls (bumping the same notifier the remote
         // does). No-op on a TV, which sends no pointer-hover events.
-        onEnter: (_) => controlsReveal.value++,
-        onHover: (_) => controlsReveal.value++,
+        onEnter: (_) => PlayerInputGlitch.current.revealOnHover(() => controlsReveal.value++), // GLITCH
+        onHover: (_) => PlayerInputGlitch.current.revealOnHover(() => controlsReveal.value++), // GLITCH
         child: Listener(
           // Reveal on a mouse click (desktop), but NOT on touch. On a touch
           // device the mobile controls handle tap-to-toggle themselves, so
           // revealing here on finger-down makes the following tap immediately
           // hide them again (controls flash and vanish in under a second).
           onPointerDown: (event) {
-            if (event.kind == PointerDeviceKind.mouse) controlsReveal.value++;
+            if (event.kind == PointerDeviceKind.mouse && (!PlayerInputGlitch.current.clickControls || isTv)) controlsReveal.value++; // GLITCH
           },
           child: Focus(autofocus: true, onKeyEvent: onPlayerKey, child: child),
         ),
@@ -564,7 +571,7 @@ mixin AnimePlayerControlsMixin<T extends riv.ConsumerStatefulWidget>
           k == LogicalKeyboardKey.enter ||
           k == LogicalKeyboardKey.numpadEnter ||
           k == LogicalKeyboardKey.gameButtonA;
-      if (isNav) controlsReveal.value++;
+      if (isNav && seekRevealsControlsGlitch(event, ref.read(keyBindingsStateProvider))) controlsReveal.value++; // GLITCH
     }
     return KeyEventResult.ignored;
   }

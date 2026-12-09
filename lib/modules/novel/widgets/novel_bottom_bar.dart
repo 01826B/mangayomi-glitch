@@ -1,3 +1,6 @@
+import "package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart"; // GLITCH
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/reader_panel_inset_glitch.dart'; // GLITCH
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -19,10 +22,7 @@ import 'package:shiori/shiori.dart';
 /// margin: where the speech bar rests while the panel is shown.
 double novelBottomBarHeightAbove(BuildContext context) {
   final mediaQuery = MediaQuery.of(context);
-  final bottomInset = max(
-    mediaQuery.viewPadding.bottom,
-    mediaQuery.systemGestureInsets.bottom,
-  );
+  final bottomInset = readerPanelBottomInsetGlitch(mediaQuery); // GLITCH
   // The slider row (38 and its padding), the rule, the actions.
   return bottomInset +
       ShioriSpace.s8 +
@@ -98,6 +98,7 @@ void showNovelFontSizeBottomSheet(
 
 /// Bottom floating control bar for the novel reader.
 class NovelBottomBar extends ConsumerWidget {
+  final ValueChanged<double>? onProgressGlitch; // GLITCH
   final Chapter chapter;
   final NovelReaderController readerController;
   final bool isVisible;
@@ -121,6 +122,7 @@ class NovelBottomBar extends ConsumerWidget {
 
   const NovelBottomBar({
     super.key,
+    this.onProgressGlitch, // GLITCH
     required this.chapter,
     required this.readerController,
     required this.isVisible,
@@ -176,10 +178,7 @@ class NovelBottomBar extends ConsumerWidget {
     final hasPrevChapter = readerController.hasPreviousChapter;
     final hasNextChapter = readerController.hasNextChapter;
     final mediaQuery = MediaQuery.of(context);
-    final bottomInset = max(
-      mediaQuery.viewPadding.bottom,
-      mediaQuery.systemGestureInsets.bottom,
-    );
+    final bottomInset = readerPanelBottomInsetGlitch(mediaQuery); // GLITCH
     final duration = ShioriMotion.of(context, ShioriMotion.enter);
     final curve = isVisible ? ShioriMotion.enterCurve : ShioriMotion.exitCurve;
     return Positioned(
@@ -226,6 +225,8 @@ class NovelBottomBar extends ConsumerWidget {
                                 tooltip: context.l10n.previous_chapter,
                                 onPressed: hasPrevChapter
                                     ? () {
+                                        final turn = ReaderChapterTurnGlitch.of(context); // GLITCH
+                                        if (turn != null) { turn.turn(false); return; } // GLITCH
                                         pushReplacementMangaReaderView(
                                           context: context,
                                           chapter: readerController
@@ -367,6 +368,7 @@ class NovelBottomBar extends ConsumerWidget {
                                                   ),
                                                   child: Slider(
                                                     onChanged: (value) {
+                                                      if (onProgressGlitch != null) { onProgressGlitch!(value); return; } // GLITCH
                                                       if (scrollController
                                                           .hasClients) {
                                                         scrollController.jumpTo(
@@ -399,7 +401,9 @@ class NovelBottomBar extends ConsumerWidget {
                                                   context,
                                                   muted: true,
                                                 ),
-                                              ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ).wrapGlitch((child) => Flexible(child: child)), // GLITCH
                                               const SizedBox(
                                                 width: ShioriSpace.s12,
                                               ),
@@ -418,6 +422,8 @@ class NovelBottomBar extends ConsumerWidget {
                                 tooltip: context.l10n.next_chapter,
                                 onPressed: hasNextChapter
                                     ? () async {
+                                        final turn = ReaderChapterTurnGlitch.of(context); // GLITCH
+                                        if (turn != null) { turn.turn(true); return; } // GLITCH
                                         final next = readerController
                                             .getNextChapter();
                                         if (!await confirmSkippingMissingChapters(

@@ -102,7 +102,7 @@ final class DoRestoreProvider
   }
 }
 
-String _$doRestoreHash() => r'61c70ed6cd5fdd3f046332e66278bbdbd6de72ba';
+String _$doRestoreHash() => r'0a14685aa68ccbf64e642069008a3ca18ef52dda';
 
 /// Restores the backup at [path], replacing or merging into the library.
 ///
@@ -235,7 +235,7 @@ final class RestoreBackupProvider
   }
 }
 
-String _$restoreBackupHash() => r'565b754bb5c6e56283aff9c3db768b56becab631';
+String _$restoreBackupHash() => r'03135dfe3ec40fc2d203da1488b6aba60507545b';
 
 final class RestoreBackupFamily extends $Family
     with
