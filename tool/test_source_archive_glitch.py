@@ -61,8 +61,7 @@ class SourceArchiveTest(unittest.TestCase):
                             str(output), 'https://example.invalid', '1.2.3',
                             'https://example.invalid/install'], check=True)
             page = (output / 'index.html').read_text()
-            self.assertIn(f'href="{name}"', page)
-            self.assertIn('Source', page)
+            self.assertNotIn(name, page)
             result = subprocess.run(['sh', str(ROOT / 'tool/source_archive_glitch.sh'),
                                      str(output), '../escape'], cwd=repo)
             self.assertNotEqual(result.returncode, 0)

@@ -15,6 +15,7 @@ class DuoReservedRegionsGlitch {
   static Future<void> refresh() async {
     if (!_listening) {
       _listening = true;
+      AppLifecycleListener(onResume: refresh);
       channel.setMethodCallHandler((call) async {
         if (call.method == 'changed') _read(call.arguments as List?);
       });

@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/manga/reader/page_curl_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/manga/reader/utils/reader_motion.dart';
 import 'package:shiori/shiori.dart';
@@ -125,6 +126,7 @@ class PageNavigationService {
     if (!extendedController.hasClients) return;
 
     if (animate) {
+      if (PageCurlGlitch.turn(extendedController, index)) return; // GLITCH
       // 100 ms a page plus 100 ms, landing softly: a page turned by a tap
       // reads as a slide rather than a cut.
       final position = extendedController.position;

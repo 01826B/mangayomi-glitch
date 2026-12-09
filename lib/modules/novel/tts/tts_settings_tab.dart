@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/providers/tts_engine_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,8 +108,8 @@ class _TtsSettingsTabState extends ConsumerState<TtsSettingsTab> {
             title: context.l10n.tts_speed,
             value: speed,
             min: 0.1,
-            max: 1.0,
-            divisions: 9,
+            max: ttsMaxRateGlitch, // GLITCH
+            divisions: ttsRateDivisionsGlitch, // GLITCH
             // The engine's rate is half the speed people expect to read.
             valueLabel: (v) => '${(v * 2).toStringAsFixed(1)}×',
             // Back to 1×, as the pitch goes back to its default.

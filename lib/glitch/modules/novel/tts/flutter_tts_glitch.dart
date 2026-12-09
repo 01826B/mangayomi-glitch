@@ -1,10 +1,24 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:mangayomi/glitch/providers/tts_engine_glitch.dart';
 
+double ttsEngineRateGlitch(double rate, {String? platform}) {
+  platform ??= Platform.operatingSystem;
+  if (rate <= 1) return rate;
+  if (platform == 'ios' || platform == 'macos') return 1;
+  if (platform == 'windows') return math.min(6, 2 * rate) - .5;
+  return math.min(rate, ttsMaxRateGlitch);
+}
+
 class FlutterTtsGlitch extends FlutterTts {
+  @override
+  Future<dynamic> setSpeechRate(double rate) =>
+      super.setSpeechRate(ttsEngineRateGlitch(rate));
+
   bool _spokeGlitch = false;
 
   @override

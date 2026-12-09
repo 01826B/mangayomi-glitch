@@ -1,0 +1,349 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
+import 'package:shiori/shiori.dart';
+
+bool pageCurlOnGlitch(
+  BuildContext context,
+  WidgetRef ref,
+  Axis axis,
+  bool zoomed,
+) =>
+    axis == Axis.horizontal &&
+    !zoomed &&
+    !ShioriMotion.reducedOf(context) &&
+    (ref.watch(pageCurlProviderGlitch).asData?.value ?? false);
+
+typedef CurlFoldGlitch = ({
+  Offset point,
+  Offset normal,
+  double radius,
+  double spine,
+  double sheet,
+  double lift,
+});
+
+CurlFoldGlitch curlFoldGlitch(
+  Size size,
+  bool spread,
+  double p,
+  double tilt,
+  double pivotY,
+) {
+  final sheet = spread ? size.width / 2 : size.width;
+  final spine = size.width - sheet;
+  final rise = math.min(1.0, p / PageCurlGlitch.rise);
+  final fall = math.min(1.0, (1 - p) / PageCurlGlitch.fall);
+  final radius = sheet * PageCurlGlitch.radius * rise * (spread ? fall : 1);
+  final fold = spread
+      ? size.width - p * sheet
+      : size.width * (1 - (p + p * p) / 2);
+  final room = math.max(0.0, fold - spine);
+  var slope = math.tan(tilt);
+  slope = slope > 0
+      ? math.min(slope, room / math.max(1.0, size.height - pivotY))
+      : math.max(slope, -room / math.max(1.0, pivotY));
+  final angle = math.atan(slope);
+  final normal = Offset(math.cos(angle), math.sin(angle));
+  return (
+    point: Offset(fold, pivotY) - normal * (math.pi * radius / 2),
+    normal: normal,
+    radius: radius,
+    spine: spine,
+    sheet: sheet,
+    lift: rise * fall,
+  );
+}
+
+class PageCurlGlitch {
+  PageCurlGlitch._(this.controller);
+
+  static const double radius = 0.08;
+  static const double rise = 0.15;
+  static const double fall = 0.3;
+  static const double cornerTilt = 0.42;
+  static const double maxTilt = 0.78;
+  static const double tiltIn = 0.1;
+  static const double tiltSoft = 0.25;
+  static const double settled = 1e-4;
+
+  static final _of = Expando<PageCurlGlitch>();
+  static PageCurlGlitch of(PageController controller) =>
+      _of[controller] ??= PageCurlGlitch._(controller);
+
+  static ui.FragmentProgram? program;
+  static Future<void>? _loading;
+  static Future<void> load() =>
+      _loading ??= ui.FragmentProgram.fromAsset('shaders/page_curl_glitch.frag')
+          .then((value) {
+            program = value;
+          }, onError: (_) {});
+
+  static bool turn(PageController controller, int index) {
+    if (!(_of[controller]?.on ?? false)) return false;
+    controller.animateToPage(
+      index,
+      duration: ShioriMotion.readerCurl,
+      curve: Curves.easeInOut,
+    );
+    return true;
+  }
+
+  final PageController controller;
+  final images = <int, ui.Image>{};
+  final moved = ValueNotifier(0);
+  ui.FragmentShader? shader;
+  bool on = false;
+  int? composited;
+  int? _pointer;
+  double _grabY = 0;
+  double _fingerY = 0;
+  ({double tilt, double p, double y})? _released;
+
+  (int, double)? get pair {
+    if (!on || controller.positions.length != 1) return null;
+    final position = controller.position;
+    if (!position.hasPixels ||
+        !position.hasViewportDimension ||
+        position.viewportDimension <= 0) {
+      return null;
+    }
+    final page = position.pixels / position.viewportDimension;
+    final lo = page.floor();
+    final p = page - lo;
+    return p < settled || p > 1 - settled ? null : (lo, p);
+  }
+
+  bool get mirror => controller.position.axisDirection == AxisDirection.left;
+
+  void down(PointerDownEvent event) {
+    _pointer = event.pointer;
+    _grabY = _fingerY = event.localPosition.dy;
+    _released = null;
+  }
+
+  void move(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    _fingerY = event.localPosition.dy;
+    moved.value++;
+  }
+
+  void up(PointerEvent event, Size size, bool spread) {
+    if (event.pointer != _pointer) return;
+    final turning = pair;
+    if (turning != null && !size.isEmpty) {
+      final (tilt, y) = this.tilt(size, spread, turning.$2);
+      _released = (tilt: tilt, p: turning.$2, y: y);
+    }
+    _pointer = null;
+  }
+
+  void rest(int index) {
+    images.remove(index);
+    if (pair != null) return;
+    composited = null;
+    if (_pointer == null) _released = null;
+  }
+
+  (double, double) tilt(Size size, bool spread, double p) {
+    final released = _released;
+    if (_pointer != null) {
+      final sheet = spread ? size.width / 2 : size.width;
+      final travel = spread ? p * sheet : size.width * (p + p * p) / 2;
+      final drag = math.atan2(_grabY - _fingerY, 2 * travel + sheet * tiltSoft);
+      final corner = 2 * _grabY / size.height - 1;
+      final bias = corner * corner.abs() * cornerTilt * (1 - p);
+      return (
+        ((drag + bias) * math.min(1.0, p / tiltIn)).clamp(-maxTilt, maxTilt),
+        ((_grabY + _fingerY) / 2).clamp(0.0, size.height),
+      );
+    }
+    if (released != null) {
+      final left = (1 - p) / math.max(settled, 1 - released.p);
+      return (released.tilt * math.min(1.0, left), released.y);
+    }
+    return (cornerTilt * (1 - p), size.height);
+  }
+}
+
+class PageCurlItemGlitch extends StatefulWidget {
+  const PageCurlItemGlitch({
+    super.key,
+    required this.controller,
+    required this.index,
+    required this.on,
+    this.spread = false,
+    required this.child,
+  });
+
+  final PageController controller;
+  final int index;
+  final bool on;
+  final bool spread;
+  final Widget child;
+
+  @override
+  State<PageCurlItemGlitch> createState() => _PageCurlItemGlitchState();
+}
+
+class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
+  final _snapshot = SnapshotController();
+  late final _painter = _PageCurlPainterGlitch(this);
+  late PageCurlGlitch _curl;
+
+  @override
+  void initState() {
+    super.initState();
+    _attach();
+  }
+
+  @override
+  void didUpdateWidget(PageCurlItemGlitch old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      _detach(old.controller, old.index);
+      _attach();
+    } else {
+      if (old.index != widget.index) _curl.images.remove(old.index);
+      _curl.on = widget.on;
+      _sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detach(widget.controller, widget.index);
+    _snapshot.dispose();
+    _painter.dispose();
+    super.dispose();
+  }
+
+  void _attach() {
+    _curl = PageCurlGlitch.of(widget.controller)..on = widget.on;
+    widget.controller.addListener(_sync);
+    _curl.moved.addListener(_sync);
+    if (widget.on) PageCurlGlitch.load();
+    _sync();
+  }
+
+  void _detach(PageController controller, int index) {
+    controller.removeListener(_sync);
+    _curl.moved.removeListener(_sync);
+    _curl.images.remove(index);
+  }
+
+  void _sync() {
+    if (widget.on) PageCurlGlitch.load();
+    final pair = _curl.pair;
+    final turning =
+        pair != null &&
+        (widget.index == pair.$1 || widget.index == pair.$1 + 1);
+    if (!turning) _curl.rest(widget.index);
+    _snapshot.allowSnapshotting = turning;
+    if (turning) _painter.changed();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: widget.on ? _curl.down : null,
+    onPointerMove: widget.on ? _curl.move : null,
+    onPointerUp: widget.on ? _up : null,
+    onPointerCancel: widget.on ? _up : null,
+    child: SnapshotWidget(
+      controller: _snapshot,
+      mode: SnapshotMode.permissive,
+      painter: _painter,
+      child: widget.child,
+    ),
+  );
+
+  void _up(PointerEvent event) => _curl.up(
+    event,
+    mounted ? context.size ?? Size.zero : Size.zero,
+    widget.spread,
+  );
+}
+
+class _PageCurlPainterGlitch extends SnapshotPainter {
+  _PageCurlPainterGlitch(this.state);
+
+  final _PageCurlItemGlitchState state;
+
+  void changed() => notifyListeners();
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset,
+    Size size,
+    PaintingContextCallback painter,
+  ) => painter(context, offset);
+
+  @override
+  void paintSnapshot(
+    PaintingContext context,
+    Offset offset,
+    Size size,
+    ui.Image image,
+    Size sourceSize,
+    double pixelRatio,
+  ) {
+    final curl = state._curl;
+    final index = state.widget.index;
+    final spread = state.widget.spread;
+    curl.images[index] = image;
+    final pair = curl.pair;
+    if (pair != null && index == pair.$1 && curl.composited == index) return;
+    final sheet = pair == null ? null : curl.images[pair.$1];
+    final program = PageCurlGlitch.program;
+    final canvas = context.canvas;
+    if (pair == null ||
+        index != pair.$1 + 1 ||
+        sheet == null ||
+        program == null) {
+      canvas.drawImageRect(
+        image,
+        Offset.zero & sourceSize,
+        offset & size,
+        Paint()..filterQuality = FilterQuality.low,
+      );
+      return;
+    }
+    curl.composited = pair.$1;
+    final p = pair.$2;
+    final mirror = curl.mirror;
+    final (tilt, pivot) = curl.tilt(size, spread, p);
+    final fold = curlFoldGlitch(size, spread, p, tilt, pivot);
+    final shader = (curl.shader ??= program.fragmentShader())
+      ..setFloat(0, size.width)
+      ..setFloat(1, size.height)
+      ..setFloat(2, fold.point.dx)
+      ..setFloat(3, fold.point.dy)
+      ..setFloat(4, fold.normal.dx)
+      ..setFloat(5, fold.normal.dy)
+      ..setFloat(6, fold.radius)
+      ..setFloat(7, fold.spine)
+      ..setFloat(8, fold.sheet)
+      ..setFloat(9, mirror ? 1 : 0)
+      ..setFloat(10, spread ? 1 : 0)
+      ..setFloat(11, fold.lift)
+      ..setImageSampler(0, sheet)
+      ..setImageSampler(1, image);
+    canvas
+      ..save()
+      ..translate(
+        offset.dx + (mirror ? 1 : -1) * (1 - p) * size.width,
+        offset.dy,
+      )
+      ..drawRect(Offset.zero & size, Paint()..shader = shader)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant SnapshotPainter oldDelegate) => false;
+}

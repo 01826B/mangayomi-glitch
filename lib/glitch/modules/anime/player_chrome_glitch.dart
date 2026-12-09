@@ -15,11 +15,14 @@ EdgeInsets playerTopInsetsGlitch(BuildContext context, bool isDesktop) {
   );
 }
 
-Widget playerTopChromeGlitch(BuildContext context, Widget child) {
-  if (!DuoGlitch.current) return child;
-  return ShioriChromeBand(
-    height: duoBarHeightGlitch(MediaQuery.sizeOf(context)) ?? kToolbarHeight,
-    child: child,
+Widget playerTopChromeGlitch(BuildContext context, WidgetBuilder builder) {
+  if (!DuoGlitch.current) return builder(context);
+  return ValueListenableBuilder<List<Rect>>(
+    valueListenable: DuoReservedRegionsGlitch.regions,
+    builder: (context, _, _) => ShioriChromeBand(
+      height: duoBarHeightGlitch(MediaQuery.sizeOf(context)) ?? kToolbarHeight,
+      child: builder(context),
+    ),
   );
 }
 

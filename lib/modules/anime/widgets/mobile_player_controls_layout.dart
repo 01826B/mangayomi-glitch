@@ -24,7 +24,7 @@ class MobilePlayerTopSafeArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return playerTopChromeGlitch(context, Padding( // GLITCH
+    return playerTopChromeGlitch(context, (context) => Padding( // GLITCH
       key: const ValueKey('mobile-player-top-safe-area'),
       padding: playerTopInsetsGlitch(context, isDesktop), // GLITCH
       child: child,

@@ -465,6 +465,7 @@ abstract final class ShioriShape {
 abstract final class ShioriMotion {
   static const Duration readerTurn = Duration(milliseconds: 180);
   static const Curve readerCurve = Curves.easeOutCubic;
+  static const Duration readerCurl = Duration(milliseconds: 520);
 
   /// State changes: press, hover, focus, toggles.
   static const Duration fast = Duration(milliseconds: 120);

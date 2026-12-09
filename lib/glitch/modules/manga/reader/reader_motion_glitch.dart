@@ -12,8 +12,8 @@ class GlitchReaderMotion {
   static const Duration pageTurnDuration = ShioriMotion.readerTurn;
   static const Curve pageTurnCurve = ShioriMotion.readerCurve;
 
-  static ScrollPhysics pagePhysics({required bool zoomed}) {
+  static ScrollPhysics pagePhysics({required bool zoomed, bool curl = false}) {
     if (zoomed) return const NeverScrollableScrollPhysics();
-    return const GlitchSmoothPagePhysics();
+    return GlitchSmoothPagePhysics(curl: curl);
   }
 }

@@ -28,6 +28,20 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
+  test('the rate stays inside what each engine takes', () {
+    for (final platform in ['ios', 'macos', 'windows', 'android']) {
+      for (final rate in [0.1, 0.5, 1.0]) {
+        expect(ttsEngineRateGlitch(rate, platform: platform), rate);
+      }
+    }
+    expect(ttsEngineRateGlitch(4, platform: 'ios'), 1);
+    expect(ttsEngineRateGlitch(4, platform: 'macos'), 1);
+    expect(ttsEngineRateGlitch(1.5, platform: 'windows'), 2.5);
+    expect(ttsEngineRateGlitch(4, platform: 'windows'), 5.5);
+    expect(ttsEngineRateGlitch(4, platform: 'android'), 4);
+    expect(ttsEngineRateGlitch(9, platform: 'android'), 4);
+  });
+
   test('stop before any speak never reaches the platform', () async {
     final tts = FlutterTtsGlitch();
     await tts.awaitSpeakCompletion(true);

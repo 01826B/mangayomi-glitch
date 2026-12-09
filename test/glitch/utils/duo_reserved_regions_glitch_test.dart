@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/glitch/utils/duo_glitch.dart';
@@ -89,5 +91,22 @@ void main() {
     await send([]);
     expect(DuoReservedRegionsGlitch.regions.value, isEmpty);
     expect(changes, 2);
+  });
+  testWidgets('returning to the app reads the regions again', (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          DuoReservedRegionsGlitch.channel,
+          (call) async => [
+            {'left': 477.0, 'top': 0.0, 'right': 669.0, 'bottom': 82.0},
+          ],
+        );
+    await DuoReservedRegionsGlitch.refresh();
+    DuoReservedRegionsGlitch.regions.value = const [];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(DuoReservedRegionsGlitch.regions.value, const [
+      Rect.fromLTRB(477, 0, 669, 82),
+    ]);
   });
 }

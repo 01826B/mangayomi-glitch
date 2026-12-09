@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/services/file_setting_glitch.dart';
 
+const double ttsMaxRateGlitch = 4;
+const int ttsRateDivisionsGlitch = 39;
+
 bool ttsEnginePlatformGlitch = Platform.isAndroid;
 
 class TtsEngineGlitch {

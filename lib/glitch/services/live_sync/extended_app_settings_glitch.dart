@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/providers/tts_engine_glitch.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -264,7 +266,7 @@ bool validLiveSyncExtendedSettingGlitch(String key, dynamic value) {
     case 'reader.readerSaturation':
       return number(0, 2);
     case 'novel_reader.ttsSpeechRate':
-      return number(0.1, 1);
+      return number(0.1, ttsMaxRateGlitch);
     case 'novel_reader.ttsPitch':
       return number(0.5, 2);
     case 'reader.tappingInversion':

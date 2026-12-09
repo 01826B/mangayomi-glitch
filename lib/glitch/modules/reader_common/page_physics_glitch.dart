@@ -1,20 +1,31 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:shiori/shiori.dart';
 
 class GlitchSmoothPagePhysics extends PageScrollPhysics {
   const GlitchSmoothPagePhysics({
     super.parent = const ClampingScrollPhysics(),
     this.instant = false,
+    this.curl = false,
   });
 
   final bool instant;
+  final bool curl;
 
   static const double flingVelocityCap = 8000;
 
   @override
   GlitchSmoothPagePhysics applyTo(ScrollPhysics? ancestor) =>
-      GlitchSmoothPagePhysics(parent: buildParent(ancestor), instant: instant);
+      GlitchSmoothPagePhysics(
+        parent: buildParent(ancestor),
+        instant: instant,
+        curl: curl,
+      );
+
+  @override
+  bool shouldUpdate(covariant GlitchSmoothPagePhysics old) =>
+      old.curl != curl || super.shouldUpdate(old);
 
   @override
   double get maxFlingVelocity => flingVelocityCap;
@@ -50,6 +61,8 @@ class GlitchSmoothPagePhysics extends PageScrollPhysics {
       target,
       instant
           ? instantDuration
+          : curl
+          ? curlDuration(position.viewportDimension, travel)
           : settleDuration(
               position.viewportDimension,
               travel,
@@ -60,6 +73,11 @@ class GlitchSmoothPagePhysics extends PageScrollPhysics {
   }
 
   static const double instantDuration = 0.001;
+
+  static double curlDuration(double viewport, double distance) =>
+      ShioriMotion.readerCurl.inMilliseconds *
+      math.max(.3, math.min(1.0, distance.abs() / viewport)) /
+      1000;
 
   static double settleDuration(
     double viewport,

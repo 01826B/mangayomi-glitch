@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/manga/reader/page_curl_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/reader/reader_motion_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
@@ -111,6 +113,7 @@ class ReaderPageContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bool isHorizontalContinuous = readerMode.isHorizontalContinuous;
+    final curlGlitch = pageCurlOnGlitch(context, ref, scrollDirection, isCurrentPageZoomed); // GLITCH
 
     if (readerMode.isContinuous) {
       return ImageViewWebtoon(
@@ -185,7 +188,7 @@ class ReaderPageContent extends ConsumerWidget {
               controller: extendedController,
               scrollDirection: scrollDirection,
               reverse: isReverseHorizontal,
-              physics: GlitchReaderMotion.pagePhysics(zoomed: isCurrentPageZoomed), // GLITCH
+              physics: GlitchReaderMotion.pagePhysics(zoomed: isCurrentPageZoomed, curl: curlGlitch), // GLITCH
               itemBuilder: (context, index) {
                 final singleFirst = ref.watch(
                   doublePageSingleFirstPageStateProvider,
@@ -232,7 +235,7 @@ class ReaderPageContent extends ConsumerWidget {
                       chapterName: chapter.name!,
                     );
                   },
-                );
+                ).wrapGlitch((child) => PageCurlItemGlitch(controller: extendedController, index: index, on: curlGlitch, spread: true, child: child)); // GLITCH
               },
               itemCount: pageViewPageCount,
               onPageChanged: onPageChanged,
@@ -247,7 +250,7 @@ class ReaderPageContent extends ConsumerWidget {
               controller: extendedController,
               scrollDirection: scrollDirection,
               reverse: isReverseHorizontal,
-              physics: GlitchReaderMotion.pagePhysics(zoomed: isCurrentPageZoomed), // GLITCH
+              physics: GlitchReaderMotion.pagePhysics(zoomed: isCurrentPageZoomed, curl: curlGlitch), // GLITCH
               itemBuilder: (BuildContext context, int index) {
                 final page = pages[index];
                 Widget itemGlitch(int? visibleIndex) => ReaderPagedItem( // GLITCH
@@ -263,7 +266,7 @@ class ReaderPageContent extends ConsumerWidget {
                   onWidePage: onWidePage,
                   onWideSinglePageLoaded: onWideSinglePageLoaded,
                 );
-                return ValueListenableBuilder<int?>(valueListenable: currentPageViewIndex, builder: (_, visibleIndex, _) => itemGlitch(visibleIndex)); // GLITCH
+                return ValueListenableBuilder<int?>(valueListenable: currentPageViewIndex, builder: (_, visibleIndex, _) => itemGlitch(visibleIndex)).wrapGlitch((child) => PageCurlItemGlitch(controller: extendedController, index: index, on: curlGlitch, child: child)); // GLITCH
               },
               itemCount: pages.length,
               onPageChanged: onPageChanged,

@@ -27,6 +27,9 @@ extension _NovelReaderViewGlitch on _NovelWebViewState {
     _autoScrollPage.dispose();
     _keyboardFocusNode.dispose();
     disposePaginationAndTts();
+    if (novelTtsStartGlitch == _sequenceGlitch.ttsStart) {
+      novelTtsStartGlitch = null;
+    }
     if (lastReaderGlitch) {
       // GLITCH
       if (isDesktop) {
@@ -116,6 +119,7 @@ extension _NovelReaderViewGlitch on _NovelWebViewState {
     discordRpc?.showChapterDetails(ref, chapter);
 
     initTtsSubscriptions();
+    novelTtsStartGlitch = _sequenceGlitch.ttsStart;
   }
 
   Widget _buildGlitch(BuildContext context) {

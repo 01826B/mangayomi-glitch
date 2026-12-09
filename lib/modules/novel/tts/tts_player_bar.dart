@@ -64,7 +64,7 @@ class _TtsPlayerBarState extends ConsumerState<TtsPlayerBar> {
 
     final paragraphs = _tts.extractParagraphs(widget.htmlContent);
     setState(() => _totalParagraphs = paragraphs.length);
-    await _tts.speak(widget.htmlContent);
+    await _tts.speakVisibleGlitch(widget.htmlContent); // GLITCH
   }
 
   @override
@@ -169,7 +169,7 @@ class _TtsPlayerBarState extends ConsumerState<TtsPlayerBar> {
                     if (_state == TtsState.playing) {
                       _tts.pause();
                     } else if (_state == TtsState.paused) {
-                      _tts.resume();
+                      _tts.resumeVisibleGlitch(); // GLITCH
                     }
                   },
                   icon: Icon(
