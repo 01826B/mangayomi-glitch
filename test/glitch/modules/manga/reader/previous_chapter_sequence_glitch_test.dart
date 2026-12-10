@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:go_router/go_router.dart';
 
 import 'package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart';
+import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_page_content.dart';
 
 import 'dart:io';
@@ -431,6 +432,134 @@ void main() {
           await tester.pump(const Duration(milliseconds: 20));
         }
       }
+
+      for (final (mode, curl) in [
+        (ReaderMode.ltr, false),
+        (ReaderMode.ltr, true),
+        (ReaderMode.rtl, false),
+        (ReaderMode.rtl, true),
+        (ReaderMode.vertical, false),
+        (ReaderMode.verticalContinuous, false),
+      ]) {
+        for (final scenario in [0, 1, if (mode == ReaderMode.ltr && curl) 2]) {
+          final returnToCurrent = scenario > 0;
+          container.invalidate(getChapterPagesProvider);
+          requests = 0;
+          await tester.runAsync(() async {
+            await container
+                .read(extensionReadingGlitchProvider.notifier)
+                .setMode(42, mode);
+            await PageCurlSettingGlitch.store.reload();
+            await container.read(pageCurlProviderGlitch.notifier).set(curl);
+          });
+          container
+              .read(readerControllerProvider(chapter: chapters.last).notifier)
+              .setPageIndex(0, true, List.filled(3, 'page'));
+          await settle(tester);
+          delayed = Completer<void>();
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                localizationsDelegates: appLocalizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: MangaChapterPageGallery(
+                  chapter: chapters.last,
+                  chapterUrlModel: pages(chapters.last),
+                ),
+              ),
+            ),
+          );
+          await wait();
+          ReaderPageContent content() =>
+              tester.widget<ReaderPageContent>(find.byType(ReaderPageContent));
+          final element = tester.element(find.byType(ReaderPageContent));
+          final detail = '$mode curl=$curl scenario=$scenario';
+          tester
+              .widget<ReaderChapterTurnGlitch>(
+                find.byType(ReaderChapterTurnGlitch),
+              )
+              .turn(false);
+          if (scenario == 2) {
+            for (var frame = 0; frame < 5; frame++) {
+              await tester.pump(const Duration(milliseconds: 10));
+            }
+            expect(content().extendedController.page, greaterThan(0));
+            expect(content().extendedController.page, lessThan(1));
+          } else {
+            await wait();
+            expect(content().currentPageViewIndex.value, 0, reason: detail);
+          }
+          expect(content().chapter.id, chapters.last.id, reason: detail);
+          if (returnToCurrent) {
+            if (mode.isContinuous) {
+              content().listController.jumpToItem(
+                index: 2,
+                scrollController: content().continuousScrollController,
+                alignment: 0,
+              );
+              await tester.pump();
+              content().continuousScrollController.jumpTo(
+                content().continuousScrollController.offset + 80,
+              );
+            } else {
+              content().extendedController.jumpToPage(2);
+            }
+            await wait();
+            expect(content().currentPageViewIndex.value, 2, reason: detail);
+          }
+          delayed!.complete();
+          await wait();
+          final target = returnToCurrent ? 5 : 2;
+          expect(content().currentPageViewIndex.value, target, reason: detail);
+          final visible = content().pages[target];
+          expect(visible.isTransitionPage, isFalse, reason: detail);
+          expect(
+            visible.chapter!.id,
+            returnToCurrent ? chapters.last.id : chapters.first.id,
+            reason: detail,
+          );
+          final dynamic state = tester.state(
+            find.byType(MangaChapterPageGallery),
+          );
+          expect(state.chapter.id, visible.chapter!.id, reason: detail);
+          if (mode.isContinuous) {
+            if (returnToCurrent) {
+              final prefix = List.generate(
+                target,
+                (i) => content().listController.extentForIndex(i).$1,
+              ).fold<double>(0, (a, b) => a + b);
+              expect(
+                content().continuousScrollController.offset - prefix,
+                closeTo(80, 1),
+                reason: detail,
+              );
+            }
+          } else {
+            expect(content().extendedController.page, target, reason: detail);
+          }
+          expect(
+            container
+                .read(
+                  readerControllerProvider(chapter: visible.chapter!).notifier,
+                )
+                .getPageIndex(),
+            returnToCurrent ? 1 : 2,
+            reason: detail,
+          );
+          expect(requests, 1, reason: detail);
+          expect(
+            tester.element(find.byType(ReaderPageContent)),
+            same(element),
+            reason: detail,
+          );
+          await tester.pumpWidget(const SizedBox());
+          await settle(tester);
+        }
+      }
+      await tester.runAsync(
+        () => container.read(pageCurlProviderGlitch.notifier).set(false),
+      );
 
       for (final mode in [
         ReaderMode.ltr,

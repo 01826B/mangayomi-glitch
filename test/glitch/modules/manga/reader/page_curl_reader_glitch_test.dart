@@ -193,6 +193,7 @@ void main() {
           child: UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
+              theme: ThemeData(platform: TargetPlatform.iOS),
               localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               home: MangaChapterPageGallery(
@@ -282,6 +283,62 @@ void main() {
       expect(curl.pair, isNull);
       expect(curl.images, isEmpty);
       expect(tester.takeException(), isNull);
+      if (!spread) {
+        controller.jumpToPage(3);
+        await wait(tester);
+        expect(content.pageControllerFor(3).isReady, isTrue);
+        var sequence = 0;
+        for (final previous in [false, true]) {
+          final direction = rtl != previous ? 1.0 : -1.0;
+          for (final distance in [30.0, 60.0, 80.0]) {
+            controller.jumpToPage(3);
+            await wait(tester, 3);
+            var lastPage = controller.page!;
+            void checkProgress() {
+              final page = controller.page!;
+              expect(
+                (page - lastPage) * (previous ? -1 : 1),
+                greaterThanOrEqualTo(-1e-6),
+              );
+              lastPage = page;
+            }
+
+            for (var attempt = 0; attempt < 3; attempt++) {
+              final origin = Offset(
+                direction > 0 ? 12 : size.width - 12,
+                size.height - 80,
+              );
+              final base = ++sequence * 2000;
+              final finger = await tester.createGesture();
+              await finger.down(
+                origin,
+                timeStamp: Duration(milliseconds: base),
+              );
+              for (var i = 1; i <= 4; i++) {
+                await finger.moveTo(
+                  origin + Offset(direction * distance * i / 4, 0),
+                  timeStamp: Duration(milliseconds: base + i * 8),
+                );
+                await tester.pump(const Duration(milliseconds: 8));
+                checkProgress();
+              }
+              await finger.up(timeStamp: Duration(milliseconds: base + 33));
+              await tester.pump();
+              for (var frame = 0; frame < 5; frame++) {
+                await tester.pump(const Duration(milliseconds: 8));
+                checkProgress();
+              }
+            }
+            for (var frame = 0; frame < 90; frame++) {
+              await tester.pump(const Duration(milliseconds: 8));
+              checkProgress();
+            }
+            expect(controller.page, previous ? lessThan(3) : greaterThan(3));
+            expect(curl.pair, isNull);
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
       await tester.pumpWidget(const SizedBox());
       await wait(tester, 30);
     });
