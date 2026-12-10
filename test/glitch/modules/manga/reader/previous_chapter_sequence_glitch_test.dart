@@ -32,6 +32,7 @@ import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/services/reader/u_chap_data_preload.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
+import 'package:mangayomi/providers/reader_state_provider.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -507,6 +508,21 @@ void main() {
         );
         if (!mode.isContinuous) {
           previous();
+          await tester.pump(const Duration(milliseconds: 40));
+          final content = tester.widget<ReaderPageContent>(
+            find.byType(ReaderPageContent),
+          );
+          final offset = content.extendedController.offset;
+          final background = container.read(backgroundColorStateProvider);
+          container
+              .read(backgroundColorStateProvider.notifier)
+              .set(
+                background == BackgroundColor.white
+                    ? BackgroundColor.black
+                    : BackgroundColor.white,
+              );
+          await tester.pump();
+          expect(content.extendedController.offset, closeTo(offset, 0.001));
           await wait();
         }
         if (mode.isContinuous) {

@@ -273,6 +273,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                 }
               } else if (notification is ScrollEndNotification) {
                 isUserDragging = false;
+                if (notification.depth == 0) _settlePendingPageGlitch();
               }
               if (notification is ScrollUpdateNotification) {
                 final delta = notification.scrollDelta ?? 0.0;
@@ -289,6 +290,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                   : null,
               onPage: (forward) => handlePageNavigation(forward: forward),
               child: UpscaleReaderSurfaceGlitch(
+                backgroundColor: readerBackgroundColorGlitch(context, backgroundColor),
                 child: SafeArea(
                   top: readerPageTopSafeGlitch(
                     context,
@@ -379,7 +381,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                                 }
                               },
                           onPageChanged: _onPageChanged,
-                        ),
+                        ).wrapGlitch((child) => ReaderBackgroundGlitch(child: child)),
                       ),
                       ValueListenableBuilder<bool>(
                         valueListenable: _hasCurrentPageImageError,

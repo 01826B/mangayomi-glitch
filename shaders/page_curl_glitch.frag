@@ -12,13 +12,14 @@ uniform float uSheet;
 uniform float uMirror;
 uniform float uSpread;
 uniform float uLift;
+uniform vec3 uBackground;
+uniform vec3 uPaper;
 uniform sampler2D uA;
 uniform sampler2D uB;
 
 out vec4 fragColor;
 
 const float PI = 3.14159265;
-const vec3 PAPER = vec3(0.98, 0.98, 0.97);
 
 vec2 uvOf(vec2 q) {
   vec2 uv = q / uSize;
@@ -31,25 +32,28 @@ vec2 uvOf(vec2 q) {
 
 float sheetDistance(vec2 q) {
   vec2 c = vec2(uSpine + uSheet * 0.5, uSize.y * 0.5);
-  vec2 e = abs(q - c) - vec2(uSheet * 0.5, uSize.y * 0.5);
+  vec2 e = abs(q - c) - vec2(uSheet, uSize.y) * 0.5;
   return max(e.x, e.y);
 }
 
 vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
 
-vec4 front(vec2 q) { return texture(uA, uvOf(q)); }
+vec4 paperColor(vec4 c) { return vec4(c.rgb + uBackground * (1.0 - c.a), 1.0); }
+
+vec4 front(vec2 q) { return paperColor(texture(uA, uvOf(q))); }
 
 vec4 back(vec2 q) {
-  if (uSpread > 0.5) return texture(uB, uvOf(vec2(2.0 * uSpine - q.x, q.y)));
+  if (uSpread > 0.5) return paperColor(texture(uB, uvOf(vec2(uSize.x - q.x, q.y))));
   vec4 c = texture(uA, uvOf(q));
-  return vec4(mix(c.rgb, PAPER * c.a, 0.86), c.a);
+  return vec4(mix(c.rgb + uPaper * (1.0 - c.a), uPaper, 0.86), 1.0);
 }
 
 void main() {
   vec2 p = FlutterFragCoord().xy;
   if (uMirror > 0.5) p.x = uSize.x - p.x;
   float d = dot(p - uFold, uNormal);
-  vec4 under = p.x >= uSpine ? texture(uB, uvOf(p)) : texture(uA, uvOf(p));
+  bool stationary = uSpread > 0.5 && p.x < uSpine;
+  vec4 under = paperColor(stationary ? texture(uA, uvOf(p)) : texture(uB, uvOf(p)));
   vec4 color = under;
   float shadow = 0.0;
   float edge = max(uSize.x * 0.02, 1.0);
@@ -91,5 +95,5 @@ void main() {
     }
   }
 
-  fragColor = vec4(color.rgb * (1.0 - shadow), color.a + (1.0 - color.a) * shadow);
+  fragColor = vec4(color.rgb * (1.0 - shadow * color.a), color.a);
 }
