@@ -120,8 +120,31 @@ class _PreviousChapterGlitch {
   }
 
   int? _previousTarget, _nextTarget;
+  bool _previousRequested = false;
+  bool get hasInitialBoundary => _previousTarget != null && !_previousRequested;
   Object? _nextError;
   Future<void>? _nextPreparing;
+
+  void stageInitial() {
+    if (reader._savedPageIndex != 0 ||
+        !reader._readerController.hasPreviousChapter) {
+      return;
+    }
+    final previous = reader._readerController.getPrevChapter();
+    _previousTarget = previous.id;
+    final count = reader.preloadManager.stageChapterGlitch(
+      previous,
+      reader.chapter,
+      leading: true,
+    );
+    reader._currentIndex = reader.actualToPageViewIndexSync(count);
+  }
+
+  void enterBoundary(int index) {
+    if (index == 0 && _previousTarget != null && !_loading && !adjusting) {
+      unawaited(_open());
+    }
+  }
 
   Widget? boundary(Chapter current, Chapter? next) {
     if (next == null) return null;
@@ -130,24 +153,31 @@ class _PreviousChapterGlitch {
       return null;
     }
     final error = previous ? _error : _nextError;
-    return ShioriReaderBoundary(
-      label:
-          (previous ? current.name : next.name) ?? reader.context.l10n.chapter,
-      loading: error == null,
-      error: error?.toString(),
-      retryLabel: reader.context.l10n.retry,
-      onRetry: () {
-        if (previous) {
-          _preparedKey = null;
-          _error = null;
-          reader.ref.invalidate(getChapterPagesProvider(chapter: current));
-          _retry?.call();
-        } else {
-          _nextError = null;
-          reader.ref.invalidate(getChapterPagesProvider(chapter: next));
-          unawaited(prefetchNext());
-        }
-      },
+    return SizedBox(
+      // A short strip still needs room to align its first content page.
+      width: reader._cachedReaderMode.isHorizontalContinuous
+          ? MediaQuery.sizeOf(reader.context).width
+          : null,
+      child: ShioriReaderBoundary(
+        label:
+            (previous ? current.name : next.name) ??
+            reader.context.l10n.chapter,
+        loading: error == null,
+        error: error?.toString(),
+        retryLabel: reader.context.l10n.retry,
+        onRetry: () {
+          if (previous) {
+            _preparedKey = null;
+            _error = null;
+            reader.ref.invalidate(getChapterPagesProvider(chapter: current));
+            _retry?.call();
+          } else {
+            _nextError = null;
+            reader.ref.invalidate(getChapterPagesProvider(chapter: next));
+            unawaited(prefetchNext());
+          }
+        },
+      ),
     );
   }
 
@@ -289,6 +319,7 @@ class _PreviousChapterGlitch {
     }
     if (notification is ScrollEndNotification &&
         _previousTarget != null &&
+        _previousRequested &&
         _prepared != null &&
         !_loading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -447,9 +478,11 @@ class _PreviousChapterGlitch {
     final current = reader.chapter;
     final mode = reader._cachedReaderMode;
     var staged = _previousTarget != null;
+    final revealInitial = explicit && staged && !_previousRequested;
+    _previousRequested = true;
     try {
       final preparation = prepare();
-      if (_prepared == null) {
+      if ((_prepared == null && !staged) || revealInitial) {
         final previous = reader._readerController.getPrevChapter();
         _previousTarget = previous.id;
         adjusting = true;

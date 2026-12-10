@@ -126,8 +126,9 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
       downloadAhead(ref, chapter);
     });
 
-    final saved = _savedPageIndex;
-    if (saved > 0 && _cachedReaderMode.isContinuous) {
+    initializePreloadManager(_chapterUrlModel, onPagesUpdated: () {});
+    _previousChapterGlitch.stageInitial();
+    if (_currentIndex! > 0 && _cachedReaderMode.isContinuous) {
       _initialContinuousJumpPending = true;
       _initialContinuousTargetIndex = _currentIndex;
     }
@@ -381,7 +382,19 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                                 }
                               },
                           onPageChanged: _onPageChanged,
-                        ).wrapGlitch((child) => ReaderBackgroundGlitch(child: child)),
+                        ).wrapGlitch(
+                          (child) => ReaderBackgroundGlitch(
+                            child: SizedBox.expand(
+                              child: Offstage(
+                                // Lay out the restored strip before showing it.
+                                offstage: readerMode.isContinuous &&
+                                    _initialContinuousJumpPending &&
+                                    _previousChapterGlitch.hasInitialBoundary,
+                                child: child,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                       ValueListenableBuilder<bool>(
                         valueListenable: _hasCurrentPageImageError,

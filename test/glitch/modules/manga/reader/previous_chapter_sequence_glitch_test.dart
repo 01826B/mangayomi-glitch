@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:image/image.dart' as img;
+
 import 'package:go_router/go_router.dart';
 
 import 'package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart';
@@ -53,27 +55,47 @@ void main() {
   late List<Chapter> chapters;
   var requests = 0;
   Completer<void>? delayed;
+  final testImage = img.encodePng(img.Image(width: 600, height: 900));
+  final narrowImage = img.encodePng(img.Image(width: 100, height: 900));
+  var firstEntry = false;
+  var shortMiddle = false;
+  var previousDownloaded = false;
+  var currentPageCount = 3;
 
   GetChapterPagesModel pages(Chapter chapter) => GetChapterPagesModel(
     path: null,
-    pageUrls: List.generate(3, (i) => PageUrl('https://example.test/$i')),
+    pageUrls: List.generate(
+      chapter == chapters.last ? currentPageCount : 3,
+      (i) => PageUrl('https://example.test/$i'),
+    ),
     isLocaleList: [],
     archiveImages: [],
     localImagePaths: [],
     uChapDataPreload: List.generate(
-      3,
-      (i) => UChapDataPreload(
-        chapter,
-        null,
-        null,
-        true,
-        base64Decode(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
-        ),
-        i,
-        null,
-        i,
-      ),
+      chapter == chapters.last ? currentPageCount : 3,
+      (i) =>
+          UChapDataPreload(
+              chapter,
+              firstEntry ? directory : null,
+              null,
+              true,
+              firstEntry && previousDownloaded && chapter == chapters.first
+                  ? null
+                  : firstEntry
+                  ? shortMiddle && chapter == chapters.last
+                        ? narrowImage
+                        : testImage
+                  : base64Decode(
+                      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
+                    ),
+              i,
+              null,
+              i,
+            )
+            ..localImagePath =
+                firstEntry && previousDownloaded && chapter == chapters.first
+                ? '${directory.path}/previous.png'
+                : null,
     ),
   );
 
@@ -173,6 +195,8 @@ void main() {
   });
 
   tearDown(() async {
+    firstEntry = false;
+    currentPageCount = 3;
     container.dispose();
     await isar.close(deleteFromDisk: true);
     PathProviderPlatform.instance = oldPaths;
@@ -199,6 +223,220 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets('first page backward drag opens preparation', (tester) async {
+    firstEntry = true;
+    await tester.runAsync(
+      () => File('${directory.path}/previous.png').writeAsBytes(testImage),
+    );
+    for (final mode in [
+      ReaderMode.ltr,
+      ReaderMode.rtl,
+      ReaderMode.vertical,
+      ...ReaderMode.values.where((m) => m.isContinuous),
+    ]) {
+      for (final curl in [false, true]) {
+        for (final spread in [false, if (!mode.isHorizontalContinuous) true]) {
+          for (final input in [
+            'drag',
+            if (!spread && mode.isHorizontalPaged) ...['fling', 'tap', 'key'],
+            if (!spread && !curl && !mode.isHorizontalPaged) ...['tap', 'key'],
+            if (!spread && mode == ReaderMode.ltr) ...['one-page', 'ready'],
+            if (mode.isHorizontalContinuous) 'short-middle',
+          ]) {
+            shortMiddle = input == 'short-middle';
+            currentPageCount = input == 'one-page' || shortMiddle ? 1 : 3;
+            previousDownloaded = curl;
+            container.invalidate(getChapterPagesProvider);
+            container.invalidate(readerControllerProvider);
+            chapters.last.isRead = false;
+            chapters.last.lastPageRead = input == 'drag' ? null : '1';
+            await tester.runAsync(
+              () => container
+                  .read(extensionReadingGlitchProvider.notifier)
+                  .setMode(42, mode),
+            );
+            await tester.runAsync(
+              () => container.read(pageCurlProviderGlitch.notifier).set(curl),
+            );
+            isar.writeTxnSync(() {
+              isar.chapters.deleteSync(3);
+              if (shortMiddle) {
+                final next = Chapter(
+                  id: 3,
+                  mangaId: 1,
+                  name: 'Chapter 3',
+                  url: '/3',
+                )..manga.value = chapters.last.manga.value;
+                isar.chapters.putSync(next);
+                next.manga.saveSync();
+              }
+              final settings = isar.settings.getSync(227)!;
+              settings.chapterPageIndexList = input == 'drag'
+                  ? []
+                  : [
+                      ChapterPageIndex()
+                        ..chapterId = chapters.last.id
+                        ..index = 0,
+                    ];
+              isar.chapters.putSync(chapters.last);
+              settings.personalPageModeList = [
+                PersonalPageMode(
+                  mangaId: 1,
+                  pageMode: spread ? PageMode.doublePage : PageMode.onePage,
+                ),
+              ];
+              isar.settings.putSync(settings);
+            });
+            Future<void> wait({bool initial = false}) async {
+              for (var i = 0; i < 60; i++) {
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 10)),
+                );
+                await tester.pump(const Duration(milliseconds: 20));
+                if (initial &&
+                    find.byType(ReaderPageContent).evaluate().isNotEmpty) {
+                  final shown = tester.widget<ReaderPageContent>(
+                    find.byType(ReaderPageContent),
+                  );
+                  final first = shown.pages.indexWhere(
+                    (page) =>
+                        !page.isTransitionPage &&
+                        page.chapter?.id == chapters.last.id,
+                  );
+                  final detail =
+                      '$mode curl=$curl spread=$spread input=$input initial frame=$i';
+                  expect(
+                    shown.currentPageViewIndex.value,
+                    first,
+                    reason: detail,
+                  );
+                  if (mode.isContinuous) {
+                    expect(
+                      shown.listController.visibleRange?.$1,
+                      first,
+                      reason: detail,
+                    );
+                  } else {
+                    expect(
+                      shown.extendedController.page,
+                      first,
+                      reason: detail,
+                    );
+                  }
+                }
+              }
+            }
+
+            delayed = Completer<void>();
+            container
+                .read(pagePreloadAmountStateProvider.notifier)
+                .set(input == 'ready' ? 6 : 0);
+            if (input == 'ready') delayed!.complete();
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: container,
+                child: MaterialApp(
+                  theme: ThemeData(platform: TargetPlatform.iOS),
+                  localizationsDelegates: appLocalizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  home: MangaChapterPageGallery(
+                    chapter: chapters.last,
+                    chapterUrlModel: pages(chapters.last),
+                  ),
+                ),
+              ),
+            );
+            await wait(initial: true);
+            ReaderPageContent content() => tester.widget<ReaderPageContent>(
+              find.byType(ReaderPageContent),
+            );
+            expect(
+              content().pages[content().currentPageViewIndex.value!].index,
+              0,
+            );
+            expect(content().chapter.id, chapters.last.id);
+            final direction = mode.isVertical
+                ? const Offset(0, 1)
+                : Offset(mode.isRTL ? -1 : 1, 0);
+            final area = tester.getRect(find.byType(ReaderPageContent));
+            if (input == 'drag' ||
+                input == 'one-page' ||
+                input == 'ready' ||
+                shortMiddle) {
+              final gesture = await tester.startGesture(
+                Offset(
+                  mode.isRTL ? area.right - 30 : area.left + 30,
+                  mode.isVertical ? area.top + 30 : area.bottom - 80,
+                ),
+              );
+              for (var i = 0; i < 8; i++) {
+                await gesture.moveBy(direction * 30);
+                await tester.pump(const Duration(milliseconds: 16));
+              }
+              final boundaries = find.byType(ShioriReaderBoundary);
+              expect(
+                boundaries,
+                findsWidgets,
+                reason: '$mode curl=$curl spread=$spread during first drag',
+              );
+              expect(
+                tester
+                    .getRect(boundaries.first)
+                    .overlaps(tester.getRect(find.byType(ReaderPageContent))),
+                isTrue,
+              );
+              await gesture.moveBy(direction * 300);
+              await tester.pump(const Duration(milliseconds: 16));
+              await gesture.up();
+            } else if (input == 'fling') {
+              await tester.fling(
+                find.byType(ReaderPageContent),
+                direction * 500,
+                2000,
+              );
+            } else if (input == 'tap') {
+              await tester.tapAt(
+                Offset(
+                  mode.isRTL ? area.right - 40 : area.left + 40,
+                  area.center.dy,
+                ),
+              );
+            } else {
+              await tester.sendKeyEvent(
+                mode.isRTL
+                    ? LogicalKeyboardKey.arrowRight
+                    : LogicalKeyboardKey.arrowLeft,
+              );
+            }
+            await wait();
+            if (input != 'ready') {
+              expect(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is ShioriReaderBoundary &&
+                      widget.label == chapters.first.name,
+                ),
+                findsOneWidget,
+                reason: '$mode curl=$curl spread=$spread input=$input',
+              );
+              expect(content().currentPageViewIndex.value, 0);
+            }
+            if (!delayed!.isCompleted) delayed!.complete();
+            await wait();
+            final dynamic state = tester.state(
+              find.byType(MangaChapterPageGallery),
+            );
+            expect(state.chapter.id, chapters.first.id);
+            await tester.pumpWidget(const SizedBox());
+            await settle(tester);
+          }
+        }
+      }
+    }
+    firstEntry = false;
+    await tester.runAsync(() => dbWriteQueue.run(() {}));
+  });
 
   Future<void> farSelection(WidgetTester tester) async {
     container.invalidate(getChapterPagesProvider);
@@ -367,7 +605,8 @@ void main() {
         expect(controller.hasNextChapter, isFalse);
         expect(controller.hasPreviousChapter, ending == 'last');
         expect(requests, 0);
-        expect(content().pages.length, 4);
+        final leading = ending == 'last' ? 1 : 0;
+        expect(content().pages.length, 4 + leading);
         expect(content().pages.last.isLastChapter, isTrue);
         expect(content().pages.last.nextChapter, isNull);
 
@@ -398,8 +637,8 @@ void main() {
           expect(content().pages.length, 4);
           expect(requests, 0);
         }
-        await reveal(2);
-        await reveal(3);
+        await reveal(2 + leading);
+        await reveal(3 + leading);
         expect(find.byType(ShioriReaderBoundary), findsNothing);
         expect(find.byType(ShioriLoading), findsNothing);
         final context = tester.element(find.byType(ReaderPageContent));
@@ -409,11 +648,11 @@ void main() {
         );
         expect(isar.chapters.getSync(current.id!)!.isRead, isTrue);
         expect(controller.getPageIndex(), 2);
-        await reveal(2);
-        await reveal(3);
+        await reveal(2 + leading);
+        await reveal(3 + leading);
         expect(controller.getPageIndex(), 2);
         expect(content().chapter.id, current.id);
-        expect(content().pages.length, 4);
+        expect(content().pages.length, 4 + leading);
         expect(requests, 0);
         await tester.pumpWidget(const SizedBox());
         await settle(tester);
