@@ -92,10 +92,14 @@ Future<void> _capture(WidgetTester tester, String name) async {
   });
 }
 
-Future<List<ui.Image>> _marginImages() async {
+Future<List<ui.Image>> _marginImages({bool book = false}) async {
   final result = <ui.Image>[];
   for (var i = 0; i < 4; i++) {
-    final size = i.isEven ? const Size(240, 520) : const Size(680, 240);
+    final size = book
+        ? const Size(300, 560)
+        : i.isEven
+        ? const Size(240, 520)
+        : const Size(680, 240);
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.drawColor(Colors.primaries[i], BlendMode.src);
@@ -103,6 +107,34 @@ Future<List<ui.Image>> _marginImages() async {
       Rect.fromLTWH(20, 20, size.width - 40, size.height / 3),
       Paint()..color = Colors.amber,
     );
+    if (book) {
+      canvas.drawColor(Colors.white, BlendMode.src);
+      for (var row = 0; row < 3; row++) {
+        final rect = Rect.fromLTWH(10, 15 + row * 180, 280, 160);
+        canvas.drawRect(rect, Paint()..color = Colors.grey.shade300);
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..color = Colors.black
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3,
+        );
+        canvas.drawCircle(
+          Offset(100 + i * 20, 95 + row * 180),
+          45,
+          Paint()..color = Colors.grey.shade700,
+        );
+        for (var line = 0; line < 5; line++) {
+          canvas.drawLine(
+            Offset(190, 45 + row * 180 + line * 18),
+            Offset(260, 45 + row * 180 + line * 18),
+            Paint()
+              ..color = Colors.black
+              ..strokeWidth = 3,
+          );
+        }
+      }
+    }
     final picture = recorder.endRecording();
     result.add(await picture.toImage(size.width.toInt(), size.height.toInt()));
     picture.dispose();
@@ -268,52 +300,62 @@ void main() {
 
   for (final background in [Colors.black, Colors.white]) {
     for (final spread in [false, true]) {
-      testWidgets(
-        'margin captures: ${background.toARGB32()} $spread',
-        skip: _captureDir == null,
-        (tester) async {
-          await tester.binding.setSurfaceSize(_size);
-          addTearDown(() => tester.binding.setSurfaceSize(null));
-          await tester.runAsync(PageCurlGlitch.load);
-          final images = await tester.runAsync(_marginImages);
-          final controller = PageController(initialPage: 2);
-          await tester.pumpWidget(
-            _reader(
-              controller,
-              spread: spread,
-              images: images,
-              background: background,
-            ),
+      for (final reverse in [false, true]) {
+        for (final book in [false, true]) {
+          testWidgets(
+            'margin captures: ${background.toARGB32()} $spread rtl=$reverse book=$book',
+            skip: _captureDir == null,
+            (tester) async {
+              await tester.binding.setSurfaceSize(_size);
+              addTearDown(() => tester.binding.setSurfaceSize(null));
+              await tester.runAsync(PageCurlGlitch.load);
+              final images = await tester.runAsync(
+                () => _marginImages(book: book),
+              );
+              final controller = PageController(initialPage: 2);
+              await tester.pumpWidget(
+                _reader(
+                  controller,
+                  spread: spread,
+                  reverse: reverse,
+                  images: images,
+                  background: background,
+                ),
+              );
+              final name =
+                  '${background == Colors.black ? 'black' : 'white'}_${spread ? 'spread' : 'single'}_${reverse ? 'rtl' : 'ltr'}_${book ? 'book' : 'mixed'}';
+              await _capture(tester, '${name}_rest');
+              for (final backward in [false, true]) {
+                controller.jumpToPage(2);
+                await tester.pump();
+                for (final progress in [0.1, 0.4, 0.7, 0.999]) {
+                  controller.jumpTo(
+                    (2 + (backward ? -progress : progress)) * _size.width,
+                  );
+                  await tester.pump();
+                  await tester.pump();
+                  await tester.pump();
+                  await _capture(
+                    tester,
+                    '${name}_${backward ? 'back' : 'next'}_$progress',
+                  );
+                }
+                controller.jumpToPage(backward ? 1 : 3);
+                await tester.pumpAndSettle();
+                await _capture(
+                  tester,
+                  '${name}_${backward ? 'back' : 'next'}_end',
+                );
+              }
+              await tester.pumpWidget(const SizedBox());
+              controller.dispose();
+              for (final image in images!) {
+                image.dispose();
+              }
+            },
           );
-          final name =
-              '${background == Colors.black ? 'black' : 'white'}_${spread ? 'spread' : 'single'}';
-          await _capture(tester, '${name}_rest');
-          for (final backward in [false, true]) {
-            controller.jumpToPage(2);
-            await tester.pump();
-            for (final progress in [0.1, 0.4, 0.7, 0.999]) {
-              controller.jumpTo(
-                (2 + (backward ? -progress : progress)) * _size.width,
-              );
-              await tester.pump();
-              await tester.pump();
-              await tester.pump();
-              await _capture(
-                tester,
-                '${name}_${backward ? 'back' : 'next'}_$progress',
-              );
-            }
-            controller.jumpToPage(backward ? 1 : 3);
-            await tester.pumpAndSettle();
-            await _capture(tester, '${name}_${backward ? 'back' : 'next'}_end');
-          }
-          await tester.pumpWidget(const SizedBox());
-          controller.dispose();
-          for (final image in images!) {
-            image.dispose();
-          }
-        },
-      );
+        }
+      }
     }
   }
   for (final different in [false, true]) {
@@ -500,6 +542,38 @@ void main() {
         expect(fold.spine, spread ? 400 : 0);
       }
     }
+  });
+
+  test('paper excludes common margins without resizing either face', () {
+    const pages = [
+      Rect.fromLTRB(70, 20, 390, 580),
+      Rect.fromLTRB(410, 30, 720, 570),
+      Rect.fromLTRB(100, 40, 380, 560),
+      Rect.fromLTRB(420, 25, 700, 575),
+    ];
+    for (final mirror in [false, true]) {
+      final paper = curlSheetRectGlitch(_size, pages, true, mirror);
+      expect(paper, const Rect.fromLTRB(400, 20, 730, 580));
+      for (final p in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        final fold = curlFoldGlitch(_size, true, p, 0, 300, paper: paper);
+        expect(fold.sheet, 330);
+        expect(fold.spine, 400);
+      }
+    }
+    expect(curlSheetRectGlitch(_size, [], false, false), Offset.zero & _size);
+    expect(
+      curlSheetRectGlitch(_size, pages, false, false),
+      const Rect.fromLTRB(70, 20, 720, 580),
+    );
+    expect(
+      curlImageRectGlitch(
+        const Size(300, 600),
+        _size,
+        BoxFit.contain,
+        Alignment.center,
+      ),
+      const Rect.fromLTRB(250, 0, 550, 600),
+    );
   });
 
   test('previous turns lift the current sheet from the opposite edge', () {

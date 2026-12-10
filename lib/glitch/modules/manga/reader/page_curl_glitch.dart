@@ -5,9 +5,66 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
+import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/src/subsampling_image_painter.dart';
 import 'package:shiori/shiori.dart';
 
 import 'page_curl_diagnostics_glitch.dart';
+import 'subsampling_scale_image_view/src/source_rect_image_glitch.dart';
+
+Rect curlMirrorRectGlitch(Rect rect, double width) =>
+    Rect.fromLTRB(width - rect.right, rect.top, width - rect.left, rect.bottom);
+
+Rect curlImageRectGlitch(
+  Size image,
+  Size view,
+  BoxFit? fit,
+  Alignment alignment,
+) => alignment.inscribe(
+  applyBoxFit(fit ?? BoxFit.scaleDown, image, view).destination,
+  Offset.zero & view,
+);
+
+List<Rect> curlImageBoundsGlitch(RenderBox root) {
+  final rects = <Rect>[];
+  void visit(RenderObject object) {
+    if (object is _RenderCurlOverlayGlitch) return;
+    Rect? rect;
+    if (object is RenderImage && object.image != null) {
+      rect = curlImageRectGlitch(
+        Size(
+          object.image!.width / object.scale,
+          object.image!.height / object.scale,
+        ),
+        object.size,
+        object.fit,
+        object.alignment.resolve(object.textDirection),
+      );
+    } else if (object is RenderSubsamplingImage) {
+      final rotated = object.rotation == 90 || object.rotation == 270;
+      rect =
+          object.vTranslate &
+          Size(
+            (rotated ? object.sHeight : object.sWidth) * object.scale,
+            (rotated ? object.sWidth : object.sHeight) * object.scale,
+          );
+    } else if (object is RenderCustomPaint &&
+        object.painter is SourceRectPainterGlitch) {
+      rect = Offset.zero & object.size;
+    }
+    if (rect != null && object is RenderBox) {
+      rect = MatrixUtils.transformRect(
+        object.getTransformTo(root),
+        rect.intersect(Offset.zero & object.size),
+      ).intersect(Offset.zero & root.size);
+      if (!rect.isEmpty) rects.add(rect);
+    } else {
+      object.visitChildren(visit);
+    }
+  }
+
+  root.visitChildren(visit);
+  return rects;
+}
 
 bool pageCurlOnGlitch(
   BuildContext context,
@@ -19,6 +76,29 @@ bool pageCurlOnGlitch(
     !zoomed &&
     !ShioriMotion.reducedOf(context) &&
     (ref.watch(pageCurlProviderGlitch).asData?.value ?? false);
+
+Rect curlSheetRectGlitch(
+  Size size,
+  List<Rect> images,
+  bool spread,
+  bool mirror,
+) {
+  var bounds = Rect.zero;
+  for (var rect in images) {
+    if (mirror) rect = curlMirrorRectGlitch(rect, size.width);
+    if (spread && rect.left < size.width / 2) {
+      rect = rect.expandToInclude(curlMirrorRectGlitch(rect, size.width));
+    }
+    bounds = bounds.isEmpty ? rect : bounds.expandToInclude(rect);
+  }
+  if (bounds.isEmpty) bounds = Offset.zero & size;
+  return Rect.fromLTRB(
+    spread ? size.width / 2 : bounds.left,
+    bounds.top,
+    bounds.right,
+    bounds.bottom,
+  );
+}
 
 typedef CurlFoldGlitch = ({
   Offset point,
@@ -49,22 +129,24 @@ CurlFoldGlitch curlFoldGlitch(
   bool spread,
   double p,
   double tilt,
-  double pivotY,
-) {
-  final spine = spread ? size.width / 2 : 0.0;
-  final sheet = size.width - spine;
-  pivotY = pivotY.clamp(0.0, size.height);
+  double pivotY, {
+  Rect? paper,
+}) {
+  paper ??= Offset.zero & size;
+  final spine = spread ? size.width / 2 : paper.left;
+  final sheet = paper.right - spine;
+  pivotY = pivotY.clamp(paper.top, paper.bottom);
   final rise = math.min(1.0, p / PageCurlGlitch.rise);
   final fall = math.min(1.0, (1 - p) / PageCurlGlitch.fall);
   final radius = sheet * PageCurlGlitch.radius * rise * (spread ? fall : 1);
   final fold = spread
-      ? size.width - p * sheet
-      : size.width * (1 - (p + p * p) / 2);
+      ? paper.right - p * sheet
+      : paper.right * (1 - (p + p * p) / 2);
   final room = math.max(0.0, fold - spine);
   var slope = math.tan(tilt);
   slope = slope > 0
-      ? math.min(slope, room / math.max(1.0, size.height - pivotY))
-      : math.max(slope, -room / math.max(1.0, pivotY));
+      ? math.min(slope, room / math.max(1.0, paper.bottom - pivotY))
+      : math.max(slope, -room / math.max(1.0, pivotY - paper.top));
   final angle = math.atan(slope);
   final normal = Offset(math.cos(angle), math.sin(angle));
   return (
@@ -230,6 +312,7 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
   final _snapshot = SnapshotController();
   late final _painter = _PageCurlPainterGlitch(this);
   late PageCurlGlitch _curl;
+  List<Rect> _bounds = [];
 
   @override
   void initState() {
@@ -366,6 +449,10 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
     final index = state.widget.index;
     final spread = state.widget.spread;
     if (!identical(curl.images[index], image)) {
+      state._bounds = curlImageBoundsGlitch(
+        state.context.findRenderObject()! as RenderBox,
+      );
+      if (state._bounds.isEmpty) state._bounds = [Offset.zero & size];
       curl._diagnostics?.captured(index);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final pair = curl.pair;
@@ -411,7 +498,16 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
     final mirror = frame.mirror;
     final (tilt, pivot) = curl.tilt(size, spread, p);
     curl.composited = pair.$1;
-    final fold = curlFoldGlitch(size, spread, p, tilt, pivot);
+    final paperRect = curlSheetRectGlitch(
+      size,
+      [
+        ...curl._items[frame.sheet]!._bounds,
+        ...curl._items[frame.under]!._bounds,
+      ],
+      spread,
+      mirror,
+    );
+    final fold = curlFoldGlitch(size, spread, p, tilt, pivot, paper: paperRect);
     final background = state.context.shiori.color.ink0;
     final paper = ShioriNeutrals.light.ground;
     final shader = (curl.shader ??= program.fragmentShader())
@@ -433,6 +529,10 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
       ..setFloat(15, paper.r)
       ..setFloat(16, paper.g)
       ..setFloat(17, paper.b)
+      ..setFloat(18, paperRect.left)
+      ..setFloat(19, paperRect.top)
+      ..setFloat(20, paperRect.right)
+      ..setFloat(21, paperRect.bottom)
       ..setImageSampler(0, curl.images[frame.sheet]!)
       ..setImageSampler(1, curl.images[frame.under]!);
     canvas

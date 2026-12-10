@@ -10,6 +10,7 @@ import 'package:mangayomi/glitch/utils/duo_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/chapter_transition_page.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_page_states.dart';
+import 'package:mangayomi/modules/manga/reader/widgets/reader_page_content.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_interaction_glitch.dart';
 import 'package:mangayomi/providers/reader_state_provider.dart';
@@ -269,6 +270,8 @@ void main() {
       (ReaderMode.horizontalContinuous, false, false, false),
       (ReaderMode.ltr, true, true, false),
       (ReaderMode.ltr, false, true, false),
+      (ReaderMode.rtl, true, true, false),
+      (ReaderMode.rtl, false, true, false),
       (ReaderMode.ltr, true, false, true),
       (ReaderMode.vertical, false, false, true),
     ]) {
@@ -331,6 +334,42 @@ void main() {
             failures.add('${background.name}: $actual != $expected');
           }
           await capture(tester, '${name}_${background.name}');
+          if (curl) {
+            final controller = tester
+                .widget<ReaderPageContent>(find.byType(ReaderPageContent))
+                .extendedController;
+            for (final previous in [false, true]) {
+              controller.jumpToPage(1);
+              await wait(tester, 10);
+              for (final progress in [0.1, 0.4, 0.7, 0.999]) {
+                controller.jumpTo(
+                  (1 + (previous ? -progress : progress)) *
+                      controller.position.viewportDimension,
+                );
+                await tester.pump();
+                await tester.pump();
+                await tester.pump();
+                final mirror = (mode == ReaderMode.rtl) != previous;
+                for (final x
+                    in spread
+                        ? [1.0, size.width - 2]
+                        : [mirror ? 1.0 : size.width - 2]) {
+                  expect(
+                    (await pixel(tester, Offset(x, 400))).toARGB32(),
+                    expected.toARGB32(),
+                    reason:
+                        '$name ${background.name} back=$previous p=$progress x=$x',
+                  );
+                }
+                await capture(
+                  tester,
+                  '${name}_${background.name}_${previous ? 'back' : 'next'}_$progress',
+                );
+              }
+            }
+            controller.jumpToPage(0);
+            await wait(tester, 10);
+          }
           if (spread && !mode.isContinuous) {
             final photo = tester.widget<PhotoView>(
               find.byType(PhotoView).first,

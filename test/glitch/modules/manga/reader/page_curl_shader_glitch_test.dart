@@ -40,6 +40,166 @@ Future<Uint8List> _pixels(void Function(Canvas) draw) async {
 }
 
 void main() {
+  testWidgets('spread margins, gutter and landing preserve the reader ground', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await PageCurlGlitch.load();
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(
+        const Rect.fromLTRB(6, 6, 74, 54),
+        Paint()..color = Colors.white,
+      );
+      final picture = recorder.endRecording();
+      final page = await picture.toImage(80, 60);
+      picture.dispose();
+      final shader = PageCurlGlitch.program!.fragmentShader();
+      final paper = ShioriNeutrals.light.ground;
+      try {
+        for (final background in [
+          Colors.black,
+          Colors.grey,
+          Colors.white,
+          ShioriNeutrals.dark.ground,
+          ShioriNeutrals.light.ground,
+        ]) {
+          for (final mirror in [false, true]) {
+            for (final p in [0.0, 0.01, 0.25, 0.4, 0.7, 0.9, 0.99, 1.0]) {
+              const bounds = Rect.fromLTRB(40, 6, 74, 54);
+              final fold = curlFoldGlitch(_size, true, p, 0, 30, paper: bounds);
+              final values = [
+                80.0,
+                60.0,
+                fold.point.dx,
+                fold.point.dy,
+                fold.normal.dx,
+                fold.normal.dy,
+                fold.radius,
+                fold.spine,
+                fold.sheet,
+                mirror ? 1.0 : 0.0,
+                1.0,
+                fold.lift,
+                background.r,
+                background.g,
+                background.b,
+                paper.r,
+                paper.g,
+                paper.b,
+                bounds.left,
+                bounds.top,
+                bounds.right,
+                bounds.bottom,
+              ];
+              for (var i = 0; i < values.length; i++) {
+                shader.setFloat(i, values[i]);
+              }
+              shader
+                ..setImageSampler(0, page)
+                ..setImageSampler(1, page);
+              final pixels = await _pixels(
+                (canvas) => canvas.drawRect(
+                  Offset.zero & _size,
+                  Paint()..shader = shader,
+                ),
+              );
+              List<int> at(int x, int y) => pixels.sublist(
+                (y * 80 + (mirror ? 79 - x : x)) * 4,
+                (y * 80 + (mirror ? 79 - x : x) + 1) * 4,
+              );
+              final ground = [
+                (background.r * 255).round(),
+                (background.g * 255).round(),
+                (background.b * 255).round(),
+                255,
+              ];
+              for (final (x, y) in [(1, 30), (78, 30), (40, 2), (40, 58)]) {
+                expect(
+                  at(x, y),
+                  ground,
+                  reason: 'margin $x,$y p=$p mirror=$mirror',
+                );
+              }
+              if (p == 0.25 || p == 0.4) {
+                expect(at(40, 30)[0], inInclusiveRange(225, 250));
+                expect(at(44, 30)[0], greaterThan(at(40, 30)[0]));
+                expect(at(38, 30), [255, 255, 255, 255]);
+              }
+              if (p == 0.7) {
+                expect(at(25, 30)[0], inInclusiveRange(170, 254));
+              }
+              if (p == 0 || p == 1) {
+                final rest = await _pixels((canvas) {
+                  canvas.drawColor(background, BlendMode.src);
+                  canvas.drawImage(page, Offset.zero, Paint());
+                });
+                expect(pixels, rest);
+              }
+            }
+          }
+        }
+      } finally {
+        shader.dispose();
+        page.dispose();
+      }
+    });
+  });
+
+  testWidgets(
+    'white print and unprinted single back have the same paper color',
+    (tester) async {
+      await tester.runAsync(() async {
+        await PageCurlGlitch.load();
+        final page = await _page(false, false, Colors.white);
+        final shader = PageCurlGlitch.program!.fragmentShader();
+        final paper = ShioriNeutrals.light.ground;
+        try {
+          final values = [
+            80.0,
+            60.0,
+            32.0,
+            30.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            80.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            paper.r,
+            paper.g,
+            paper.b,
+            0.0,
+            0.0,
+            80.0,
+            60.0,
+          ];
+          for (var i = 0; i < values.length; i++) {
+            shader.setFloat(i, values[i]);
+          }
+          shader
+            ..setImageSampler(0, page)
+            ..setImageSampler(1, page);
+          final pixels = await _pixels(
+            (canvas) =>
+                canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
+          );
+          List<int> at(int x) =>
+              pixels.sublist((45 * 80 + x) * 4, (45 * 80 + x + 1) * 4);
+          expect(at(2), at(20));
+          expect(at(2), [246, 246, 249, 255]);
+        } finally {
+          shader.dispose();
+          page.dispose();
+        }
+      });
+    },
+  );
+
   testWidgets('single back has mirrored ink on background-independent paper', (
     tester,
   ) async {
@@ -77,6 +237,10 @@ void main() {
             paper.r,
             paper.g,
             paper.b,
+            0.0,
+            0.0,
+            80.0,
+            60.0,
           ];
           for (var i = 0; i < values.length; i++) {
             shader.setFloat(i, values[i]);
@@ -151,6 +315,10 @@ void main() {
                       ShioriNeutrals.light.ground.r,
                       ShioriNeutrals.light.ground.g,
                       ShioriNeutrals.light.ground.b,
+                      spread ? 40.0 : 0.0,
+                      0.0,
+                      80.0,
+                      60.0,
                     ];
                     for (var i = 0; i < values.length; i++) {
                       shader.setFloat(i, values[i]);
