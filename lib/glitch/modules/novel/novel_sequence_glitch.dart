@@ -65,9 +65,10 @@ class _NovelSequenceEntryGlitch {
   }
 }
 
-class _NovelSequenceGlitch {
+class _NovelSequenceGlitch with _NovelTtsAwayGlitch {
   _NovelSequenceGlitch(this.reader, this.update) {
     PaintingBinding.instance.systemFonts.addListener(fontsChanged);
+    ttsListen();
   }
   int fontGeneration = 0;
   void fontsChanged() {
@@ -75,6 +76,7 @@ class _NovelSequenceGlitch {
     rebuild();
   }
 
+  @override
   final _NovelWebViewState reader;
   final StateSetter update;
   final list = ListController();
@@ -83,7 +85,9 @@ class _NovelSequenceGlitch {
   List<(_NovelSequenceEntryGlitch, int)> items = [];
   List<Chapter> chapters = [];
   final keys = <(int, int), GlobalKey>{};
-  bool initialized = false, restoring = false, disposed = false;
+  bool initialized = false, restoring = false;
+  @override
+  bool disposed = false;
   bool _scheduled = false;
   bool _builtBoundaryVisible = false;
   bool _restorePending = false;
@@ -98,6 +102,7 @@ class _NovelSequenceGlitch {
   (int, int, double, String?, bool, int)? _layoutAnchor;
   bool continuous = true, doublePage = false;
   Widget Function(Chapter, EpubNovel?, String, bool)? render;
+  @override
   int get active => reader.chapter.id!;
   late int foreground = active;
   bool get boundaryVisible => _builtBoundaryVisible =
@@ -107,9 +112,17 @@ class _NovelSequenceGlitch {
   bool get ready => entries[active]?.parts != null;
 
   int? ttsTarget;
-  late final ttsContinuation = NovelTtsContinuationGlitch(
+  late final NovelTtsContinuationGlitch
+  ttsContinuation = NovelTtsContinuationGlitch(
     advance: () async {
       if (disposed || !NovelDefaultsGlitch.current.ttsAutoNext) return false;
+      if (ttsAway) {
+        final html = await ttsBackground.advance(reader.chapter);
+        if (html == null || disposed) return false;
+        ttsContinuation.ready(html);
+        if (WidgetsBinding.instance.framesEnabled) ttsForeground();
+        return true;
+      }
       if (!reader.readerController.hasNextChapter) return false;
       ttsTarget = reader.readerController.getNextChapter().id;
       final moved = await reader._novelGoToChapterGlitch(true, fromTts: true);
@@ -132,11 +145,17 @@ class _NovelSequenceGlitch {
     stop: () => NovelTtsService.instance.stop(),
   );
 
-  bool ttsCompleted() => ttsContinuation.completed(
-    enabled: NovelDefaultsGlitch.current.ttsAutoNext,
-    hasNext: reader.readerController.hasNextChapter,
-    delaySeconds: NovelDefaultsGlitch.current.ttsNextDelaySeconds,
-  );
+  bool ttsCompleted() {
+    final pending = ttsContinuation.completed(
+      enabled: NovelDefaultsGlitch.current.ttsAutoNext,
+      hasNext: ttsController.hasNextChapter,
+      delaySeconds: NovelDefaultsGlitch.current.ttsNextDelaySeconds,
+    );
+    if (pending && NovelDefaultsGlitch.current.ttsBackground) {
+      NovelTtsSessionGlitch.hold();
+    }
+    return pending;
+  }
 
   bool cancelTts({bool stop = false}) {
     final pending = ttsContinuation.pending;
@@ -145,6 +164,7 @@ class _NovelSequenceGlitch {
     }
     ttsTarget = null;
     ttsContinuation.cancel();
+    ttsBackground.cancel();
     if (stop && pending) NovelTtsService.instance.stop();
     return pending;
   }
@@ -166,6 +186,7 @@ class _NovelSequenceGlitch {
 
   void dispose() {
     ttsContinuation.dispose();
+    ttsDispose();
     if (novelTtsCompletedGlitch == ttsCompleted) {
       novelTtsCompletedGlitch = null;
       novelTtsCancelGlitch = null;
@@ -765,6 +786,7 @@ class _NovelSequenceGlitch {
     _destination = null;
   }
 
+  @override
   Future<void> go(
     Chapter target, {
     double progress = 0,
@@ -856,9 +878,11 @@ class _NovelSequenceGlitch {
   void activate(_NovelSequenceEntryGlitch entry) {
     reader._saveNovelProgressGlitch();
     entry.translationReady = false;
-    if (!ttsContinuation.pending || entry.chapter.id != ttsTarget) {
+    if (entry.chapter.id != ttsBackground.chapter?.id &&
+        (!ttsContinuation.pending || entry.chapter.id != ttsTarget)) {
       NovelTtsService.instance.stop();
     }
+    ttsReturned();
     reader._sequenceSubscriptionGlitch?.close();
     reader._sequenceSubscriptionGlitch = reader.ref.listenManual(
       novelReaderControllerProvider(chapter: entry.chapter),

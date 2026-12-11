@@ -198,6 +198,7 @@ bool validLiveSyncSettingGlitch(String key, dynamic value) {
     case 'client.ai_api':
       return validAiApiSettingGlitch(value);
     case 'client.hide_chapter_number_notice':
+    case 'client.library_update_hide_toast':
     case 'client.browse_swap_popular_latest':
     case 'hide_recommendations_and_related':
     case 'smooth_page_transition':

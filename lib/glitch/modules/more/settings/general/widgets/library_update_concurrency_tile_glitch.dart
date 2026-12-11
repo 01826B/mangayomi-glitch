@@ -13,11 +13,16 @@ class LibraryUpdateConcurrencyTileGlitch extends ConsumerWidget {
     final ko = context.koGlitch;
     final config = ref.watch(libraryUpdateConfigGlitchProvider);
     final notifier = ref.read(libraryUpdateConfigGlitchProvider.notifier);
-    Future<void> save({int? concurrency, int? perSource}) async {
+    Future<void> save({
+      int? concurrency,
+      int? perSource,
+      bool? hideToast,
+    }) async {
       try {
         await notifier.updateValues(
           concurrency: concurrency,
           perSource: perSource,
+          hideToast: hideToast,
         );
       } catch (_) {
         if (context.mounted) {
@@ -47,6 +52,11 @@ class LibraryUpdateConcurrencyTileGlitch extends ConsumerWidget {
               ShioriChoice(n, '$n'),
           ],
           onChanged: (v) => save(perSource: v),
+        ),
+        ShioriSwitchRow(
+          title: ko ? '보관함 갱신 알림 끄기' : 'Hide library update toast',
+          value: config.hideToast,
+          onChanged: (v) => save(hideToast: v),
         ),
       ],
     );

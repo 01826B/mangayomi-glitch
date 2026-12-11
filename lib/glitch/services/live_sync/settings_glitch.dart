@@ -20,6 +20,7 @@ final liveSyncSettingKeysGlitch = {
   'title_upscale',
   'hide_recommendations_and_related',
   'client.hide_chapter_number_notice',
+  'client.library_update_hide_toast',
   'ai_api',
   'assistant',
   for (final key in liveSyncSettingGroupsGlitch)

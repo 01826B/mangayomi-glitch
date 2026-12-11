@@ -110,6 +110,9 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       'client.hide_chapter_number_notice': ref
           .read(hideChapterNumberNoticeProviderGlitch)
           .value,
+      'client.library_update_hide_toast': ref
+          .read(libraryUpdateConfigGlitchProvider)
+          .hideToast,
       'client.novel_tts_auto_next': ref
           .read(novelDefaultsGlitchProvider)
           .ttsAutoNext,
@@ -453,14 +456,25 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       }
       final libraryUpdate = value('library_update');
       if (libraryUpdate != null && account.supportsLibraryUpdate) {
-        final incoming = LibraryUpdateConfigGlitch.fromJson(
-          liveSyncMapGlitch(libraryUpdate),
-        );
+        final incoming =
+            LibraryUpdateConfigGlitch.fromJson(
+              liveSyncMapGlitch(libraryUpdate),
+            ).copyWith(
+              hideToast: ref.read(libraryUpdateConfigGlitchProvider).hideToast,
+            );
         if (ref.read(libraryUpdateConfigGlitchProvider) != incoming) {
           await ref
               .read(libraryUpdateConfigGlitchProvider.notifier)
               .update(incoming);
         }
+      }
+      final hideUpdateToast = value('client.library_update_hide_toast');
+      if (hideUpdateToast != null &&
+          ref.read(libraryUpdateConfigGlitchProvider).hideToast !=
+              hideUpdateToast) {
+        await ref
+            .read(libraryUpdateConfigGlitchProvider.notifier)
+            .updateValues(hideToast: hideUpdateToast as bool);
       }
       final pageTranslate = value('page_translate');
       final translator = value('client.page_translate_translator');

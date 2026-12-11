@@ -58,6 +58,10 @@ extension _NovelReaderViewGlitch on _NovelWebViewState {
         WakelockPlus.disable();
       }
       VolumeKeys.disable();
+      if (state == AppLifecycleState.inactive &&
+          ref.read(volumeKeysPagingStateProvider)) {
+        NovelTtsService.instance.keepBackgroundSessionGlitch();
+      }
       applyReaderScreenBrightness(-1);
     } else if (state == AppLifecycleState.resumed) {
       _novelSuspendedGlitch = false; // GLITCH
@@ -69,6 +73,7 @@ extension _NovelReaderViewGlitch on _NovelWebViewState {
       applyReaderScreenBrightness(
         ref.read(readerScreenBrightnessStateProvider),
       );
+      _sequenceGlitch.ttsForeground();
     }
   }
 

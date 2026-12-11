@@ -66,7 +66,7 @@ mixin NovelPaginationAndTtsMixin<T extends ConsumerStatefulWidget>
 
   void initTtsSubscriptions() {
     _ttsIndexSub = NovelTtsService.instance.paragraphIndexStream.listen((i) {
-      if (NovelTtsService.instance.state == TtsState.stopped) return; // GLITCH
+      if (novelTtsDetachedGlitch()) return; // GLITCH
       ttsProgress.value = (paragraph: i, wordStart: -1, wordEnd: -1);
       scrollToTtsParagraph(i);
       if (lastEffectivePageMode == PageMode.doublePage &&

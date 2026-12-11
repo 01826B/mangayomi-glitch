@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/novel/tts/novel_tts_background_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/novel/tts/novel_tts_continuation_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/novel/widgets/novel_boundary_theme_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/utils/reader_image_residency_glitch.dart'; // GLITCH
@@ -80,6 +81,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:mangayomi/modules/reader_common/mixins/reader_auto_scroll.dart';
 part '../../glitch/modules/novel/novel_sequence_glitch.dart'; // GLITCH
+part '../../glitch/modules/novel/novel_tts_away_glitch.dart'; // GLITCH
 part '../../glitch/modules/novel/novel_scroll_view_glitch.dart'; // GLITCH
 part '../../glitch/modules/novel/novel_paged_view_glitch.dart'; // GLITCH
 part '../../glitch/modules/novel/novel_translate_reader_glitch.dart'; // GLITCH
