@@ -170,6 +170,7 @@ void main() {
         cacheOwner: '1:2',
         page: 0,
         compatible: compatible,
+        consistencySummary: true,
       );
       expect(out.map((b) => b.target), ['native-first', 'native-second']);
     }
@@ -354,11 +355,7 @@ void main() {
             );
             expect(
               body['max_tokens'],
-              summaryOnly
-                  ? 2048
-                  : compatible
-                  ? aiApiDefaultOutputTokensGlitch
-                  : 4096,
+              summaryOnly ? 2048 : aiApiDefaultOutputTokensGlitch,
             );
             final summaryOutput = summaryOnly || !compatible;
             if (summaryOnly) {

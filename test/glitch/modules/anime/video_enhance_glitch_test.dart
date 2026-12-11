@@ -1,7 +1,32 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/glitch/modules/anime/video_enhance_glitch.dart';
+import 'package:media_kit/media_kit.dart';
 
 void main() {
+  test(
+    'shader output is twice the displayed video, only while shaders run',
+    () {
+      const params = VideoParams(dw: 640, dh: 360, rotate: 0);
+      expect(shaderOutputSizeGlitch(params, on: true), (1280, 720));
+      expect(shaderOutputSizeGlitch(params, on: false), isNull);
+      expect(
+        shaderOutputSizeGlitch(
+          const VideoParams(dw: 640, dh: 360, rotate: 90),
+          on: true,
+        ),
+        (720, 1280),
+      );
+      expect(shaderOutputSizeGlitch(const VideoParams(), on: true), isNull);
+      expect(
+        shaderOutputSizeGlitch(
+          const VideoParams(dw: 3840, dh: 2160, rotate: 0),
+          on: true,
+        ),
+        isNull,
+      );
+    },
+  );
+
   test('frame doubler filter doubles the source fps under our label', () {
     expect(frameDoublerFilterGlitch(23.976), '@glitchfi:framerate=fps=47.952');
   });
@@ -19,11 +44,14 @@ void main() {
     expect(VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.windows), [
       VideoUpscaleModeGlitch.off,
       VideoUpscaleModeGlitch.anime4k,
-      VideoUpscaleModeGlitch.artcnn,
     ]);
     expect(
       VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.apple),
-      VideoUpscaleModeGlitch.values,
+      isNot(contains(VideoUpscaleModeGlitch.artcnn)),
+    );
+    expect(
+      VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.android),
+      contains(VideoUpscaleModeGlitch.artcnn),
     );
     expect(VideoUpscaleModeGlitch.metalFx.native, 'metalfx');
     expect(VideoUpscaleModeGlitch.anime4k.native, '');

@@ -170,7 +170,7 @@ void main() {
                   jsonDecode(await utf8.decoder.bind(request).join()) as Map;
               expect(
                 body[provider == 'openai' ? 'max_output_tokens' : 'max_tokens'],
-                summary ? 4096 : 50000,
+                50000,
               );
               request.response.write(
                 jsonEncode(switch (provider) {
@@ -216,7 +216,7 @@ void main() {
               isA<AiApiOutputLimitGlitch>().having(
                 (e) => e.limit,
                 'limit',
-                summary ? 4096 : 50000,
+                50000,
               ),
             ),
           );

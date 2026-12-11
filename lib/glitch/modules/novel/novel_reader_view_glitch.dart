@@ -462,10 +462,6 @@ extension _NovelReaderViewGlitch on _NovelWebViewState {
                                     const ShioriLoading(),
                                   );
                                 }
-                                novelChapterReadyGlitch(
-                                  context,
-                                  chapter.id!,
-                                ); // GLITCH
                                 return scaffoldWith(
                                   context,
                                   ErrorState(

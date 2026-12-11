@@ -154,7 +154,6 @@ class _PreviousChapterGlitch {
     }
     final error = previous ? _error : _nextError;
     return SizedBox(
-      // A short strip still needs room to align its first content page.
       width: reader._cachedReaderMode.isHorizontalContinuous
           ? MediaQuery.sizeOf(reader.context).width
           : null,

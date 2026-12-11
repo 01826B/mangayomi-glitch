@@ -383,17 +383,24 @@ class IosDownloadTransportGlitch
     if (engine == null || (!_foreground && !_runtime)) return;
     final pending = engine.queue.value.pending;
     final remaining = pending.length - engine.queue.value.idle;
-    final waiting = [
-      for (final id in pending)
-        if (engine.store.row(id) case final row?
-            when DownloadStageGlitch.of(row) != DownloadStageGlitch.handed)
-          '$id',
-    ];
-    final signature = '${waiting.join(',')}/$remaining/${pending.length}';
+    final waiting = <String>[], handed = <String>[];
+    for (final id in pending) {
+      if (engine.store.row(id) case final row?) {
+        (DownloadStageGlitch.of(row) == DownloadStageGlitch.handed
+                ? handed
+                : waiting)
+            .add('$id');
+      }
+    }
+    final signature =
+        '${waiting.join(',')}/$remaining/${pending.length}/${handed.join(',')}';
     if (signature == _reported) return;
     _reported = signature;
     try {
       await channel.invokeMethod<void>('queue', {'ids': waiting});
+      if (handed.length > 1) {
+        await channel.invokeMethod<void>('reorder', {'ids': handed});
+      }
       _runtime =
           await channel.invokeMethod<bool>('preparation', {
             'remaining': remaining,

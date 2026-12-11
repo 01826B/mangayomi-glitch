@@ -291,7 +291,10 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                   : null,
               onPage: (forward) => handlePageNavigation(forward: forward),
               child: UpscaleReaderSurfaceGlitch(
-                backgroundColor: readerBackgroundColorGlitch(context, backgroundColor),
+                backgroundColor: readerBackgroundColorGlitch(
+                  context,
+                  backgroundColor,
+                ),
                 child: SafeArea(
                   top: readerPageTopSafeGlitch(
                     context,
@@ -307,94 +310,101 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                         onPointerSignal: isDesktop && !readerMode.isContinuous
                             ? onPointerSignal
                             : null,
-                        child: ReaderPageContent(
-                          pages: pages,
-                          chapter: widget.chapter,
-                          readerMode: readerMode,
-                          pageMode: currentEffectivePageMode,
-                          backgroundColor: backgroundColor,
-                          pagePreloadAmount: pagePreloadAmount,
-                          initialScrollIndex: _currentIndex!,
-                          currentPageViewIndex: _currentPageViewIndex, // GLITCH
-                          pageViewPageCount: pageViewPageCount,
-                          isReverseHorizontal: _isReverseHorizontal,
-                          isCurrentPageZoomed: isCurrentPageZoomed,
-                          listController: _listController,
-                          continuousScrollController:
-                              _continuousScrollController,
-                          extendedController: _extendedController,
-                          scrollDirection: _scrollDirection,
-                          pageControllerFor: (index) =>
-                              pageControllers.putIfAbsent(
-                                index,
-                                () => ssiv.SubsamplingScaleImageViewController()
-                                  ..addListener(
-                                    () => updateZoomStateForIndex(index),
+                        child:
+                            ReaderPageContent(
+                              pages: pages,
+                              chapter: widget.chapter,
+                              readerMode: readerMode,
+                              pageMode: currentEffectivePageMode,
+                              backgroundColor: backgroundColor,
+                              pagePreloadAmount: pagePreloadAmount,
+                              initialScrollIndex: _currentIndex!,
+                              currentPageViewIndex:
+                                  _currentPageViewIndex, // GLITCH
+                              pageViewPageCount: pageViewPageCount,
+                              isReverseHorizontal: _isReverseHorizontal,
+                              isCurrentPageZoomed: isCurrentPageZoomed,
+                              listController: _listController,
+                              continuousScrollController:
+                                  _continuousScrollController,
+                              extendedController: _extendedController,
+                              scrollDirection: _scrollDirection,
+                              pageControllerFor: (index) =>
+                                  pageControllers.putIfAbsent(
+                                    index,
+                                    () =>
+                                        ssiv.SubsamplingScaleImageViewController()
+                                          ..addListener(
+                                            () =>
+                                                updateZoomStateForIndex(index),
+                                          ),
                                   ),
-                              ),
-                          onFailedToLoadImage: _onFailedToLoadImage,
-                          onWidePage: splitWidePage,
-                          onTallPage: splitTallPage,
-                          onPageImageLoaded: _onContinuousPageImageLoaded,
-                          onWideSinglePageLoaded: (index) {
-                            Future.delayed(
-                              const Duration(milliseconds: 300),
-                              () {
-                                if (!mounted) return;
-                                final currentActual =
-                                    getCurrentPagesActualIndex();
-                                final targetIndex = isDoublePageActive
-                                    ? actualToPageViewIndex(currentActual)
-                                    : currentActual;
+                              onFailedToLoadImage: _onFailedToLoadImage,
+                              onWidePage: splitWidePage,
+                              onTallPage: splitTallPage,
+                              onPageImageLoaded: _onContinuousPageImageLoaded,
+                              onWideSinglePageLoaded: (index) {
+                                Future.delayed(
+                                  const Duration(milliseconds: 300),
+                                  () {
+                                    if (!mounted) return;
+                                    final currentActual =
+                                        getCurrentPagesActualIndex();
+                                    final targetIndex = isDoublePageActive
+                                        ? actualToPageViewIndex(currentActual)
+                                        : currentActual;
 
-                                setState(() {
-                                  if (_currentIndex != targetIndex) {
-                                    _currentIndex = targetIndex;
-                                    _currentPageViewIndex.value = targetIndex;
-                                    if (_extendedController.hasClients) {
-                                      _extendedController.jumpToPage(
-                                        targetIndex,
-                                      );
-                                    }
-                                  }
-                                });
+                                    setState(() {
+                                      if (_currentIndex != targetIndex) {
+                                        _currentIndex = targetIndex;
+                                        _currentPageViewIndex.value =
+                                            targetIndex;
+                                        if (_extendedController.hasClients) {
+                                          _extendedController.jumpToPage(
+                                            targetIndex,
+                                          );
+                                        }
+                                      }
+                                    });
+                                  },
+                                );
                               },
-                            );
-                          },
-                          onDoublePageZoomChanged: (index, zoomed) {
-                            if (index == _currentIndex) {
-                              if (mounted && isCurrentPageZoomed != zoomed) {
-                                setState(() {
-                                  isCurrentPageZoomed = zoomed;
-                                });
-                              }
-                            }
-                          },
-                          onDoublePageControllerChanged:
-                              (index, controller, attached) {
-                                if (attached) {
-                                  doublePageControllers[index] = controller;
-                                } else if (identical(
-                                  doublePageControllers[index],
-                                  controller,
-                                )) {
-                                  doublePageControllers.remove(index);
+                              onDoublePageZoomChanged: (index, zoomed) {
+                                if (index == _currentIndex) {
+                                  if (mounted &&
+                                      isCurrentPageZoomed != zoomed) {
+                                    setState(() {
+                                      isCurrentPageZoomed = zoomed;
+                                    });
+                                  }
                                 }
                               },
-                          onPageChanged: _onPageChanged,
-                        ).wrapGlitch(
-                          (child) => ReaderBackgroundGlitch(
-                            child: SizedBox.expand(
-                              child: Offstage(
-                                // Lay out the restored strip before showing it.
-                                offstage: readerMode.isContinuous &&
-                                    _initialContinuousJumpPending &&
-                                    _previousChapterGlitch.hasInitialBoundary,
-                                child: child,
+                              onDoublePageControllerChanged:
+                                  (index, controller, attached) {
+                                    if (attached) {
+                                      doublePageControllers[index] = controller;
+                                    } else if (identical(
+                                      doublePageControllers[index],
+                                      controller,
+                                    )) {
+                                      doublePageControllers.remove(index);
+                                    }
+                                  },
+                              onPageChanged: _onPageChanged,
+                            ).wrapGlitch(
+                              (child) => ReaderBackgroundGlitch(
+                                child: SizedBox.expand(
+                                  child: Offstage(
+                                    offstage:
+                                        readerMode.isContinuous &&
+                                        _initialContinuousJumpPending &&
+                                        _previousChapterGlitch
+                                            .hasInitialBoundary,
+                                    child: child,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
                       ),
                       ValueListenableBuilder<bool>(
                         valueListenable: _hasCurrentPageImageError,

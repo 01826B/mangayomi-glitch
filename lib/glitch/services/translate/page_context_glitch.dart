@@ -79,10 +79,12 @@ class PageContextGlitch {
     this.scope,
     this.owner,
     this.version, {
-    this.priorChapter,
+    PageContextGlitch? priorChapter,
+    PageContextGlitch? Function()? prior,
     this.pageCount,
-  });
-  final PageContextGlitch? priorChapter;
+  }) : _prior = prior ?? (() => priorChapter);
+  final PageContextGlitch? Function() _prior;
+  late final PageContextGlitch? priorChapter = _prior();
   final int? pageCount;
 
   static PageContextGlitch? forChapter(
@@ -107,12 +109,13 @@ class PageContextGlitch {
       ]);
     }
 
-    PageContextGlitch create(Chapter value) {
-      final key = pageCacheOwnerGlitch(value)!;
+    PageContextGlitch create(int at) {
+      final key = pageCacheOwnerGlitch(ordered[at])!;
       return PageContextGlitch(
-        identity(value),
+        identity(ordered[at]),
         key,
         pageTranslationCacheGlitch.version(key),
+        prior: at > 0 ? () => create(at - 1) : null,
       );
     }
 
@@ -120,7 +123,7 @@ class PageContextGlitch {
       identity(chapter),
       owner,
       pageTranslationCacheGlitch.version(owner),
-      priorChapter: index > 0 ? create(ordered[index - 1]) : null,
+      prior: index > 0 ? () => create(index - 1) : null,
       pageCount: pageCount,
     );
   }
@@ -133,19 +136,21 @@ class PageContextGlitch {
     '${sha256.convert(utf8.encode('page-context-v2:$scope'))}.json',
   );
 
+  Future<Map<String, dynamic>> _stored(File file) async =>
+      await pageTranslationCacheGlitch.read(file, owner, version, () async {
+        try {
+          final value = jsonDecode(await file.readAsString());
+          return value is Map<String, dynamic> ? value : null;
+        } on FileSystemException {
+          return null;
+        } on FormatException {
+          return null;
+        }
+      }) ??
+      <String, dynamic>{};
+
   Future<Map<String, dynamic>> _read(File file) async {
-    final state =
-        await pageTranslationCacheGlitch.read(file, owner, version, () async {
-          try {
-            final value = jsonDecode(await file.readAsString());
-            return value is Map<String, dynamic> ? value : null;
-          } on FileSystemException {
-            return null;
-          } on FormatException {
-            return null;
-          }
-        }) ??
-        <String, dynamic>{};
+    final state = await _stored(file);
     if (priorChapter != null &&
         state.isNotEmpty &&
         state['priorEvidence'] != await _priorEvidence()) {
@@ -154,14 +159,20 @@ class PageContextGlitch {
     return state;
   }
 
-  Future<String?> _priorEvidence() async {
-    final prior = priorChapter;
-    if (prior == null) return null;
-    final state = await prior._read(await prior._file());
-    return state['completed'] == true
-        ? state['finalEvidence'] as String?
-        : null;
+  Future<dynamic> _tail() async {
+    for (var prior = priorChapter; prior != null; prior = prior.priorChapter) {
+      final state = await prior._stored(await prior._file());
+      final snapshots = state['snapshots'] as List? ?? const [];
+      if (snapshots.isNotEmpty) return snapshots.last;
+    }
+    return null;
   }
+
+  String? _evidence(dynamic entry) => entry == null
+      ? null
+      : sha256.convert(utf8.encode(jsonEncode(entry))).toString();
+
+  Future<String?> _priorEvidence() async => _evidence(await _tail());
 
   Future<Map<String, String>?> before(
     int page, {
@@ -178,27 +189,18 @@ class PageContextGlitch {
         return snapshot;
       }
     }
-    final prior = priorChapter;
-    if (prior == null) return null;
-    final earlier = await prior._read(await prior._file());
-    return earlier['completed'] == true
-        ? pageSnapshotGlitch(earlier['finalSnapshot'])
-        : null;
+    final tail = await _tail();
+    return tail == null ? null : pageSnapshotGlitch(tail['snapshot']);
   }
 
   Future<String?> evidenceBefore(int page) async {
     final state = await _read(await _file());
     for (final entry in (state['snapshots'] as List? ?? const []).reversed) {
       if (entry['through'] is int && entry['through'] < page) {
-        return sha256.convert(utf8.encode(jsonEncode(entry))).toString();
+        return _evidence(entry);
       }
     }
-    final prior = priorChapter;
-    if (prior == null) return null;
-    final earlier = await prior._read(await prior._file());
-    return earlier['completed'] == true
-        ? earlier['finalEvidence'] as String?
-        : null;
+    return _priorEvidence();
   }
 
   Future<({String source, String target})?> previous(int page) async {
@@ -240,8 +242,6 @@ class PageContextGlitch {
     }
     snapshots.removeWhere((entry) => entry['through'] >= page);
     state['snapshots'] = snapshots;
-    state.remove('completed');
-    state.remove('finalSnapshot');
     final pending = Map<String, dynamic>.from(state['pending'] as Map? ?? {});
     pending.removeWhere((key, _) => int.parse(key) >= page);
     state['pending'] = pending;
@@ -284,8 +284,6 @@ class PageContextGlitch {
       }
       if (snapshots.any((entry) => entry['through'] == page)) {
         snapshots.removeWhere((entry) => entry['through'] >= page);
-        state.remove('completed');
-        state.remove('finalSnapshot');
       }
       final pairs = [
         for (var i = 0; i < texts.length; i++)
@@ -336,16 +334,6 @@ class PageContextGlitch {
         'snapshot': snapshot,
         'evidence': evidence.toList()..sort(),
       });
-      if (pageCount != null &&
-          pageCount! > 0 &&
-          page == pageCount! - 1 &&
-          List.generate(pageCount!, (i) => i).every(evidence.contains)) {
-        state['completed'] = true;
-        state['finalSnapshot'] = snapshot;
-        state['finalEvidence'] = sha256
-            .convert(utf8.encode(jsonEncode(snapshots.last)))
-            .toString();
-      }
       snapshots.sort(
         (a, b) => (a['through'] as int).compareTo(b['through'] as int),
       );

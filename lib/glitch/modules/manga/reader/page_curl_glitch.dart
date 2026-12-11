@@ -8,7 +8,6 @@ import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/src/subsampling_image_painter.dart';
 import 'package:shiori/shiori.dart';
 
-import 'page_curl_diagnostics_glitch.dart';
 import 'subsampling_scale_image_view/src/source_rect_image_glitch.dart';
 
 Rect curlMirrorRectGlitch(Rect rect, double width) =>
@@ -205,7 +204,6 @@ class PageCurlGlitch {
   double _grabY = 0;
   double _fingerY = 0;
   ({double tilt, double p, double y})? _released;
-  PageCurlDiagnosticsGlitch? _diagnostics;
 
   (int, double)? get pair {
     if (!on || controller.positions.length != 1) return null;
@@ -255,7 +253,6 @@ class PageCurlGlitch {
   void rest(int index) {
     images.remove(index);
     if (pair != null) return;
-    _diagnostics?.end();
     if (controller.positions.length == 1 &&
         controller.position.hasContentDimensions) {
       _from = controller.page?.round();
@@ -350,7 +347,6 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
     _curl._items[widget.index] = this;
     widget.controller.addListener(_sync);
     _curl.moved.addListener(_sync);
-    if (widget.on) PageCurlGlitch.load();
     _sync();
   }
 
@@ -359,10 +355,6 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
     _curl.moved.removeListener(_sync);
     _curl.images.remove(index);
     _curl._items.remove(index);
-    if (_curl._items.isEmpty) {
-      _curl._diagnostics?.dispose();
-      _curl._diagnostics = null;
-    }
   }
 
   void _sync() {
@@ -371,18 +363,6 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
     final turning =
         pair != null &&
         (widget.index == pair.$1 || widget.index == pair.$1 + 1);
-    if (!widget.on || !PageCurlDiagnosticsGlitch.enabled()) {
-      _curl._diagnostics?.dispose();
-      _curl._diagnostics = null;
-    } else if (turning) {
-      final from = _curl._from ?? widget.controller.initialPage;
-      (_curl._diagnostics ??= PageCurlDiagnosticsGlitch()).start(
-        (pair.$1, from),
-        previous: from > pair.$1,
-        rtl: _curl.mirror,
-        spread: widget.spread,
-      );
-    }
     if (!turning) _curl.rest(widget.index);
     _snapshot.allowSnapshotting = turning;
     if (turning) _painter.changed();
@@ -395,24 +375,13 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
     onPointerMove: widget.on ? _curl.move : null,
     onPointerUp: widget.on ? _up : null,
     onPointerCancel: widget.on ? _up : null,
-    child: _snapshotWidget(),
-  );
-
-  Widget _snapshotWidget() {
-    final child = SnapshotWidget(
+    child: SnapshotWidget(
       controller: _snapshot,
       mode: SnapshotMode.permissive,
       painter: _painter,
       child: widget.child,
-    );
-    return widget.on && PageCurlDiagnosticsGlitch.enabled()
-        ? PageCurlCaptureGlitch(
-            diagnostics: () => _curl._diagnostics,
-            index: widget.index,
-            child: child,
-          )
-        : child;
-  }
+    ),
+  );
 
   void _up(PointerEvent event) => _curl.up(
     event,
@@ -453,7 +422,6 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
         state.context.findRenderObject()! as RenderBox,
       );
       if (state._bounds.isEmpty) state._bounds = [Offset.zero & size];
-      curl._diagnostics?.captured(index);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final pair = curl.pair;
         if (pair != null) curl._items[pair.$1 + 1]?._painter.changed();

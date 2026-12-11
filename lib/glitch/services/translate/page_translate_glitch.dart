@@ -284,7 +284,9 @@ class PageTranslateSettingGlitch {
   final String ocr;
   final bool compatible;
   final bool consistencySummary;
-  bool get effectiveConsistencySummary => consistencySummary && !compatible;
+  bool get summarySupported => !compatible && translator != translatorPlatform;
+  bool get effectiveConsistencySummary =>
+      consistencySummary && summarySupported;
   final String? _translator;
   String get translator =>
       _translator ??
@@ -741,9 +743,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
               : <String, dynamic>{};
           final explicit = assistantExplicitContextGlitch(health);
           final summaryModel = assistantSummaryModelGlitch(health);
-          if (consistencySummary && !cloud && summaryModel == null) {
-            throw const HttpException('context_summary_unsupported');
-          }
+          final summary = consistencySummary && (cloud || summaryModel != null);
           final providerContext = assistantTranslate
               ? assistantProviderContextGlitch(
                   assistant.url,
@@ -763,11 +763,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
               : compatible
               ? 'plain-device-v1'
               : '';
-          final pageContext =
-              consistencySummary &&
-                  cacheOwner != null &&
-                  page != null &&
-                  (cloud || summaryModel != null)
+          final pageContext = summary && cacheOwner != null && page != null
               ? contextChapter != null
                     ? PageContextGlitch.forChapter(contextChapter, [
                         source,
@@ -795,7 +791,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
               PageTranslateSettingGlitch(
                 translator: provider,
                 compatible: compatible,
-                consistencySummary: consistencySummary,
+                consistencySummary: summary,
               ),
               source,
               target,
@@ -819,7 +815,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
           final context = (cloud || assistantTranslate)
               ? jsonEncode([
                   'context-v2',
-                  consistencySummary,
+                  summary,
                   providerContext,
                   cacheOwner,
                   chapter,
@@ -932,7 +928,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
           await pageContext?.prepare(page!, texts, work.cancellation);
           Map<String, String>? generatedSnapshot;
           final combined =
-              consistencySummary &&
+              summary &&
               assistantContextOutputGlitch(health) &&
               assistantContextOutputFitsGlitch(texts, snapshot, previous);
           final translated = texts.isEmpty
@@ -974,7 +970,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
                   outputTokens: ai.outputTokens,
                   retryRateLimit: false,
                   compatible: compatible,
-                  onSnapshot: consistencySummary
+                  onSnapshot: summary
                       ? (value) => generatedSnapshot = value
                       : null,
                   snapshot: snapshot,

@@ -75,13 +75,11 @@ String? aiApiErrorTextGlitch(
     ko ? '기기 번역 사용 불가' : 'On-device translation unavailable',
   AppleIntelligenceErrorGlitch() =>
     ko ? 'Apple Intelligence 사용 불가' : 'Apple Intelligence unavailable',
-  HttpException(message: 'context_summary_unsupported') =>
-    ko ? '선택한 번역 수단은 번역 일관성 요약을 지원하지 않습니다.' : 'The selected translator does not support translation consistency summaries.',
   AiApiOutputLimitGlitch(:final limit, :final summary) =>
     summary
         ? (ko
-              ? '요약 포함 응답이 출력 한도($limit 토큰)에서 끊겼습니다. 결합 요청은 최대 4096 토큰입니다. 요약을 끄거나 더 짧게 출력하는 모델을 사용하세요.'
-              : 'The reply with summary reached its output limit ($limit tokens). Combined requests allow at most 4096 tokens. Disable summaries or use a model with shorter output.')
+              ? '요약 포함 응답이 출력 한도($limit 토큰)에서 끊겼습니다. AI API 설정의 출력 한도를 높이거나 요약을 끄세요.'
+              : 'The reply with summary reached its output limit ($limit tokens). Raise the output limit in AI API settings or disable summaries.')
         : (ko
               ? '응답이 출력 한도($limit 토큰)에서 끊겼습니다. AI API 설정의 출력 한도를 확인하세요.'
               : 'The reply reached its output limit ($limit tokens). Check the output limit in AI API settings.'),
@@ -506,7 +504,7 @@ Future<List<String>> aiApiTranslateGlitch(
         key.trim(),
         model.trim(),
         messages,
-        onSnapshot == null ? outputTokens : outputTokens.clamp(1, 4096),
+        outputTokens,
         summary: onSnapshot != null,
         retryRateLimit: retryRateLimit,
         cancellation: cancellation,
@@ -601,44 +599,6 @@ List<String> _segments(
 class AiApiRateLimitedGlitch extends HttpException {
   const AiApiRateLimitedGlitch(this.retryAfter) : super('ai_api_rate_limited');
   final Duration? retryAfter;
-}
-
-Future<Map<String, String>> aiApiPageSummaryGlitch(
-  String provider, {
-  required String key,
-  required String model,
-  required String source,
-  required String target,
-  required List<Map<String, String>> pairs,
-  Map<String, String>? previous,
-  Uri? base,
-  GlitchRequestCancellation? cancellation,
-}) async {
-  cancellation?.throwIfCancelled();
-  _checkTranslationProviderGlitch(provider);
-  validatePageSummaryInputGlitch(pairs, previous);
-  base ??= aiApiEndpointsGlitch[provider];
-  if (base == null) throw const HttpException('ai_api_url_missing');
-  final input = jsonEncode({
-    'source': source,
-    'target': target,
-    'previous_snapshot': previous,
-    'pairs': pairs,
-  });
-  final (reply, _) = await _chat(
-    provider,
-    base,
-    key,
-    model,
-    (system: pageSummaryInstructionsGlitch, user: input),
-    2048,
-    timeout: const Duration(seconds: 120),
-    retryRateLimit: false,
-    jsonOutput: false,
-    summary: true,
-    cancellation: cancellation,
-  );
-  return pageSnapshotGlitch(jsonDecode(reply));
 }
 
 Future<(String, AiApiDiagnosticGlitch)> _chat(

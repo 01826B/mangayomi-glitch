@@ -31,7 +31,6 @@ import '../../glitch/modules/novel/utils/novel_menu_system_ui_glitch.dart'; // G
 import 'package:mangayomi/glitch/modules/reader_common/scroll_stop_tap_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/services/reader_keys_glitch.dart'; // GLITCH
 import '../../glitch/modules/novel/novel_chapter_boundary_glitch.dart'; // GLITCH
-import '../../glitch/modules/novel/novel_chapter_host_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/novel/widgets/novel_tap_zones_glitch.dart'; // GLITCH
 import 'package:flutter_html/flutter_html.dart'; // GLITCH
 import 'package:html/dom.dart' as dom; // GLITCH

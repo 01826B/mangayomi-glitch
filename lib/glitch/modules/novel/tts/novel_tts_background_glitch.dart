@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
+import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/services/media_remote_glitch.dart';
@@ -82,7 +82,7 @@ class NovelTtsSessionGlitch {
       toggle: () => tts.state == TtsState.playing ? tts.pause() : tts.resume(),
     );
     if (!ForegroundService.isSupported) return;
-    final ko = PlatformDispatcher.instance.locale.languageCode == 'ko';
+    final ko = appKoGlitch;
     final heading = ko ? 'TTS 재생 중' : 'TTS playing';
     if (running) {
       ForegroundService.update(

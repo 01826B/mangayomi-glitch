@@ -13,16 +13,10 @@ import 'package:mangayomi/glitch/utils/custom_cover_glitch.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 import 'package:mangayomi/utils/extensions/string_extensions.dart';
 
-void liveSyncReaderPageIndexGlitch(
-  Isar db,
-  Chapter chapter, {
-  bool removed = false,
-}) {
-  if (!removed && chapter.isRead == true) return;
+void liveSyncReaderPageIndexGlitch(Isar db, Chapter chapter) {
+  if (chapter.isRead == true) return;
   liveSyncReaderPageIndexesGlitch(db, {
-    chapter.id!: removed
-        ? 0
-        : (int.tryParse(chapter.lastPageRead ?? '') ?? 1) - 1,
+    chapter.id!: (int.tryParse(chapter.lastPageRead ?? '') ?? 1) - 1,
   });
 }
 

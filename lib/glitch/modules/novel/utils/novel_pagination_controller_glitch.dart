@@ -24,7 +24,6 @@ class NovelPaginationControllerGlitch {
   NovelPaginationResult request({
     required BuildContext context,
     NovelPaginationResult? prepared,
-    bool reportErrors = true,
     required String html,
     required double width,
     required double height,
@@ -65,11 +64,9 @@ class NovelPaginationControllerGlitch {
             if (generation != _generation || !context.mounted) return;
             _pending = false;
             _failed = true;
-            if (reportErrors) {
-              FlutterError.reportError(
-                FlutterErrorDetails(exception: error, stack: stack),
-              );
-            }
+            FlutterError.reportError(
+              FlutterErrorDetails(exception: error, stack: stack),
+            );
             onComplete(_empty);
           },
         );

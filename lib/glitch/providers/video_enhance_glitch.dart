@@ -4,6 +4,7 @@ import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/glitch/services/file_setting_glitch.dart';
 import 'package:mangayomi/glitch/services/atomic_json_glitch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:path_provider/path_provider.dart';
 import 'package:mangayomi/glitch/services/extension_upscale_glitch.dart';
 
@@ -90,7 +91,7 @@ enum VideoUpscaleModeGlitch {
       off,
       if (p == VideoPlatformGlitch.apple) ...[videoToolbox, metalFx],
       anime4k,
-      artcnn,
+      if (p == VideoPlatformGlitch.android) artcnn,
     ];
   }
 
@@ -163,15 +164,33 @@ final effectiveVideoUpscaleProviderGlitch =
           .when(
             data: (modes) {
               final mode = modes[sourceId];
-              return mode == null ||
-                      !VideoUpscaleModeGlitch.choices().contains(mode)
+              return mode == null
                   ? fallback
-                  : AsyncData(mode);
+                  : VideoUpscaleModeGlitch.choices().contains(mode)
+                  ? AsyncData(mode)
+                  : mode == VideoUpscaleModeGlitch.artcnn
+                  ? const AsyncData(VideoUpscaleModeGlitch.off)
+                  : fallback;
             },
             loading: () => const AsyncLoading(),
             error: (error, stack) => AsyncError(error, stack),
           );
     });
+
+bool shaderUpscaleWantedGlitch(
+  T Function<T>(ProviderListenable<T>) read,
+  int? sourceId, [
+  VideoPlatformGlitch? platform,
+]) {
+  final mode = read(effectiveVideoUpscaleProviderGlitch(sourceId))
+      .asData
+      ?.value;
+  final p = platform ?? VideoPlatformGlitch.current;
+  return (p == VideoPlatformGlitch.apple || p == VideoPlatformGlitch.linux) &&
+      mode != null &&
+      mode != VideoUpscaleModeGlitch.off &&
+      mode.native.isEmpty;
+}
 
 Future<File> _settingFileGlitch(String name) async =>
     File('${(await getApplicationSupportDirectory()).path}/$name');

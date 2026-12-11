@@ -5,34 +5,6 @@ import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/glitch/services/novel_defaults_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/chapter_transition_page.dart';
-import 'package:mangayomi/modules/reader_common/mixins/chapter_controller_mixin.dart';
-import 'package:mangayomi/utils/extensions/manga_extensions.dart';
-
-class NovelNeighboursGlitch {
-  (Chapter?, Chapter?)? _value;
-
-  void reset() => _value = null;
-
-  (Chapter?, Chapter?) read(ChapterControllerMixin controller) =>
-      _value ??= _find(controller);
-
-  static (Chapter?, Chapter?) _find(ChapterControllerMixin controller) {
-    final list = controller.getManga().getChapterListForReading(
-      current: controller.chapter,
-    );
-    final index = list.indexWhere((c) => c.id == controller.chapter.id);
-    if (index < 0) {
-      return (
-        controller.hasPreviousChapter ? controller.getPrevChapter() : null,
-        controller.hasNextChapter ? controller.getNextChapter() : null,
-      );
-    }
-    return (
-      index > 0 ? list[index - 1] : null,
-      index < list.length - 1 ? list[index + 1] : null,
-    );
-  }
-}
 
 class NovelChapterBoundaryGlitch {
   static const _threshold = 40.0;

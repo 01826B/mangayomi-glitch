@@ -35,7 +35,6 @@ class DownloadTransferGlitch {
     required this.files,
     this.temp,
     this.state,
-    this.saveState,
     this.id = 0,
     this.generation = 0,
     this.title = '',
@@ -61,7 +60,6 @@ class DownloadTransferGlitch {
   final DownloadArchiveGlitch? archive;
   final DownloadTranslateRequestGlitch? translate;
   final String? state;
-  final Future<void> Function(String?)? saveState;
 }
 
 abstract interface class DownloadTransportGlitch {

@@ -94,12 +94,12 @@ class DelegatedImageGlitch {
     if (capability['available'] != true ||
         capability['model'] != health['translate_model'] ||
         capability['compatibility'] is! List ||
-        !(capability['compatibility'] as List).contains(setting.compatible) ||
-        (setting.effectiveConsistencySummary &&
-            (capability['context_outputs'] is! List ||
-                !(capability['context_outputs'] as List).contains(
-                  'snapshot_v1',
-                )))) {
+        !(capability['compatibility'] as List).contains(setting.compatible)) {
+      throw const HttpException('image_translation_unsupported');
+    }
+    if (setting.effectiveConsistencySummary &&
+        (capability['context_outputs'] is! List ||
+            !(capability['context_outputs'] as List).contains('snapshot_v1'))) {
       throw const HttpException('context_summary_unsupported');
     }
     return DelegatedImageGlitch(

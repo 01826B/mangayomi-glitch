@@ -311,6 +311,36 @@ void main() {
     },
   );
 
+  test('saved ArtCNN is off where it is hidden, shader upscale asks for hardware output', () async {
+    final file = File('${directory.path}/${VideoUpscaleModeGlitch.file}');
+    await file.writeAsString('artcnn');
+    expect(
+      await container.read(videoUpscaleModeProviderGlitch.future),
+      VideoUpscaleModeGlitch.off,
+    );
+    expect(await file.readAsString(), 'artcnn');
+    await container
+        .read(extensionVideoUpscaleProviderGlitch.notifier)
+        .replaceModes({42: VideoUpscaleModeGlitch.artcnn});
+    expect(
+      container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
+      VideoUpscaleModeGlitch.off,
+    );
+    expect(shaderUpscaleWantedGlitch(container.read, 42), isFalse);
+    await container
+        .read(videoUpscaleModeProviderGlitch.notifier)
+        .set(VideoUpscaleModeGlitch.anime4k);
+    expect(shaderUpscaleWantedGlitch(container.read, 42), isFalse);
+    expect(shaderUpscaleWantedGlitch(container.read, null), isTrue);
+    for (final platform in VideoPlatformGlitch.values) {
+      expect(
+        shaderUpscaleWantedGlitch(container.read, null, platform),
+        platform == VideoPlatformGlitch.apple ||
+            platform == VideoPlatformGlitch.linux,
+      );
+    }
+  });
+
   test('video extension overrides global, resets and rejects unsupported modes at playback', () async {
     await container
         .read(videoUpscaleModeProviderGlitch.notifier)

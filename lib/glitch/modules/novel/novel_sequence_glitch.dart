@@ -560,7 +560,6 @@ class _NovelSequenceGlitch with _NovelTtsAwayGlitch {
         positionChanged();
         if (initialized) {
           reader.scrolled = reader.scrollRestoreScheduled = true;
-          novelChapterReadyGlitch(reader.context, reader.widget.chapter.id!);
         }
         if (_destination != null) rebuild();
       });
@@ -580,7 +579,6 @@ class _NovelSequenceGlitch with _NovelTtsAwayGlitch {
           curve: (_) => ShioriMotion.readerCurve,
         );
       } else {
-        // Item-index reveal corrections can outlive a chapter prepend or prune.
         reader.scrollController.jumpTo(extentBefore(index) + pixel);
       }
     } else if (reader.spreadController.hasClients) {

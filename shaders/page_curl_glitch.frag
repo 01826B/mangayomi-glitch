@@ -34,12 +34,9 @@ vec2 uvOf(vec2 q) {
 float sheetDistance(vec2 q) {
   vec2 c = (uBounds.xy + uBounds.zw) * 0.5;
   vec2 e = abs(q - c) - (uBounds.zw - uBounds.xy) * 0.5;
-  // Outside, the true distance: shadows cast past a corner fade round it, not to a point.
   return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);
 }
 
-// One opaque sheet wrapped half a turn round a cylinder lying on the fold. Each pixel shows the
-// topmost of: the sheet's back come over the roll, its front still down or rising, the page below.
 void main() {
   vec2 p = FlutterFragCoord().xy;
   if (uMirror > 0.5) p.x = uSize.x - p.x;
@@ -47,7 +44,6 @@ void main() {
   float d = dot(p - uFold, uNormal);
   float edge = max(uSize.x * 0.02, 1.0);
 
-  // Unrolled: where on the flat sheet the lower and the upper layer over this pixel come from.
   float turn = clamp(d / r, 0.0, 1.0);
   float rise = r * (asin(turn) - turn);
   vec2 lower = p + uNormal * rise;
@@ -58,8 +54,6 @@ void main() {
   vec4 c;
   float light = 1.0;
   if (back || (d <= r && sheetDistance(lower) <= 0.0)) {
-    // Both faces take the same light: full where the paper lies flat, falling off as it turns
-    // away up the roll. The back also dims a little from the fold on, so the flap reads as lifted.
     light -= uLift * 0.38 * (1.0 - sqrt(1.0 - turn * turn));
     if (back) light -= uLift * 0.08 * (d > 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.0 * r, -d));
     if (!back) {
@@ -68,7 +62,6 @@ void main() {
     } else if (uSpread > 0.5) {
       c = texture(uB, uvOf(vec2(uSize.x - upper.x, upper.y)));
     } else {
-      // A single page's back is paper with its own print showing faintly through.
       vec4 ink = texture(uA, uvOf(upper));
       c = vec4(uPaper * (1.0 - 0.10 * (ink.a - ink.rgb)), 1.0);
     }
@@ -76,8 +69,6 @@ void main() {
     c = uSpread > 0.5 && p.x < uSpine ? texture(uA, uvOf(p)) : texture(uB, uvOf(p));
   }
 
-  // Shadows fall on whatever lies under the lifted paper: beside the edge that came over, and
-  // from the roll onto the page it uncovers.
   if (!back) {
     float shadow = 0.34 * (1.0 - smoothstep(0.0, edge * 1.6, over));
     if (d > r) {
@@ -87,6 +78,5 @@ void main() {
     }
     light *= 1.0 - uLift * shadow;
   }
-  // Light only touches the picture, so everything outside it stays the reader background.
   fragColor = vec4(c.rgb * light + uBackground * (1.0 - c.a), 1.0);
 }

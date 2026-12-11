@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/glitch/providers/video_enhance_glitch.dart';
 export 'package:mangayomi/glitch/providers/video_enhance_glitch.dart';
@@ -67,6 +68,13 @@ String frameDoublerFilterGlitch(double sourceFps) =>
 String videoDelayForGlitch(double fps, {required bool enabled}) =>
     enabled && fps > 0 ? (-0.5 / fps).toStringAsFixed(4) : '0';
 
+(int, int)? shaderOutputSizeGlitch(VideoParams params, {required bool on}) {
+  final turned = params.rotate == 90 || params.rotate == 270;
+  final w = (turned ? params.dh : params.dw) ?? 0;
+  final h = (turned ? params.dw : params.dh) ?? 0;
+  return on && w > 0 && h > 0 && w <= 2048 && h <= 2048 ? (w * 2, h * 2) : null;
+}
+
 bool sameShaderListGlitch(String a, String b) {
   List<String> items(String v) => v
       .split(RegExp(r'[:;,]'))
@@ -120,6 +128,7 @@ class VideoEnhanceRuntimeGlitch {
         apply();
       }
     }, fireImmediately: true);
+    _paramsSub = player.stream.videoParams.listen((_) => _syncSize());
   }
 
   static const channel = MethodChannel('com.alexmercerind/media_kit_video');
@@ -154,6 +163,39 @@ class VideoEnhanceRuntimeGlitch {
   bool get _nativeProcessing => _apple || Platform.isWindows;
   bool get _mobile => Platform.isAndroid || Platform.isIOS;
   bool _applyQueued = false;
+  StreamSubscription<VideoParams>? _paramsSub;
+  bool _closed = false;
+  bool _hardware = false;
+  VideoUpscaleModeGlitch? _warned;
+
+  Future<void> _syncSize() async {
+    final size = shaderOutputSizeGlitch(
+      player.state.videoParams,
+      on: _lockedShaders.isNotEmpty,
+    );
+    try {
+      await controller?.setSize(width: size?.$1, height: size?.$2);
+    } catch (_) {}
+  }
+
+  Future<void> _warnInactiveUpscale(VideoUpscaleModeGlitch mode) async {
+    await controller?.waitUntilFirstFrameRendered;
+    for (var i = 0; i < 10 && !_closed && _mode == mode; i++) {
+      final status = await _status();
+      if (status['width'] != null) {
+        if (status['upscale'] != mode.native) {
+          botToast(
+            _ko
+                ? '이 영상에는 ${mode.title(_ko)}를 적용할 수 없습니다.'
+                : '${mode.title(_ko)} cannot be applied to this video.',
+            second: 5,
+          );
+        }
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
 
   void apply() {
     if (!_applyQueued) {
@@ -209,13 +251,14 @@ class VideoEnhanceRuntimeGlitch {
       final vtUp = _nativeUpscale.isNotEmpty && scale > 1.0 && upscaledFps >= 1;
       final shaderWanted =
           _mode.native.isEmpty && _mode != VideoUpscaleModeGlitch.off;
+      final target = controller?.rect.value;
       final shaderUp =
           shaderWanted &&
           _lockedShaders.isNotEmpty &&
-          sameShaderListGlitch(shadersNow, _lockedShaders);
-      final ko =
-          WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
-          'ko';
+          sameShaderListGlitch(shadersNow, _lockedShaders) &&
+          target != null &&
+          target.width * target.height >= width * height * 1.69;
+      final ko = _ko;
       final inactive = ko ? ' (미적용)' : ' (inactive)';
       stats.value = VideoStatsGlitch(
         sourceFps: sourceFps,
@@ -228,8 +271,10 @@ class VideoEnhanceRuntimeGlitch {
             : sourceFps,
         width: width,
         height: height,
-        outputWidth: vtUp ? outputWidth : (shaderUp ? width * 2 : 0),
-        outputHeight: vtUp ? outputHeight : (shaderUp ? height * 2 : 0),
+        outputWidth: vtUp ? outputWidth : (shaderUp ? target.width.toInt() : 0),
+        outputHeight: vtUp
+            ? outputHeight
+            : (shaderUp ? target.height.toInt() : 0),
         upscale: vtUp
             ? '${_mode.title(ko)} ${scale.toStringAsFixed(scale == scale.roundToDouble() ? 0 : 1)}x'
             : shaderUp
@@ -261,8 +306,7 @@ class VideoEnhanceRuntimeGlitch {
     }
   }
 
-  bool get _ko =>
-      WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'ko';
+  bool get _ko => appKoGlitch;
 
   void _unavailable(String title) => botToast(
     _ko
@@ -284,6 +328,10 @@ class VideoEnhanceRuntimeGlitch {
           _unavailable(interpolation.title(_ko));
         }
         if (_vtInterpolation) await _observeFps();
+        if (_nativeUpscale.isNotEmpty && _warned != mode) {
+          _warned = mode;
+          unawaited(_warnInactiveUpscale(mode));
+        }
         await _native.setProperty(
           'video-delay',
           videoDelayForGlitch(_fps, enabled: _vtInterpolation),
@@ -307,6 +355,10 @@ class VideoEnhanceRuntimeGlitch {
 
   Future<void> _applyShaders(VideoUpscaleModeGlitch mode) async {
     final on = mode != VideoUpscaleModeGlitch.off;
+    final output = (await controller?.platform.future)?.configuration;
+    _hardware = output?.enableHardwareAcceleration ?? false;
+    final renders =
+        mode != VideoUpscaleModeGlitch.artcnn || output?.vo == 'gpu-next';
     if (on && !_shaderLocked) {
       _savedShaders = await _native.getProperty('glsl-shaders');
       _shaderLocked = true;
@@ -326,12 +378,25 @@ class VideoEnhanceRuntimeGlitch {
       }
     }
     if (on) {
-      _lockedShaders = mode.native.isNotEmpty ? '' : await _shaderChain(mode);
+      _lockedShaders = mode.native.isNotEmpty || !_hardware || !renders
+          ? ''
+          : await _shaderChain(mode);
       if (mode.native.isNotEmpty
           ? _nativeUpscale.isEmpty
           : _lockedShaders.isEmpty) {
-        if (mode.native.isNotEmpty) {
+        if (mode.native.isNotEmpty || (_hardware && !renders)) {
           _unavailable(mode.title(_ko));
+        } else if (!_hardware) {
+          botToast(
+            Platform.isAndroid || Platform.isWindows
+                ? _ko
+                      ? '${mode.title(_ko)}는 하드웨어 가속을 켜야 적용됩니다.'
+                      : '${mode.title(_ko)} needs hardware acceleration.'
+                : _ko
+                ? '${mode.title(_ko)}는 영상을 다시 열면 적용됩니다.'
+                : '${mode.title(_ko)} applies after the video is reopened.',
+            second: 5,
+          );
         } else {
           botToast(
             _ko
@@ -347,6 +412,7 @@ class VideoEnhanceRuntimeGlitch {
       _lockedShaders = '';
       await _native.setProperty('glsl-shaders', _savedShaders);
     }
+    await _syncSize();
   }
 
   static Future<Directory>? _shaderDir;
@@ -462,6 +528,8 @@ class VideoEnhanceRuntimeGlitch {
   }
 
   void close() {
+    _closed = true;
+    _paramsSub?.cancel();
     for (final sub in _subs) {
       sub.close();
     }

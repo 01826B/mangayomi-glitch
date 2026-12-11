@@ -406,8 +406,6 @@ class LiveSyncAccountGlitch extends Notifier<LiveSyncStateGlitch> {
       supportsExtendedSettings && _capabilities.contains('reader_both_edges');
   bool get supportsExtensionReading =>
       supportsSettings2 && _capabilities.contains('extension_reading');
-  bool get supportsNeuralEngine =>
-      supportsSettings2 && _capabilities.contains('neural_engine');
   bool get supportsExtensionExit =>
       supportsSettings2 && _capabilities.contains('extension_exit');
   bool get supportsSettingEntries =>

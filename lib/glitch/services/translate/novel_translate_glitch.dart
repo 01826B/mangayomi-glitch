@@ -51,7 +51,9 @@ Future<({String key, PageContextGlitch? context})> novelContextGlitch(
         )
         .toString(),
   ];
-  final context = enabled
+  final summary =
+      enabled && (cloud || assistantSummaryModelGlitch(health) != null);
+  final context = summary
       ? PageContextGlitch.forChapter(
           chapter,
           scope,
@@ -63,7 +65,7 @@ Future<({String key, PageContextGlitch? context})> novelContextGlitch(
   return (
     key: jsonEncode([
       ...scope,
-      enabled,
+      summary,
       await context?.before(0),
       await context?.evidenceBefore(0),
     ]),
@@ -140,9 +142,7 @@ Future<String> translateNovelHtmlGlitch(
         ? <String, dynamic>{}
         : await assistantContextHealthGlitch(url, token);
     final summaryModel = assistantSummaryModelGlitch(health);
-    if (consistencySummary && !cloud && summaryModel == null) {
-      throw const HttpException('context_summary_unsupported');
-    }
+    consistencySummary = consistencySummary && (cloud || summaryModel != null);
     final translationContext = await novelContextGlitch(
       contextChapter,
       translator,

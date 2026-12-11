@@ -127,10 +127,7 @@ class TranslatePrefetchGlitch {
         _cancellation?.cancel();
         _cancellation = null;
       }
-      bool stale(int i) =>
-          i <= start ||
-          i > start + amount ||
-          (start != _start && _stages[i] == TranslateStageGlitch.failed);
+      bool stale(int i) => i <= start || i > start + amount;
       _pending.removeWhere((i, _) => stale(i));
       _resolved.removeWhere((i, _) => stale(i));
       _stages.removeWhere((i, _) => stale(i));

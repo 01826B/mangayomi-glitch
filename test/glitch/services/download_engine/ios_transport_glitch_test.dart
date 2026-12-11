@@ -14,6 +14,7 @@ import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/page.dart';
 import 'package:mangayomi/repositories/download_repository.dart';
+import 'package:mangayomi/services/download_manager/download_queue_order.dart';
 import 'package:http/http.dart' as http;
 
 import '../../repositories/download_queue_database_glitch.dart';
@@ -391,6 +392,27 @@ void main() {
     await running.idle();
     await untilGlitch(() => last()['remaining'] == 0);
     expect(last()['total'], 3);
+  });
+
+  test('a queue reorder reaches the chapters already handed over', () async {
+    for (final id in [1, 2, 3]) {
+      await add(id);
+    }
+    final running = build();
+    await running.start();
+    await untilGlitch(
+      () => [1, 2, 3].every((id) => stage(id) == DownloadStageGlitch.handed),
+    );
+    await running.idle();
+    await DownloadQueueOrder.setOrder([3, 1, 2]);
+    running.wake();
+    await untilGlitch(
+      () => calls.any(
+        (call) =>
+            call.method == 'reorder' &&
+            '${(call.arguments as Map)['ids']}' == '[3, 1, 2]',
+      ),
+    );
   });
 
   test('a loopback origin, the local torrent server, is not handed to the '
