@@ -274,6 +274,101 @@ void main() {
     });
   });
 
+  testWidgets(
+    'one sheet: even light across the fold line, shaded roll and fold ends',
+    (tester) async {
+      await tester.runAsync(() async {
+        await PageCurlGlitch.load();
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawPaint(Paint()..color = Colors.white);
+        final picture = recorder.endRecording();
+        final page = await picture.toImage(80, 60);
+        picture.dispose();
+        final shader = PageCurlGlitch.program!.fragmentShader();
+        final paper = ShioriNeutrals.light.ground;
+        try {
+          final values = [
+            80.0,
+            60.0,
+            40.0,
+            30.0,
+            0.753,
+            -0.658,
+            8.0,
+            0.0,
+            80.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0, 0.0, 0.0, paper.r, paper.g, paper.b, 0.0, 0.0, 80.0, 60.0, //
+          ];
+          for (var i = 0; i < values.length; i++) {
+            shader.setFloat(i, values[i]);
+          }
+          shader
+            ..setImageSampler(0, page)
+            ..setImageSampler(1, page);
+          final pixels = await _pixels(
+            (canvas) =>
+                canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
+          );
+          List<int> at(int x, int y) =>
+              pixels.sublist((y * 80 + x) * 4, (y * 80 + x + 1) * 4);
+          // The back is one sheet: no step in brightness where it leaves the flat for the roll,
+          // then it darkens as it turns away.
+          expect(at(41, 29)[1], closeTo(at(39, 31)[1], 4));
+          expect(at(45, 26)[1], lessThan(at(41, 29)[1] - 20));
+          // Rising front just under the curled-over paper edge, then far from it.
+          expect(at(27, 8)[1], lessThan(at(19, 2)[1] - 20));
+          // The flat page keeps its look.
+          expect(at(10, 30), [255, 255, 255, 255]);
+        } finally {
+          shader.dispose();
+          page.dispose();
+        }
+      });
+    },
+  );
+
+  testWidgets('the flap shadow fades round its corner instead of to a point', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await PageCurlGlitch.load();
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawPaint(Paint()..color = Colors.white);
+      final picture = recorder.endRecording();
+      final page = await picture.toImage(80, 60);
+      picture.dispose();
+      final shader = PageCurlGlitch.program!.fragmentShader();
+      final paper = ShioriNeutrals.light.ground;
+      try {
+        // A flat fold at x=50 lays the flap over x 20..50, y 10..50: its corner is at (20, 10).
+        final values = [
+          80.0, 60.0, 50.0, 30.0, 1.0, 0.0, 0.0, 0.0, 80.0, 0.0, 0.0, 1.0,
+          0.0, 0.0, 0.0, paper.r, paper.g, paper.b, 0.0, 10.0, 80.0, 50.0, //
+        ];
+        for (var i = 0; i < values.length; i++) {
+          shader.setFloat(i, values[i]);
+        }
+        shader
+          ..setImageSampler(0, page)
+          ..setImageSampler(1, page);
+        final pixels = await _pixels(
+          (canvas) =>
+              canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
+        );
+        int at(int x, int y) => pixels[(y * 80 + x) * 4];
+        // Beside the edge and diagonally off the corner, the same step out on each axis.
+        expect(at(18, 20), lessThan(235));
+        expect(at(18, 8), greaterThan(at(18, 20) + 15));
+      } finally {
+        shader.dispose();
+        page.dispose();
+      }
+    });
+  });
+
   for (final background in [Colors.black, Colors.white]) {
     for (final spread in [false, true]) {
       for (final mirror in [false, true]) {

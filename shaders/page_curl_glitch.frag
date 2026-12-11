@@ -34,82 +34,59 @@ vec2 uvOf(vec2 q) {
 float sheetDistance(vec2 q) {
   vec2 c = (uBounds.xy + uBounds.zw) * 0.5;
   vec2 e = abs(q - c) - (uBounds.zw - uBounds.xy) * 0.5;
-  return max(e.x, e.y);
+  // Outside, the true distance: shadows cast past a corner fade round it, not to a point.
+  return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);
 }
 
-vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
-
-vec4 paperColor(vec4 c) { return vec4(c.rgb + uBackground * (1.0 - c.a), 1.0); }
-
-vec4 front(vec2 q) {
-  vec4 c = texture(uA, uvOf(q));
-  float gutter = uSpread * uLift * 0.12 * exp(-abs(q.x - uSpine) / (uSheet * 0.035));
-  return paperColor(vec4(c.rgb * (1.0 - gutter), c.a));
-}
-
-vec4 back(vec2 q) {
-  if (uSpread > 0.5) return paperColor(texture(uB, uvOf(vec2(uSize.x - q.x, q.y))));
-  vec4 c = texture(uA, uvOf(q));
-  return vec4(uPaper * (1.0 - 0.10 * (c.a - c.rgb)), 1.0);
-}
-
+// One opaque sheet wrapped half a turn round a cylinder lying on the fold. Each pixel shows the
+// topmost of: the sheet's back come over the roll, its front still down or rising, the page below.
 void main() {
   vec2 p = FlutterFragCoord().xy;
   if (uMirror > 0.5) p.x = uSize.x - p.x;
+  float r = max(uRadius, 1e-4);
   float d = dot(p - uFold, uNormal);
-  bool stationary = uSpread > 0.5 && p.x < uSpine;
-  vec4 base = stationary ? texture(uA, uvOf(p)) : texture(uB, uvOf(p));
-  vec4 under = paperColor(base);
-  vec4 color = under;
-  float shadow = 0.0;
-  float shadowMask = base.a;
   float edge = max(uSize.x * 0.02, 1.0);
 
-  if (uRadius <= 0.0) {
-    vec2 q = p - uNormal * (2.0 * d);
-    if (d <= 0.0 && sheetDistance(q) <= 0.0) {
-      color = over(back(q), under);
-    } else if (d <= 0.0 && sheetDistance(p) <= 0.0) {
-      color = over(front(p), under);
-    }
-  } else if (d > uRadius) {
-    vec2 foot = p - uNormal * (d - uRadius);
-    float ends = 1.0 - smoothstep(0.0, edge, sheetDistance(foot));
-    shadow = 0.36 * uLift * ends * exp(-(d - uRadius) / (uRadius * 0.9));
-  } else if (d > 0.0) {
-    float phi = asin(d / uRadius);
-    vec2 foot = p - uNormal * d;
-    vec2 upper = foot + uNormal * (uRadius * (PI - phi));
-    vec2 lower = foot + uNormal * (uRadius * phi);
-    float turn = d / uRadius;
-    if (sheetDistance(upper) <= 0.0) {
-      vec4 c = back(upper);
-      float glint = (turn - 0.78) / 0.16;
-      float highlight = 0.035 * uLift * exp(-glint * glint);
-      color = over(vec4(min(c.rgb * (1.0 - 0.24 * turn * turn) + uPaper * highlight, vec3(1.0)), c.a), under);
-    } else if (sheetDistance(lower) <= 0.0) {
-      vec4 c = front(lower);
-      color = over(vec4(c.rgb * (1.0 - 0.30 * turn * turn), c.a), under);
+  // Unrolled: where on the flat sheet the lower and the upper layer over this pixel come from.
+  float turn = clamp(d / r, 0.0, 1.0);
+  float rise = r * (asin(turn) - turn);
+  vec2 lower = p + uNormal * rise;
+  vec2 upper = p + uNormal * (PI * r - 2.0 * d - rise);
+  float over = sheetDistance(upper);
+  bool back = d <= r && over <= 0.0;
+
+  vec4 c;
+  float light = 1.0;
+  if (back || (d <= r && sheetDistance(lower) <= 0.0)) {
+    // Both faces take the same light: full where the paper lies flat, falling off as it turns
+    // away up the roll. The back also dims a little from the fold on, so the flap reads as lifted.
+    light -= uLift * 0.38 * (1.0 - sqrt(1.0 - turn * turn));
+    if (back) light -= uLift * 0.08 * (d > 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.0 * r, -d));
+    if (!back) {
+      c = texture(uA, uvOf(lower));
+      if (uSpread > 0.5) light *= 1.0 - uLift * 0.12 * exp(-abs(lower.x - uSpine) / (uSheet * 0.035));
+    } else if (uSpread > 0.5) {
+      c = texture(uB, uvOf(vec2(uSize.x - upper.x, upper.y)));
     } else {
-      shadow = 0.45 * uLift * (1.0 - smoothstep(0.0, edge * 2.0, sheetDistance(upper)));
+      // A single page's back is paper with its own print showing faintly through.
+      vec4 ink = texture(uA, uvOf(upper));
+      c = vec4(uPaper * (1.0 - 0.10 * (ink.a - ink.rgb)), 1.0);
     }
   } else {
-    vec2 flap = p + uNormal * (PI * uRadius - 2.0 * d);
-    float reach = sheetDistance(flap);
-    if (reach <= 0.0) {
-      vec4 c = back(flap);
-      float near = 1.0 - smoothstep(0.0, uRadius * 2.0, -d);
-      color = over(vec4(c.rgb * (1.0 - 0.08 * near), c.a), under);
-    } else {
-      if (sheetDistance(p) <= 0.0) {
-        color = over(front(p), under);
-        shadowMask = texture(uA, uvOf(p)).a;
-      }
-      shadow = 0.34 * uLift * (1.0 - smoothstep(0.0, edge * 1.6, reach));
-    }
+    c = uSpread > 0.5 && p.x < uSpine ? texture(uA, uvOf(p)) : texture(uB, uvOf(p));
   }
 
-  vec2 support = stationary ? vec2(uSize.x - p.x, p.y) : p;
-  if (sheetDistance(support) > 0.0) shadowMask = 0.0;
-  fragColor = vec4(color.rgb * (1.0 - shadow * shadowMask), color.a);
+  // Shadows fall on whatever lies under the lifted paper: beside the edge that came over, and
+  // from the roll onto the page it uncovers.
+  if (!back) {
+    float shadow = 0.34 * (1.0 - smoothstep(0.0, edge * 1.6, over));
+    if (d > r) {
+      vec2 foot = p - uNormal * (d - r);
+      float fade = max(1.0 - (d - r) / (r * 2.5), 0.0);
+      shadow = 0.36 * (1.0 - smoothstep(0.0, edge, sheetDistance(foot))) * fade * fade;
+    }
+    light *= 1.0 - uLift * shadow;
+  }
+  // Light only touches the picture, so everything outside it stays the reader background.
+  fragColor = vec4(c.rgb * light + uBackground * (1.0 - c.a), 1.0);
 }
