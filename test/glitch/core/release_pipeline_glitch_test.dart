@@ -29,7 +29,7 @@ void main() {
       r'dart run tool/prepare_test_database_glitch.dart "$CI_PROJECT_DIR/build/test-native/libisar.so"',
       'clang++ -std=c++17 -shared -fPIC -DHAVE_LIBPNG lib/ffi/image_decoder.cpp -ldl -o build/test-native/libsubsampling_scale_image_view.so',
       r'export LD_LIBRARY_PATH="$CI_PROJECT_DIR/build/test-native${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"',
-      'flutter test --no-pub --concurrency=2',
+      'flutter test --no-pub --concurrency=4',
     ]);
     expect(ci['build-android']['resource_group'], 'linux-shell-runner');
     expect(

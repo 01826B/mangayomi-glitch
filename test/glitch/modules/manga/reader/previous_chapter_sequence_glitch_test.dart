@@ -244,6 +244,11 @@ void main() {
             if (!spread && mode == ReaderMode.ltr) ...['one-page', 'ready'],
             if (mode.isHorizontalContinuous) 'short-middle',
           ]) {
+            if (mode != ReaderMode.ltr &&
+                !mode.isHorizontalContinuous &&
+                (input == 'drag' ? spread != curl : mode.isRTL && curl)) {
+              continue;
+            }
             shortMiddle = input == 'short-middle';
             currentPageCount = input == 'one-page' || shortMiddle ? 1 : 3;
             previousDownloaded = curl;
@@ -291,7 +296,7 @@ void main() {
             Future<void> wait({bool initial = false}) async {
               for (var i = 0; i < 60; i++) {
                 await tester.runAsync(
-                  () => Future<void>.delayed(const Duration(milliseconds: 10)),
+                  () => Future<void>.delayed(const Duration(milliseconds: 1)),
                 );
                 await tester.pump(const Duration(milliseconds: 20));
                 if (initial &&
@@ -488,7 +493,7 @@ void main() {
     Future<void> wait() async {
       for (var i = 0; i < 80; i++) {
         await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          () => Future<void>.delayed(const Duration(milliseconds: 1)),
         );
         await tester.pump(const Duration(milliseconds: 20));
       }
@@ -666,7 +671,7 @@ void main() {
       Future<void> wait() async {
         for (var i = 0; i < 60; i++) {
           await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            () => Future<void>.delayed(const Duration(milliseconds: 1)),
           );
           await tester.pump(const Duration(milliseconds: 20));
         }

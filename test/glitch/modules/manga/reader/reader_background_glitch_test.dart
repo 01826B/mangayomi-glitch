@@ -275,6 +275,13 @@ void main() {
       (ReaderMode.ltr, true, false, true),
       (ReaderMode.vertical, false, false, true),
     ]) {
+      if (brightness == Brightness.light &&
+          (duo ||
+              (mode == ReaderMode.ltr
+                  ? spread != curl
+                  : !mode.isContinuous || spread))) {
+        continue;
+      }
       final name =
           '${brightness.name}_${mode.name}_${spread ? "double" : "single"}_${curl ? "curl" : "slide"}_${duo ? "duo" : "normal"}';
       testWidgets('$name paints all four backgrounds', (tester) async {

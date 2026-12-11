@@ -334,6 +334,9 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     _worker = LiveSyncWorkerGlitch(j);
     _outbox = _sender(j);
     _settingsWatch = j.db.settings.watchObjectLazy(227).listen((_) {
+      if (!_pumping && !_incognito && _outbox?.pending(1).isNotEmpty == true) {
+        wake(immediate: true, force: true);
+      }
       final selected = ref.read(liveSyncSettingsProviderGlitch).value;
       if (selected?.any(liveSyncSettingGroupsGlitch.contains) == true) {
         _settingsChanged();
@@ -366,7 +369,11 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         .scopeKindEqualTo(j.scope, 'outbox')
         .watchLazy()
         .listen((_) {
-          if (!_pumping && _outbox?.pending(1).isNotEmpty == true) wake();
+          if (!_pumping &&
+              !_incognito &&
+              _outbox?.pending(1).isNotEmpty == true) {
+            wake();
+          }
         });
   }
 
@@ -552,6 +559,9 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     }
   }
 
+  bool get _incognito =>
+      journal?.db.settings.getSync(227)?.incognitoMode == true;
+
   Future<void> _pump({bool background = false}) async {
     final j = journal;
     final attached = _outbox;
@@ -630,7 +640,11 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       if (!background) unawaited(_connect(j, epoch));
       phase = 'push';
       var pushed = 0, cursors = 0;
-      for (var round = 0; round < (background ? 1 : 4); round++) {
+      for (
+        var round = 0;
+        !_incognito && round < (background ? 1 : 4);
+        round++
+      ) {
         if (epoch != _epoch) return;
         _pushCursor = null;
         final sent = await outbox.push();
@@ -777,7 +791,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
           _worker = LiveSyncWorkerGlitch(j);
           _outbox = _sender(j);
         }
-        final pending = outbox.pending(1).isNotEmpty;
+        final pending = !_incognito && outbox.pending(1).isNotEmpty;
         if (!pending &&
             _retryAt == null &&
             !readingSessionActiveGlitch &&
@@ -1377,6 +1391,26 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   Future<void> adoptServer() => start(replace: true, preferLocal: false);
 
   Future<void> adoptLocal() => _replaceServerLibrary();
+
+  Future<void> dismissUnsynced(Set<int> rows, bool report) async {
+    final j = journal;
+    if (j == null) return;
+    await dbWriteQueue.run(
+      () => j.db.writeTxnSync(() {
+        for (final row in j.records.getAllSync(rows.toList()).nonNulls) {
+          if (row.scope == j.scope &&
+              (row.kind == 'excluded' || row.kind == 'conflict')) {
+            j.records.deleteSync(row.id);
+          }
+        }
+        if (report) {
+          j.records.deleteByKeySync(
+            j.recordKey('control', 'library_replace_failure'),
+          );
+        }
+      }),
+    );
+  }
 
   Future<void> resolveAll({Set<int>? only}) async {
     final j = journal;

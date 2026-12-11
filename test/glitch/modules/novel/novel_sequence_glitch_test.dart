@@ -171,7 +171,7 @@ void main() {
       Future<void> settle() async {
         for (var i = 0; i < 60; i++) {
           await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            () => Future<void>.delayed(const Duration(milliseconds: 1)),
           );
           await tester.pump(const Duration(milliseconds: 20));
         }
@@ -281,7 +281,7 @@ void main() {
         Future<void> settle() async {
           for (var i = 0; i < 70; i++) {
             await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+              () => Future<void>.delayed(const Duration(milliseconds: 1)),
             );
             await tester.pump(const Duration(milliseconds: 20));
           }
@@ -370,7 +370,7 @@ void main() {
       Future<void> settle() async {
         for (var i = 0; i < 60; i++) {
           await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            () => Future<void>.delayed(const Duration(milliseconds: 1)),
           );
           await tester.pump(const Duration(milliseconds: 20));
         }
@@ -501,7 +501,7 @@ void main() {
       Future<void> settle() async {
         for (var i = 0; i < 80; i++) {
           await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            () => Future<void>.delayed(const Duration(milliseconds: 1)),
           );
           await tester.pump(const Duration(milliseconds: 20));
         }

@@ -50,11 +50,13 @@ void main() {
   vec2 upper = p + uNormal * (PI * r - 2.0 * d - rise);
   float over = sheetDistance(upper);
   bool back = d <= r && over <= 0.0;
+  bool sheet = back || (d <= r && sheetDistance(lower) <= 0.0);
+  float height = 1.0 - sqrt(1.0 - turn * turn);
 
   vec4 c;
   float light = 1.0;
-  if (back || (d <= r && sheetDistance(lower) <= 0.0)) {
-    light -= uLift * 0.38 * (1.0 - sqrt(1.0 - turn * turn));
+  if (sheet) {
+    light -= uLift * 0.38 * height;
     if (back) light -= uLift * 0.08 * (d > 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.0 * r, -d));
     if (!back) {
       c = texture(uA, uvOf(lower));
@@ -75,6 +77,8 @@ void main() {
       vec2 foot = p - uNormal * (d - r);
       float fade = max(1.0 - (d - r) / (r * 2.5), 0.0);
       shadow = 0.36 * (1.0 - smoothstep(0.0, edge, sheetDistance(foot))) * fade * fade;
+    } else if (!sheet) {
+      shadow = max(shadow, 0.36 * (1.0 - smoothstep(0.0, edge, sheetDistance(p))) * height);
     }
     light *= 1.0 - uLift * shadow;
   }

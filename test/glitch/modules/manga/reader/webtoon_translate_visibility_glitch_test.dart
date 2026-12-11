@@ -210,7 +210,7 @@ void main() {
         await settle();
         expect(translated, ['page 0', 'page 2']);
         scroll.jumpTo(900);
-        await settle();
+        await settle(() => translated.length > 2);
         expect(recognized, [0, 1, 2, 1]);
         expect(translated, ['page 0', 'page 2', 'page 1']);
         scroll.jumpTo(0);

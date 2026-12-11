@@ -369,6 +369,55 @@ void main() {
     });
   });
 
+  testWidgets(
+    'the under page is shaded where the lifting sheet edge leaves it',
+    (tester) async {
+      await tester.runAsync(() async {
+        await PageCurlGlitch.load();
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawPaint(Paint()..color = Colors.white);
+        final picture = recorder.endRecording();
+        final page = await picture.toImage(80, 60);
+        picture.dispose();
+        final shader = PageCurlGlitch.program!.fragmentShader();
+        final paper = ShioriNeutrals.light.ground;
+        try {
+          for (final mirror in [false, true]) {
+            for (final down in [1.0, -1.0]) {
+              final values = [
+                80.0, 60.0, 80 - 0.735 * 8, 30 - down * (5 + 0.678 * 8), 0.735,
+                down * 0.678, 8.0, 0.0, 80.0, mirror ? 1.0 : 0.0, 0.0, 1.0, 0.0,
+                0.0, 0.0, paper.r, paper.g, paper.b, 0.0, 0.0, 80.0, 60.0, //
+              ];
+              for (var i = 0; i < values.length; i++) {
+                shader.setFloat(i, values[i]);
+              }
+              shader
+                ..setImageSampler(0, page)
+                ..setImageSampler(1, page);
+              final pixels = await _pixels(
+                (canvas) => canvas.drawRect(
+                  Offset.zero & _size,
+                  Paint()..shader = shader,
+                ),
+              );
+              int at(int x, int y) =>
+                  pixels[((down > 0 ? y : 59 - y) * 80 +
+                          (mirror ? 79 - x : x)) *
+                      4];
+              expect(at(79, 24), inInclusiveRange(180, 225));
+              expect(at(79, 26), lessThan(at(79, 24)));
+              expect(at(79, 10), 255);
+            }
+          }
+        } finally {
+          shader.dispose();
+          page.dispose();
+        }
+      });
+    },
+  );
+
   for (final background in [Colors.black, Colors.white]) {
     for (final spread in [false, true]) {
       for (final mirror in [false, true]) {

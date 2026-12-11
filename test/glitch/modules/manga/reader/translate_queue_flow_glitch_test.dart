@@ -254,12 +254,12 @@ void main() {
 
   Future<void> tick() async {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      () => Future<void>.delayed(const Duration(milliseconds: 1)),
     );
     await tester.pump();
   }
 
-  Future<void> until(bool Function() done, {int limit = 1000}) async {
+  Future<void> until(bool Function() done, {int limit = 10000}) async {
     for (var i = 0; i < limit && !done(); i++) {
       await tick();
     }

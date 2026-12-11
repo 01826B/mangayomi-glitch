@@ -393,6 +393,47 @@ void main() {
     },
   );
 
+  test('incognito holds local changes until it ends', () async {
+    final h = _Harness();
+    await h.start('incognito');
+    void incognito(bool on) => h.db.writeTxnSync(
+      () => h.db.settings.putSync(Settings()..incognitoMode = on),
+    );
+    incognito(true);
+    final before = h.pushes;
+    h.edit();
+    h.runtime.wake(immediate: true);
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    await h.settle();
+    expect(h.pushes, before);
+    incognito(false);
+    await h.waitFor(() => h.pushes == before + 1);
+  });
+
+  test(
+    'dismissing unsynced rows removes only stored failures of this account',
+    () async {
+      final h = _Harness();
+      await h.start('dismiss');
+      final j = h.journal;
+      late int excluded, outbox;
+      h.db.writeTxnSync(() {
+        excluded = j.records.putSync(
+          j.row('excluded', 'work/1', {'reason': 'invalid_field'}),
+        );
+        outbox = j.records.putSync(j.row('outbox', 'work/2', {'id': 'e'}));
+        j.records.putSync(j.row('control', 'library_replace_failure', {}));
+      });
+      await h.runtime.dismissUnsynced({excluded, outbox}, false);
+      expect(j.records.getSync(excluded), isNull);
+      expect(j.records.getSync(outbox), isNotNull);
+      expect(j.getSync('control', 'library_replace_failure'), isNotNull);
+      await h.runtime.dismissUnsynced({}, true);
+      expect(j.getSync('control', 'library_replace_failure'), isNull);
+      h.db.writeTxnSync(() => j.records.deleteSync(outbox));
+    },
+  );
+
   test('library_replaced while reading backs off instead of looping', () async {
     final h = _Harness();
     await h.start('replaced');

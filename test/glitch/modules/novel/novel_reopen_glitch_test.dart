@@ -198,7 +198,7 @@ void main() {
         Future<void> settle() async {
           for (var i = 0; i < 60; i++) {
             await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+              () => Future<void>.delayed(const Duration(milliseconds: 1)),
             );
             await tester.pump(const Duration(milliseconds: 16));
           }
@@ -269,7 +269,7 @@ void main() {
           await tester.pumpAndSettle(const Duration(milliseconds: 50));
           for (var i = 0; i < 20; i++) {
             await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+              () => Future<void>.delayed(const Duration(milliseconds: 1)),
             );
             await tester.pump();
           }
