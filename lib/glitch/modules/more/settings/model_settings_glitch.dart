@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_model_choice_glitch.dart';
 
 /// Glitch › Upscale › Manga › Model downloads: the models that upscale on
 /// this device, the selected one in a group of its own. The text recognition
@@ -41,9 +42,21 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
         ? global
         : null;
     final installed = models.value;
+    final store = UpscaleModelStoreGlitch.instance;
+    final bundledModes = MangaUpscaleModeGlitch.local
+        .where((mode) => store.isBundled(mode.nativeMode))
+        .toList();
+    final installedModes = [
+      ..._downloads,
+      ...bundledModes.where(
+        (mode) => installed?.contains(mode.nativeMode) == true,
+      ),
+    ];
     Widget row(MangaUpscaleModeGlitch mode) => ModelDownloadRowGlitch(
       id: mode.nativeMode,
       label: mode.label(ko),
+      description: mangaUpscaleModelSubtitleGlitch(mode, ko),
+      bundled: store.isBundled(mode.nativeMode),
       selectionStatus: mode == selected ? (ko ? '선택됨' : 'Selected') : null,
       note: mode == MangaUpscaleModeGlitch.janaiSpan
           ? (ko
@@ -80,15 +93,28 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
             else
               const Center(child: CircularProgressIndicator())
           else ...[
+            if (bundledModes.any(
+              (mode) => !installed.contains(mode.nativeMode),
+            ))
+              ShioriSettingsGroup(
+                title: ko ? '기본 제공 모델' : 'Included models',
+                footer: ko
+                    ? '설치한 모델은 업스케일 › 만화 › 모델에서 선택할 수 있습니다.'
+                    : 'Select an installed model in Upscale › Manga › Model.',
+                children: [
+                  for (final mode in bundledModes)
+                    if (!installed.contains(mode.nativeMode)) row(mode),
+                ],
+              ),
             ShioriSettingsGroup(
               title: ko ? '설치된 모델' : 'Installed models',
               footer: ko
                   ? '사용할 모델은 업스케일 › 만화 › 모델에서 선택합니다.'
                   : 'Choose the model to use in Upscale › Manga › Model.',
               children: [
-                for (final mode in _downloads)
+                for (final mode in installedModes)
                   if (installed.contains(mode.nativeMode)) row(mode),
-                if (!_downloads.any(
+                if (!installedModes.any(
                   (mode) => installed.contains(mode.nativeMode),
                 ))
                   ShioriSettingRow(
@@ -96,7 +122,12 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
                   ),
               ],
             ),
-            if (_downloads.any((mode) => !installed.contains(mode.nativeMode)))
+            if (_downloads.any(
+                  (mode) => !installed.contains(mode.nativeMode),
+                ) ||
+                bundledModes.any(
+                  (mode) => !installed.contains(mode.nativeMode),
+                ))
               ShioriSettingsGroup(
                 title: ko ? '다운로드 가능한 모델' : 'Available to download',
                 children: [
@@ -140,6 +171,8 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
     this.note = '',
     this.selectionStatus,
     this.npu = false,
+    this.description = '',
+    this.bundled = false,
   });
 
   final int id;
@@ -153,6 +186,8 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
 
   /// Whether the NPU runs this model without the download.
   final bool npu;
+  final String description;
+  final bool bundled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -176,12 +211,16 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
               ? (ko ? '다운로드됨' : 'Downloaded')
               : npu
               ? (ko ? 'NPU로 처리해 다운로드할 필요 없음' : 'Runs on the NPU, no download needed')
-              : (ko ? '다운로드 필요' : 'Not downloaded')}$note',
+              : bundled
+              ? (ko ? '앱에 포함됨 · 설치 가능' : 'Included in app · ready to install')
+              : (ko ? '인터넷 다운로드 필요' : 'Internet download required')}$note',
       trailing: Tooltip(
         message: store.progress.containsKey(id)
             ? (ko ? '취소' : 'Cancel')
             : installed
             ? (ko ? '삭제' : 'Delete')
+            : bundled
+            ? (ko ? '설치' : 'Install')
             : (ko ? '다운로드' : 'Download'),
         child: Icon(
           store.progress.containsKey(id)

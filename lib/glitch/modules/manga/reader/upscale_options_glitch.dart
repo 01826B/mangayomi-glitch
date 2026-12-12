@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_model_choice_glitch.dart';
 
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 
@@ -66,7 +67,13 @@ class DownloadUpscaleTileGlitch extends ConsumerWidget {
                     MangaUpscaleModeGlitch.off,
                     ...ref.watch(upscaleModelChoicesProviderGlitch),
                   ])
-                    ShioriChoice(mode, label(mode)),
+                    ShioriChoice(
+                      mode,
+                      label(mode),
+                      subtitle: mode == MangaUpscaleModeGlitch.off
+                          ? null
+                          : mangaUpscaleModelSubtitleGlitch(mode, ko),
+                    ),
                 ],
               );
               if (mode == null || !context.mounted) return;

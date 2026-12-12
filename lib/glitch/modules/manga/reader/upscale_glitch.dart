@@ -22,6 +22,7 @@ import 'package:mangayomi/glitch/services/upscale/upscale_engine_glitch.dart';
 import 'package:mangayomi/services/http/custom_extended_image_provider.dart';
 import 'package:mangayomi/utils/extensions/others.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_model_choice_glitch.dart';
 
 import 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 export 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
@@ -145,7 +146,14 @@ class MangaUpscaleTileGlitch extends ConsumerWidget {
                           selected: model,
                           options: [
                             for (final mode in choices)
-                              ShioriChoice(mode, mode.label(ko)),
+                              ShioriChoice(
+                                mode,
+                                mode.label(ko),
+                                subtitle: mangaUpscaleModelSubtitleGlitch(
+                                  mode,
+                                  ko,
+                                ),
+                              ),
                           ],
                         );
                     if (picked == null || !context.mounted) return;
@@ -198,7 +206,11 @@ class MangaUpscaleTileGlitch extends ConsumerWidget {
                 options: [
                   ShioriChoice('default', ko ? '기본값 따르기' : 'Follow default'),
                   for (final mode in [MangaUpscaleModeGlitch.off, ...choices])
-                    ShioriChoice(mode.name, mode.label(ko)),
+                    ShioriChoice(
+                      mode.name,
+                      mode.label(ko),
+                      subtitle: mangaUpscaleModelSubtitleGlitch(mode, ko),
+                    ),
                 ],
               );
               if (selection == null || !context.mounted) return;
