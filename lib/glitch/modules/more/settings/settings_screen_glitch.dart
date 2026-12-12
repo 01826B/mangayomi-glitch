@@ -30,6 +30,7 @@ import 'package:mangayomi/glitch/modules/more/settings/cast_assistant_tile_glitc
 
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shiori/shiori.dart';
@@ -67,14 +68,18 @@ class GlitchSectionGlitch {
     this.ko,
     this.en,
     this.icon,
-    this.children, [
+    this.children, {
     this.title,
-  ]);
+    this.summary,
+  });
 
   final String id, ko, en;
   final IconData icon;
   final List<Widget> Function() children;
   final String Function(BuildContext context)? title;
+
+  /// What the section is set to now, under its name in the list.
+  final String? Function(WidgetRef ref, bool ko)? summary;
 
   String label(BuildContext context) =>
       title?.call(context) ?? (context.koGlitch ? ko : en);
@@ -93,6 +98,10 @@ class GlitchSectionGlitch {
       'Upscale',
       Symbols.high_quality_rounded,
       () => [for (final section in upscale) GlitchSectionTileGlitch(section)],
+      summary: (ref, ko) => switch (upscaleSummaryGlitch(ref, ko)) {
+        null => null,
+        final manga => '${ko ? '만화' : 'Manga'} · $manga',
+      },
     ),
     GlitchSectionGlitch(
       'translate',
@@ -100,6 +109,7 @@ class GlitchSectionGlitch {
       'Translation',
       Symbols.translate_rounded,
       () => const [TranslateSettingsGlitch()],
+      summary: translateSummaryGlitch,
     ),
     GlitchSectionGlitch(
       'reader',
@@ -113,7 +123,7 @@ class GlitchSectionGlitch {
         if (Platform.isAndroid) const ReaderKeysTilesGlitch(),
         if (Platform.isAndroid) const SystemBarsTileGlitch(),
       ],
-      (context) => context.l10n.reader,
+      title: (context) => context.l10n.reader,
     ),
     GlitchSectionGlitch(
       'player',
@@ -214,6 +224,7 @@ class GlitchSectionGlitch {
       'Manga',
       Symbols.menu_book_rounded,
       () => const [UpscaleMangaSettingsGlitch()],
+      summary: upscaleSummaryGlitch,
     ),
     GlitchSectionGlitch(
       'upscale-anime',
@@ -244,11 +255,6 @@ class GlitchSettingsScreen extends StatelessWidget {
               children: [
                 for (final id in features)
                   GlitchSectionTileGlitch(GlitchSectionGlitch.of(id)!),
-                ListTileWidget(
-                  title: ko ? '모델 설정' : 'Model settings',
-                  icon: Symbols.deployed_code_rounded,
-                  onTap: () => context.push('/glitchModels'),
-                ),
               ],
             ),
             ShioriSettingsGroup(
@@ -296,15 +302,16 @@ class GlitchSectionScreenGlitch extends StatelessWidget {
   }
 }
 
-class GlitchSectionTileGlitch extends StatelessWidget {
+class GlitchSectionTileGlitch extends ConsumerWidget {
   const GlitchSectionTileGlitch(this.section, {super.key});
 
   final GlitchSectionGlitch section;
 
   @override
-  Widget build(BuildContext context) => ListTileWidget(
+  Widget build(BuildContext context, WidgetRef ref) => ListTileWidget(
     key: ValueKey('glitch-section-${section.id}'),
     title: section.label(context),
+    subtitle: section.summary?.call(ref, context.koGlitch),
     icon: section.icon,
     onTap: () => context.push('/glitchSection', extra: section.id),
   );

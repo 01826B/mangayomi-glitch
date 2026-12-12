@@ -24,6 +24,26 @@ Future<void> showTranslationSettingsGlitch(BuildContext context, Manga manga) =>
       ),
     );
 
+/// The name of a translator that can still be picked, or null.
+String? translatorLabelGlitch(String translator, bool ko) =>
+    switch (translator) {
+      PageTranslateSettingGlitch.translatorPlatform => ko ? '기본' : 'Default',
+      PageTranslateSettingGlitch.translatorAssistant =>
+        ko ? '글리치 어시스턴트' : 'Glitch Assistant',
+      'openai' => 'OpenAI',
+      'claude' => 'Claude',
+      aiApiCompatibleGlitch => ko ? 'OpenAI 호환' : 'OpenAI compatible',
+      _ => null,
+    };
+
+/// The model an AI service translates with on this device, or null when
+/// [translator] isn't one or no model is set.
+String? translatorModelGlitch(WidgetRef ref, String translator) {
+  if (!aiApiProvidersGlitch.contains(translator)) return null;
+  final model = ref.watch(aiApiProviderGlitch).value?.model(translator) ?? '';
+  return model.isEmpty ? null : model;
+}
+
 /// The rows of the global translation setting, by the Glitch › Translation
 /// group they belong to.
 enum PageTranslatePartGlitch {
@@ -215,25 +235,20 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
         _choiceTile(
           context,
           title: ko ? '번역 수단' : 'Translator',
+          // The global page has the model in the group under this row.
+          subtitle: series
+              ? translatorModelGlitch(ref, value.translator)
+              : null,
           icon: Symbols.smart_toy_rounded,
           current: value.translator,
           enabled: setting.hasValue,
           options: [
-            if (!novel)
-              ShioriChoice(
-                PageTranslateSettingGlitch.translatorPlatform,
-                ko ? '기본' : 'Default',
-              ),
-            ShioriChoice(
+            for (final translator in [
+              if (!novel) PageTranslateSettingGlitch.translatorPlatform,
               PageTranslateSettingGlitch.translatorAssistant,
-              ko ? '글리치 어시스턴트' : 'Glitch Assistant',
-            ),
-            const ShioriChoice('openai', 'OpenAI'),
-            const ShioriChoice('claude', 'Claude'),
-            ShioriChoice(
-              aiApiCompatibleGlitch,
-              ko ? 'OpenAI 호환' : 'OpenAI compatible',
-            ),
+              ...aiApiProvidersGlitch,
+            ])
+              ShioriChoice(translator, translatorLabelGlitch(translator, ko)!),
           ],
           onPicked: (translator) =>
               save(value.copyWith(translator: translator)),
@@ -318,6 +333,7 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
   Widget _choiceTile(
     BuildContext context, {
     required String title,
+    String? subtitle,
     required IconData icon,
     required String current,
     required bool enabled,
@@ -325,6 +341,7 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
     required Future<void> Function(String value) onPicked,
   }) => ShioriSettingRow(
     title: title,
+    subtitle: subtitle,
     icon: icon,
     enabled: enabled,
     trailing: Text(

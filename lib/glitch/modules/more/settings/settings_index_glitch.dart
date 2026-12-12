@@ -35,19 +35,20 @@ final settingsIndexGlitch = <SettingsEntry>[
       'Load device text recognition model at startup',
       'translate',
     ),
-    ('OCR 모델', 'OCR model', '/glitchModels'),
+    ('기기 글자 인식 모델', 'On-device recognition model', 'translate'),
+    ('OCR 모델', 'OCR model', 'translate'),
     ('라이브싱크', 'Live Sync', '/glitchLiveSync'),
     ('프레임 보간', 'Frame interpolation', 'upscale-anime'),
     ('기본 업스케일', 'Default upscale', 'upscale-anime'),
     ('오버레이 통계', 'Overlay stats', 'player'),
     ('만화 업스케일', 'Manga upscale', 'upscale-manga'),
     ('처리 장치', 'Run on', 'upscale-manga'),
-    ('모델 설정', 'Model settings', '/glitchModels'),
+    ('모델 다운로드', 'Model downloads', '/glitchModels'),
     ('Neural Engine · NPU', 'Neural Engine · NPU', 'upscale-manga'),
     ('하단 메뉴 항상 표시', 'Always show bottom menu', 'navigation'),
     ('듀오 뷰어 우측 레일', 'Duo reader right rail', 'navigation'),
-    ('NPU 준비', 'NPU preparation', '/glitchModels'),
-    ('GPU 준비', 'GPU preparation', '/glitchModels'),
+    ('NPU 준비', 'NPU preparation', 'translate'),
+    ('GPU 준비', 'GPU preparation', 'translate'),
     ('미리 업스케일할 수량', 'Upscale ahead', 'upscale-manga'),
     ('다운로드 업스케일', 'Download upscale', 'upscale-manga'),
     ('업스케일 최대 픽셀', 'Upscale pixel limit', 'upscale-manga'),
@@ -132,7 +133,10 @@ final settingsIndexGlitch = <SettingsEntry>[
           '/glitchAssistant' => ko ? '글리치 어시스턴트' : 'Glitch Assistant',
           '/glitchAiApi' =>
             ko ? '글리치 › 번역 › AI API' : 'Glitch › Translation › AI API',
-          '/glitchModels' => ko ? '글리치 › 모델 설정' : 'Glitch › Model settings',
+          '/glitchModels' =>
+            ko
+                ? '글리치 › 업스케일 › 만화 › 모델 다운로드'
+                : 'Glitch › Upscale › Manga › Model downloads',
           '/glitchLiveSync' => ko ? '라이브싱크' : 'Live Sync',
           final id when _sections.containsKey(id) =>
             '$glitch › ${ko ? _sections[id]!.$1 : _sections[id]!.$2}',

@@ -10,13 +10,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
+import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/model_store_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
 import 'package:shiori/shiori.dart';
 
+import 'assistant_fake_glitch.dart';
+
 class _Stored extends MangaUpscaleSettingGlitch {
+  _Stored([this.mode = MangaUpscaleModeGlitch.janaiSpan]);
+  final MangaUpscaleModeGlitch mode;
   @override
-  Future<MangaUpscaleModeGlitch> build() async =>
-      MangaUpscaleModeGlitch.janaiSpan;
+  Future<MangaUpscaleModeGlitch> build() async => mode;
 }
 
 void main() {
@@ -57,6 +62,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            mangaUpscaleProviderGlitch.overrideWith(
+              () => _Stored(MangaUpscaleModeGlitch.waifu2x),
+            ),
             installedUpscaleModelsProviderGlitch.overrideWith(
               (ref) async => {1},
             ),
@@ -74,7 +82,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Model settings'), findsOneWidget);
+      expect(find.text('Model downloads'), findsOneWidget);
+      expect(find.textContaining('OCR'), findsNothing);
       expect(find.text('Translation models'), findsNothing);
       expect(find.text('Gemma 4 E2B'), findsNothing);
       expect(find.text('Gemma 4 E4B'), findsNothing);
@@ -96,6 +105,125 @@ void main() {
     });
   }
 
+  for (final (name, mode, remote, groups) in [
+    (
+      'the model this device uses',
+      MangaUpscaleModeGlitch.waifu2x,
+      const RemoteUpscaleConfigGlitch(),
+      ['Selected model', 'Other models'],
+    ),
+    (
+      'no model while upscaling is off',
+      MangaUpscaleModeGlitch.off,
+      const RemoteUpscaleConfigGlitch(),
+      ['Upscale models'],
+    ),
+    (
+      'no model while the Glitch Assistant upscales',
+      MangaUpscaleModeGlitch.waifu2x,
+      const RemoteUpscaleConfigGlitch(enabled: true, url: 'http://s'),
+      ['Upscale models'],
+    ),
+  ]) {
+    testWidgets('model downloads set apart $name', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mangaUpscaleProviderGlitch.overrideWith(() => _Stored(mode)),
+            remoteUpscaleConfigProviderGlitch.overrideWith(
+              () => AssistantConfigGlitch(remote),
+            ),
+            installedUpscaleModelsProviderGlitch.overrideWith(
+              (ref) async => {1},
+            ),
+          ],
+          child: const MaterialApp(home: ModelSettingsScreenGlitch()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final found = tester
+          .widgetList<ShioriSettingsGroup>(find.byType(ShioriSettingsGroup))
+          .toList();
+      expect(found.map((g) => g.title), groups);
+      expect(find.byType(ModelDownloadRowGlitch), findsNWidgets(5));
+      if (groups.length == 2) {
+        expect(
+          find.descendant(
+            of: find.byWidget(found.first),
+            matching: find.text('waifu2x'),
+          ),
+          findsOneWidget,
+        );
+      }
+    });
+  }
+
+  testWidgets('the recognition model says when it is in use', (tester) async {
+    for (final selected in [true, false]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            installedUpscaleModelsProviderGlitch.overrideWith(
+              (ref) async => {deviceOcrModelModeGlitch},
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: OcrModelRowGlitch(selected: selected)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('On-device recognition model'), findsOneWidget);
+      expect(find.textContaining('PP-OCRv5 + Hayai OCR Nova'), findsOneWidget);
+      expect(
+        find.textContaining('In use'),
+        selected ? findsOneWidget : findsNothing,
+      );
+      expect(find.byTooltip('Delete'), findsOneWidget);
+    }
+    // Only platforms with device text recognition have this model.
+  }, skip: !deviceOcrPlatformGlitch);
+
+  testWidgets('a model row names the model, its use and its state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installedUpscaleModelsProviderGlitch.overrideWith((ref) async => {1}),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                ModelDownloadRowGlitch(
+                  id: 1,
+                  title: 'Recognition',
+                  label: 'Nova',
+                  license: 'Apache-2.0',
+                  selected: true,
+                ),
+                ModelDownloadRowGlitch(id: 3, label: 'Real-CUGAN', npu: true),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Recognition'), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp(r'^Nova \(Apache-2\.0\)\nIn use · .*Downloaded$'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Real-CUGAN'), findsOneWidget);
+    expect(find.textContaining('no download needed'), findsOneWidget);
+  });
+
   testWidgets('uninstalled saved selection is explained but cannot be picked', (
     tester,
   ) async {
@@ -112,7 +240,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Download this model on this device'),
+      find.textContaining('Download this model in Upscale'),
       findsOneWidget,
     );
     await tester.tap(find.text('Model'));

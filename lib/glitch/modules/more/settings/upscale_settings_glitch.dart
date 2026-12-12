@@ -10,7 +10,22 @@ import 'package:mangayomi/glitch/modules/manga/reader/upscale_options_glitch.dar
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_prefetch_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/assistant_server_settings_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
+import 'package:mangayomi/glitch/providers/neural_engine_glitch.dart';
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
+
+/// Where manga is upscaled and with which model, for the rows that open this
+/// page: "This device · waifu2x".
+String? upscaleSummaryGlitch(WidgetRef ref, bool ko) {
+  final global = ref.watch(mangaUpscaleProviderGlitch).value;
+  if (global == null) return null;
+  final remote = ref.watch(remoteUpscaleConfigProviderGlitch).value;
+  final processor = upscaleProcessorGlitch(global, remote);
+  return [
+    upscaleProcessorLabelGlitch(processor, ko),
+    if (processor != UpscaleProcessorGlitch.off)
+      globalUpscaleModelGlitch(global, remote).label(ko),
+  ].join(' · ');
+}
 
 /// Glitch › Upscale › Manga: the only place manga upscale is configured
 /// for every series. Per-series and per-extension choices stay in context
@@ -19,6 +34,10 @@ import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 /// The first group picks where pages are upscaled and with which model;
 /// the group after it holds only what that processor uses, so this device's
 /// options and the Glitch Assistant's never show side by side.
+///
+/// While upscaling is off this device's options stay, unless the Glitch
+/// Assistant was the last processor: a series can still turn upscaling on,
+/// and its model has to be downloaded somewhere.
 class UpscaleMangaSettingsGlitch extends ConsumerWidget {
   const UpscaleMangaSettingsGlitch({super.key});
 
@@ -53,14 +72,17 @@ class UpscaleMangaSettingsGlitch extends ConsumerWidget {
               const UpscaleMaxPixelsTileGlitch(),
           ],
         ),
-        if (processor == UpscaleProcessorGlitch.device)
+        if (!upscaleOnAssistantGlitch(global, remote))
           ShioriSettingsGroup(
             title: ko ? '이 기기' : 'This device',
             children: [
               const NeuralEngineTileGlitch(),
+              // Without an NPU the files are for text recognition only, so
+              // the row is on the Translation page.
+              if (NeuralEngineGlitch.platform) const NpuPrepareTileGlitch(),
               GlitchSettingsLinkRowGlitch(
                 route: '/glitchModels',
-                title: ko ? '모델 설정' : 'Model settings',
+                title: ko ? '모델 다운로드' : 'Model downloads',
                 icon: Symbols.deployed_code_rounded,
               ),
             ],

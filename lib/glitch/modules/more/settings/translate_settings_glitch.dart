@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/neural_engine_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/translate_prefetch_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/ai_api_screen_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/assistant_server_settings_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/download_translate_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/ocr_compute_units_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/ocr_preload_tile_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/novel_translation_cache_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/page_translate_settings_glitch.dart';
@@ -17,6 +19,18 @@ import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 
+/// What translates and with which model, for the row that opens this page:
+/// "OpenAI · gpt-5". The Glitch Assistant's model is on its server, so only
+/// this page asks for it.
+String? translateSummaryGlitch(WidgetRef ref, bool ko) {
+  final translator = ref.watch(pageTranslateProviderGlitch).value?.translator;
+  final label = translator == null
+      ? null
+      : translatorLabelGlitch(translator, ko);
+  if (label == null) return null;
+  return [label, ?translatorModelGlitch(ref, translator!)].join(' · ');
+}
+
 /// Glitch › Translation: the only place translation is configured for every
 /// series. Turning translation on, and per-series overrides, stay in the
 /// reader and series sheets and link here.
@@ -25,6 +39,9 @@ import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 /// service's key and model when this device connects to one, or the Glitch
 /// Assistant server's translation settings. The Assistant's text
 /// recognition settings follow the Manga group when it reads the text.
+///
+/// The Manga group holds this device's recognition model too; upscale models
+/// are on Glitch › Upscale.
 class TranslateSettingsGlitch extends ConsumerWidget {
   const TranslateSettingsGlitch({super.key});
 
@@ -79,6 +96,11 @@ class TranslateSettingsGlitch extends ConsumerWidget {
             const PageTranslateTilesGlitch.parts([
               PageTranslatePartGlitch.recognition,
             ]),
+            if (deviceOcrPlatformGlitch)
+              OcrModelRowGlitch(
+                selected: value.ocr == PageTranslateSettingGlitch.ocrDevice,
+              ),
+            if (deviceOcrPlatformGlitch) const NpuPrepareTileGlitch(),
             if (deviceOcrPlatformGlitch) const OcrComputeUnitsTileGlitch(),
             if (deviceOcrPlatformGlitch)
               const OcrComputeUnitsTileGlitch(decode: true),
@@ -86,12 +108,6 @@ class TranslateSettingsGlitch extends ConsumerWidget {
             const PageTranslateTilesGlitch.parts([
               PageTranslatePartGlitch.compatible,
             ]),
-            if (deviceOcrPlatformGlitch)
-              GlitchSettingsLinkRowGlitch(
-                route: '/glitchModels',
-                title: ko ? '모델 설정' : 'Model settings',
-                icon: Symbols.deployed_code_rounded,
-              ),
           ],
         ),
         if (assistantOcr)

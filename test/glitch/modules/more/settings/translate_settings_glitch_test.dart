@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/translate_prefetch_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/translate_settings_glitch.dart';
 import 'package:mangayomi/glitch/providers/download_translate_setting_glitch.dart';
@@ -86,8 +87,9 @@ void main() {
         ko ? '원문 언어' : 'Source language',
         ko ? '번역 언어' : 'Translation language',
         if (deviceOcrPlatformGlitch) ko ? '글자 인식' : 'Text recognition',
+        if (deviceOcrPlatformGlitch)
+          ko ? '기기 글자 인식 모델' : 'On-device recognition model',
         ko ? '호환번역 요청' : 'Compatible translation requests',
-        if (deviceOcrPlatformGlitch) ko ? '모델 설정' : 'Model settings',
         ko ? '번역 캐시 관리' : 'Manage translation cache',
         ko ? '번역 캐시 초기화' : 'Reset translation cache',
       ];
@@ -115,14 +117,7 @@ void main() {
               .dy,
       ];
       expect(tops, [...tops]..sort(), reason: rows.join(' > '));
-      expect(
-        tester
-            .widgetList<GlitchSettingsLinkRowGlitch>(
-              find.byType(GlitchSettingsLinkRowGlitch),
-            )
-            .map((link) => link.route),
-        [if (deviceOcrPlatformGlitch) '/glitchModels'],
-      );
+      expect(find.byType(GlitchSettingsLinkRowGlitch), findsNothing);
       expect(find.text(ko ? '오버레이 번역' : 'Overlay translation'), findsNothing);
       expect(
         find.text(
@@ -185,6 +180,25 @@ void main() {
       expect(find.textContaining('Saved on this device'), findsOneWidget);
     },
   );
+
+  testWidgets('the recognition model is here, upscale models are not', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      page(PageTranslateSettingGlitch.translatorPlatform),
+    );
+    await tester.pumpAndSettle();
+    final models = tester.widgetList<ModelDownloadRowGlitch>(
+      find.byType(ModelDownloadRowGlitch),
+    );
+    expect(models.map((m) => m.id), [deviceOcrModelModeGlitch]);
+    expect(models.single.selected, isFalse);
+    expect(
+      tester.getTopLeft(find.byType(OcrModelRowGlitch)).dy,
+      greaterThan(tester.getTopLeft(find.text('Text recognition')).dy),
+    );
+    // Only platforms with device text recognition have this model.
+  }, skip: !deviceOcrPlatformGlitch);
 
   testWidgets('the Glitch Assistant translator asks for a connection', (
     tester,

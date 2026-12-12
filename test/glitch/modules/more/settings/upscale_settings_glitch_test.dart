@@ -67,8 +67,8 @@ void main() {
       expect(_groups(tester), [null, ko ? '이 기기' : 'This device', ...common]);
       for (final row
           in ko
-              ? ['처리 장치', '모델', '업스케일 최대 픽셀', '모델 설정']
-              : ['Run on', 'Model', 'Upscale pixel limit', 'Model settings']) {
+              ? ['처리 장치', '모델', '업스케일 최대 픽셀', '모델 다운로드']
+              : ['Run on', 'Model', 'Upscale pixel limit', 'Model downloads']) {
         expect(find.text(row), findsOneWidget, reason: row);
       }
       expect(find.byType(RemoteUpscaleOptionTilesGlitch), findsNothing);
@@ -105,7 +105,7 @@ void main() {
         // One model picker only, and no device-only rows.
         expect(find.text(ko ? '업스케일 모델' : 'Upscale model'), findsNothing);
         expect(find.text(ko ? '리더 설정과 같음' : 'Same as reader'), findsNothing);
-        expect(find.text(ko ? '모델 설정' : 'Model settings'), findsNothing);
+        expect(find.text(ko ? '모델 다운로드' : 'Model downloads'), findsNothing);
         expect(find.text('Real-CUGAN'), findsOneWidget);
         // Server values open on their own page.
         expect(find.byType(AssistantServerSettingsGlitch), findsNothing);
@@ -128,6 +128,28 @@ void main() {
     expect(_groups(tester), [null, 'Ahead of reading', 'Display', 'Storage']);
     expect(find.text('Model'), findsNothing);
     expect(find.text('Upscale pixel limit'), findsNothing);
+  });
+
+  testWidgets('off keeps the model downloads for a series that upscales', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _page(
+        'en',
+        MangaUpscaleModeGlitch.off,
+        const RemoteUpscaleConfigGlitch(url: 'http://s'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_groups(tester), [
+      null,
+      'This device',
+      'Ahead of reading',
+      'Display',
+      'Storage',
+    ]);
+    expect(find.text('Model'), findsNothing);
+    expect(find.text('Model downloads'), findsOneWidget);
   });
 
   testWidgets('the Glitch Assistant without a server links to its connection', (

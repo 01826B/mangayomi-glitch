@@ -28,12 +28,15 @@ void main() {
       expect(manga.title(l10n), ko ? '만화 업스케일' : 'Manga upscale');
       expect(manga.extra, 'upscale-manga');
       final models = searchSettings(
-        ko ? '모델 설정' : 'Model settings',
+        ko ? '모델 다운로드' : 'Model downloads',
         l10n,
       ).first;
-      expect(models.title(l10n), ko ? '모델 설정' : 'Model settings');
+      expect(models.title(l10n), ko ? '모델 다운로드' : 'Model downloads');
       expect(models.route, '/glitchModels');
-      expect(models.section(l10n), contains(ko ? '모델 설정' : 'Model settings'));
+      expect(
+        models.section(l10n),
+        contains(ko ? '업스케일 › 만화' : 'Upscale › Manga'),
+      );
       expect(
         searchSettings(ko ? '오버레이 통계' : 'Overlay stats', l10n).single.extra,
         'player',
@@ -91,6 +94,8 @@ void main() {
         ('업스케일 서버 설정', 'Upscale server settings', 'upscale-manga'),
         ('어시스턴트 번역 모델', 'Assistant translation models', 'translate'),
         ('서버 AI API', 'Server AI API', 'translate'),
+        ('기기 글자 인식 모델', 'On-device recognition model', 'translate'),
+        ('NPU 준비', 'NPU preparation', 'translate'),
         ('어시스턴트 글자 인식', 'Assistant OCR', 'translate'),
         ('어시스턴트 번역 지침', 'Assistant translation instructions', 'translate'),
         ('어시스턴트 저장 번역', 'Assistant stored translations', 'translate'),

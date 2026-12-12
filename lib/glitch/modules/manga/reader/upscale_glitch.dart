@@ -27,8 +27,8 @@ import 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 export 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 
 String _downloadHint(bool ko) => ko
-    ? '모델 설정에서 이 기기에 모델을 다운로드합니다.'
-    : 'Download this model on this device in Model settings.';
+    ? '업스케일 › 만화 › 모델 다운로드에서 이 모델을 다운로드합니다.'
+    : 'Download this model in Upscale › Manga › Model downloads.';
 
 String upscaleProcessorLabelGlitch(UpscaleProcessorGlitch processor, bool ko) =>
     switch (processor) {

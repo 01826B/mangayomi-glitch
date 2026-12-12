@@ -7,6 +7,7 @@ import 'package:mangayomi/glitch/services/apple_intelligence_glitch.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/page_translate_settings_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
@@ -17,6 +18,12 @@ import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
 
 import '../../services/translate/title_translate_fake_glitch.dart';
+
+class _AiApi extends AiApiNotifierGlitch {
+  @override
+  Future<AiApiSettingGlitch> build() async =>
+      const AiApiSettingGlitch(models: {'claude': 'my-claude'});
+}
 
 class _Setting extends PageTranslateNotifierGlitch {
   _Setting([this.translator = PageTranslateSettingGlitch.translatorPlatform]);
@@ -318,6 +325,7 @@ void main() {
                 ),
               ),
             ),
+            aiApiProviderGlitch.overrideWith(_AiApi.new),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -354,7 +362,12 @@ void main() {
         ),
       );
       expect(find.text('AI API'), findsNothing);
-      expect(find.text('Model settings'), findsNothing);
+      expect(find.byType(ModelDownloadRowGlitch), findsNothing);
+      final translator = tester.widget<ShioriSettingRow>(
+        find.widgetWithText(ShioriSettingRow, 'Translator'),
+      );
+      expect((translator.trailing! as Text).data, 'Claude');
+      expect(translator.subtitle, 'my-claude');
       final link = tester.widget<GlitchSettingsLinkRowGlitch>(
         find.byType(GlitchSettingsLinkRowGlitch),
       );

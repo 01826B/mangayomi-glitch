@@ -50,10 +50,10 @@ Glitch
 ├─ Features
 │  ├─ Upscale ›          (section 'upscale')
 │  │   ├─ Manga ›        (section 'upscale-manga')  UpscaleMangaSettingsGlitch
+│  │   │   └─ Model downloads › (route '/glitchModels')  upscale models only
 │  │   └─ Anime ›        (section 'upscale-anime')  unchanged
-│  ├─ Translation ›      (section 'translate')      TranslateSettingsGlitch
-│  │   └─ AI API ›       (route '/glitchAiApi')     settings search only; the page shows the chosen service inline
-│  └─ Model settings ›   (route '/glitchModels')    shared by upscale + OCR
+│  └─ Translation ›      (section 'translate')      TranslateSettingsGlitch, with the text recognition model
+│      └─ AI API ›       (route '/glitchAiApi')     settings search only; the page shows the chosen service inline
 ├─ Connections
 │  ├─ Glitch Assistant › (route '/glitchAssistant')
 │  │   └─ Server management › (was "Remote settings")
@@ -74,11 +74,27 @@ only; it is no longer a model, and "Same as reader" is gone.
 | Group | Rows |
 | --- | --- |
 | *(none)* | 처리 장치 / Run on, 모델 / Model (hidden when Off), 글리치 어시스턴트 연결 link (Assistant chosen, no address), 업스케일 최대 픽셀 (both processors) — footer: model scope ladder; the processor is the same for every series |
-| 이 기기 / This device *(This device only)* | Neural Engine · NPU tile, 모델 설정 link |
+| 이 기기 / This device *(This device, or Off when the Assistant wasn't the last processor)* | Neural Engine · NPU tile, NPU 준비 (devices with an NPU), 모델 다운로드 link |
 | 글리치 어시스턴트 / Glitch Assistant *(Assistant only)* | 결과 형식, 이 기기의 동시 요청 수, 서버 설정 › (`AssistantServerSettingsLinkGlitch(upscale)`: 서버 동시 처리 수, 서버 최대 픽셀) |
 | 미리 처리 / Ahead of reading | 미리 업스케일할 수량, 다운로드 업스케일 |
 | 표시 / Display | 업스케일 문구 표시, 다운로드 업스케일 문구 표시, 업스케일 대기 표시 |
 | 저장공간 / Storage | 업스케일 캐시 삭제 |
+
+### Models belong to their feature, and the selected one is always named
+
+A feature's page lists only that feature's models; there is no page with
+both upscale and recognition models.
+
+- Glitch: the Upscale and Translation rows say what is set now, such as
+  "Manga · This device · waifu2x" and "OpenAI · gpt-5" (`GlitchSectionGlitch.summary`).
+  The Assistant's translation model is on its server, so that row names only
+  the Assistant.
+- Model downloads: the model this device upscales with is in its own
+  "현재 선택된 모델 / Selected model" group; the rest are "다른 모델 / Other models".
+- Translation › Manga: the recognition model's row says "사용 중 / In use" while
+  text recognition uses it.
+- Series sheets: the model row says "기본값 · X / Default · X", and the translator
+  row names the AI service's model under it.
 
 ### Glitch › Translation (`TranslateSettingsGlitch`)
 
@@ -88,7 +104,7 @@ only; it is no longer a model, and "Same as reader" is gone.
 | *(OpenAI, Claude, OpenAI compatible)* | `AiApiSettingsGlitch(provider:)`: that service only — 서버 주소 (compatible), API 키, 모델, 출력 한도, 만화/소설 지침; saved on this device |
 | *(Glitch Assistant)* | `AssistantServerSettingsGlitch(translate)` |
 | 언어 / Languages | 원문 언어, 번역 언어 |
-| 만화 / Manga | 글자 인식, OCR compute units, 디코딩 compute units, 시작할 때 모델 불러오기, 호환번역 요청, 모델 설정 link |
+| 만화 / Manga | 글자 인식, 기기 글자 인식 모델 (`OcrModelRowGlitch`), NPU·GPU 준비 (Android; device recognition needs it), OCR compute units, 디코딩 compute units, 시작할 때 모델 불러오기, 호환번역 요청 |
 | *(text recognition is the Assistant)* | `AssistantServerSettingsGlitch(recognition)` |
 | 미리 처리 / Ahead of reading | 미리 번역할 수량, 다운로드 미리 번역 |
 | 저장공간 / Storage | 번역 캐시 관리, 소설 번역 캐시 |
