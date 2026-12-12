@@ -101,9 +101,17 @@ void main() {
           image.dispose();
         });
       }
-      await tester.scrollUntilVisible(find.text('Available to download'), 150);
+      final downloads = find.byWidgetPredicate(
+        (widget) =>
+            widget is ShioriSettingsGroup &&
+            widget.title == 'Available to download',
+      );
+      await tester.scrollUntilVisible(downloads, 150);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Download'), findsNWidgets(4));
+      expect(
+        find.descendant(of: downloads, matching: find.byTooltip('Download')),
+        findsNWidgets(4),
+      );
       expect(tester.takeException(), isNull);
     });
   }
