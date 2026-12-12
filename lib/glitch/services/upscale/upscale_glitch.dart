@@ -34,7 +34,14 @@ enum MangaUpscaleModeGlitch {
   metalfx,
 
   remote,
-  janaiSpan;
+  janaiSpan,
+
+  /// On-device models shipped with the app as a bundled ZIP. They are local
+  /// only: the Glitch Assistant never runs them and they are never offered
+  /// where the Assistant's server model is chosen.
+  openComicFast,
+  artCnn,
+  fallinSoft;
 
   int get nativeMode => switch (this) {
     off => 0,
@@ -46,6 +53,9 @@ enum MangaUpscaleModeGlitch {
     mangajanai => 5,
     metalfx => 7,
     janaiSpan => 8,
+    openComicFast => 9,
+    artCnn => 10,
+    fallinSoft => 11,
   };
 
   String label(bool ko) => switch (this) {
@@ -57,6 +67,9 @@ enum MangaUpscaleModeGlitch {
     mangajanai => 'JaNai',
     metalfx => 'MetalFX',
     janaiSpan => 'JaNai (SPAN)',
+    openComicFast => 'OpenComic Fast v3',
+    artCnn => 'ArtCNN C4F32',
+    fallinSoft => 'Fallin Soft',
     remote => ko ? '글리치 어시스턴트' : 'Glitch Assistant',
   };
   static MangaUpscaleModeGlitch parse(String value) => switch (value) {
@@ -68,15 +81,33 @@ enum MangaUpscaleModeGlitch {
     'remote' => remote,
     'metalfx' => metalfx,
     'janaiSpan' => janaiSpan,
+    'openComicFast' || 'opencomicfast' || 'opencomic_fast' => openComicFast,
+    'artCnn' || 'artcnn' || 'art_cnn' => artCnn,
+    'fallinSoft' || 'fallinsoft' || 'fallin_soft' => fallinSoft,
     _ => off,
   };
 
   bool get remoteOnly => this == remote || this == mangajanai;
-  bool get localOnly => this == metalfx || this == janaiSpan;
+
+  /// The bundled 2x models that run through the native ncnn runtime.
+  bool get ncnnOnly =>
+      this == openComicFast || this == artCnn || this == fallinSoft;
+
+  /// Models that run only on this device. The legacy [metalfx] and
+  /// [janaiSpan] entries predate the bundled ones; [openComicFast],
+  /// [artCnn] and [fallinSoft] are bundled on-device 2x models.
+  bool get localOnly =>
+      this == metalfx ||
+      this == janaiSpan ||
+      this == openComicFast ||
+      this == artCnn ||
+      this == fallinSoft;
   static List<MangaUpscaleModeGlitch> get local => values
       .where(
         (mode) =>
-            !mode.remoteOnly && (mode != metalfx || metalFXPlatformGlitch),
+            !mode.remoteOnly &&
+            (mode != metalfx || metalFXPlatformGlitch) &&
+            (!mode.ncnnOnly || ncnnPlatformGlitch),
       )
       .toList();
 
@@ -88,6 +119,14 @@ enum MangaUpscaleModeGlitch {
     orElse: () => off,
   );
 }
+
+/// Platforms whose build ships the native ncnn runtime for the bundled
+/// on-device 2x models. Linux is not wired yet.
+bool get ncnnPlatformGlitch =>
+    Platform.isAndroid ||
+    Platform.isIOS ||
+    Platform.isMacOS ||
+    Platform.isWindows;
 
 MangaUpscaleModeGlitch resolveRemoteDownloadModeGlitch(
   RemoteUpscaleConfigGlitch remote,
