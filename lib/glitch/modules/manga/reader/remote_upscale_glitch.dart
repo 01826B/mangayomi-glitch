@@ -6,15 +6,10 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
 export 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
-
-String _remoteModelLabel(int mode, bool ko) => mode == 0
-    ? (ko ? '리더 설정과 같음' : 'Same as reader')
-    : MangaUpscaleModeGlitch.fromNative(mode).label(ko);
 
 Future<void> _save(
   BuildContext context,
@@ -166,8 +161,11 @@ class RemoteUpscaleServerTilesGlitch extends ConsumerWidget {
   }
 }
 
-class RemoteUpscaleModelTilesGlitch extends ConsumerWidget {
-  const RemoteUpscaleModelTilesGlitch({super.key});
+/// The Glitch Assistant upscale options this device keeps: the result
+/// format and how many pages it sends at a time. The model is picked once,
+/// in Glitch › Upscale › Model.
+class RemoteUpscaleOptionTilesGlitch extends ConsumerWidget {
+  const RemoteUpscaleOptionTilesGlitch({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -177,30 +175,6 @@ class RemoteUpscaleModelTilesGlitch extends ConsumerWidget {
     final ready = setting.hasValue;
     return Column(
       children: [
-        ShioriSettingRow(
-          title: ko ? '업스케일 모델' : 'Upscale model',
-          trailing: _value(_remoteModelLabel(config.mode, ko)),
-          onTap: !ready
-              ? null
-              : () async {
-                  final mode = await showShioriChoice<int>(
-                    context,
-                    title: ko ? '업스케일 모델' : 'Upscale model',
-                    selected: config.mode,
-                    options: [
-                      for (final option in [
-                        0,
-                        for (final mode in MangaUpscaleModeGlitch.values)
-                          if (mode.nativeMode > 0 && !mode.localOnly)
-                            mode.nativeMode,
-                      ])
-                        ShioriChoice(option, _remoteModelLabel(option, ko)),
-                    ],
-                  );
-                  if (mode == null || !context.mounted) return;
-                  await _save(context, ref, config.copyWith(mode: mode));
-                },
-        ),
         ShioriSettingRow(
           title: ko ? '결과 형식' : 'Result format',
           trailing: _value(config.format.toUpperCase()),
@@ -223,14 +197,16 @@ class RemoteUpscaleModelTilesGlitch extends ConsumerWidget {
                 },
         ),
         ShioriSettingRow(
-          title: ko ? '동시 업스케일 수' : 'Concurrent upscales',
+          title: ko ? '이 기기의 동시 요청 수' : 'Concurrent requests from this device',
           trailing: _value('${config.concurrency}'),
           onTap: !ready
               ? null
               : () async {
                   final text = await _prompt(
                     context,
-                    title: ko ? '동시 업스케일 수' : 'Concurrent upscales',
+                    title: ko
+                        ? '이 기기의 동시 요청 수'
+                        : 'Concurrent requests from this device',
                     initial: '${config.concurrency}',
                     hint: '1-$remoteUpscaleMaxConcurrencyGlitch',
                     keyboardType: TextInputType.number,
@@ -247,16 +223,4 @@ class RemoteUpscaleModelTilesGlitch extends ConsumerWidget {
       ],
     );
   }
-}
-
-class RemoteUpscaleTilesGlitch extends StatelessWidget {
-  const RemoteUpscaleTilesGlitch({super.key});
-
-  @override
-  Widget build(BuildContext context) => const Column(
-    children: [
-      RemoteUpscaleServerTilesGlitch(),
-      RemoteUpscaleModelTilesGlitch(),
-    ],
-  );
 }

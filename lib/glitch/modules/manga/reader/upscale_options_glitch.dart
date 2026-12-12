@@ -42,14 +42,15 @@ class DownloadUpscaleTileGlitch extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ko = context.koGlitch;
-    final title = ko ? '다운로드 업스케일' : 'Download upscale';
+    final title = ko ? '회차 다운로드 시 업스케일' : 'Upscale chapters on download';
     String label(MangaUpscaleModeGlitch mode) =>
         mode == MangaUpscaleModeGlitch.off
-        ? (ko ? '없음' : 'None')
+        ? (ko ? '끔' : 'Off')
         : mode.label(ko);
     final setting = ref.watch(downloadUpscaleProviderGlitch);
     return ShioriSettingRow(
       title: title,
+      subtitle: ko ? '새로 다운로드하는 회차의 이미지를 선택한 모델로 보정해 저장합니다.' : 'Save images in newly downloaded chapters after upscaling with this model.',
       trailing: Text(
         label(setting.asData?.value ?? MangaUpscaleModeGlitch.off),
       ),
@@ -62,8 +63,8 @@ class DownloadUpscaleTileGlitch extends ConsumerWidget {
                 selected: setting.asData?.value,
                 options: [
                   for (final mode in [
-                    ...ref.watch(availableMangaUpscaleModesProviderGlitch),
-                    MangaUpscaleModeGlitch.remote,
+                    MangaUpscaleModeGlitch.off,
+                    ...ref.watch(upscaleModelChoicesProviderGlitch),
                   ])
                     ShioriChoice(mode, label(mode)),
                 ],

@@ -26,25 +26,167 @@ import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 export 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 
+String _downloadHint(bool ko) => ko
+    ? '업스케일 › 만화 › 모델 다운로드에서 이 모델을 다운로드합니다.'
+    : 'Download this model in Upscale › Manga › Model downloads.';
+
+String upscaleProcessorLabelGlitch(UpscaleProcessorGlitch processor, bool ko) =>
+    switch (processor) {
+      UpscaleProcessorGlitch.off => ko ? '끄기' : 'Off',
+      UpscaleProcessorGlitch.device => ko ? '이 기기' : 'This device',
+      UpscaleProcessorGlitch.assistant => ko ? '글리치 어시스턴트' : 'Glitch Assistant',
+    };
+
+/// Manga upscale rows.
+///
+/// Without [mangaId] these are the global rows of Glitch › Upscale: where
+/// pages are upscaled (Off, this device or the Glitch Assistant) and with
+/// which model. With it this is one series' model: Follow default, Off, or a
+/// model the chosen processor can run; the processor is the global one.
 class MangaUpscaleTileGlitch extends ConsumerWidget {
   const MangaUpscaleTileGlitch({super.key, this.mangaId});
   final int? mangaId;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final setting = ref.watch(requestedMangaUpscaleProviderGlitch(mangaId));
+  Widget build(BuildContext context, WidgetRef ref) =>
+      mangaId == null ? _global(context, ref) : _series(context, ref, mangaId!);
+
+  Widget _global(BuildContext context, WidgetRef ref) {
     final ko = context.koGlitch;
-    final title = ko ? '만화 업스케일' : 'Manga upscale';
+    final setting = ref.watch(mangaUpscaleProviderGlitch);
+    final remote = ref.watch(remoteUpscaleConfigProviderGlitch).value;
     final available = ref.watch(availableMangaUpscaleModesProviderGlitch);
-    final mode = setting.value;
+    final choices = ref.watch(upscaleModelChoicesProviderGlitch);
+    final global = setting.value ?? MangaUpscaleModeGlitch.off;
+    final processor = upscaleProcessorGlitch(global, remote);
+    final model = globalUpscaleModelGlitch(global, remote);
+    final processorTitle = ko ? '처리 장치' : 'Run on';
+    final modelTitle = ko ? '모델' : 'Model';
+    Future<void> save(MangaUpscaleModeGlitch mode, {bool? assistant}) async {
+      try {
+        await ref.read(mangaUpscaleProviderGlitch.notifier).set(mode);
+        final config = ref.read(remoteUpscaleConfigProviderGlitch).value;
+        if (assistant != null &&
+            config != null &&
+            config.enabled != assistant) {
+          await ref
+              .read(remoteUpscaleConfigProviderGlitch.notifier)
+              .set(config.copyWith(enabled: assistant));
+        }
+      } catch (_) {
+        if (context.mounted) toastSaveFailedGlitch(context);
+      }
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ShioriSettingRow(
+          title: processorTitle,
+          trailing: Text(upscaleProcessorLabelGlitch(processor, ko)),
+          onTap: !setting.hasValue
+              ? null
+              : () async {
+                  final picked = await showShioriChoice<UpscaleProcessorGlitch>(
+                    context,
+                    title: processorTitle,
+                    selected: processor,
+                    options: [
+                      for (final option in UpscaleProcessorGlitch.values)
+                        ShioriChoice(
+                          option,
+                          upscaleProcessorLabelGlitch(option, ko),
+                        ),
+                    ],
+                  );
+                  if (picked == null || picked == processor) return;
+                  if (!context.mounted) return;
+                  switch (picked) {
+                    case UpscaleProcessorGlitch.off:
+                      await save(MangaUpscaleModeGlitch.off);
+                    case UpscaleProcessorGlitch.device:
+                      final local = [
+                        for (final mode in available)
+                          if (mode != MangaUpscaleModeGlitch.off) mode,
+                      ];
+                      await save(
+                        local.contains(model)
+                            ? model
+                            : local.firstOrNull ??
+                                  MangaUpscaleModeGlitch.anime4k,
+                        assistant: false,
+                      );
+                    case UpscaleProcessorGlitch.assistant:
+                      await save(
+                        MangaUpscaleModeGlitch.onAssistant.contains(model)
+                            ? model
+                            : MangaUpscaleModeGlitch.mangajanai,
+                        assistant: true,
+                      );
+                  }
+                },
+        ),
+        if (processor != UpscaleProcessorGlitch.off)
+          ShioriSettingRow(
+            title: modelTitle,
+            subtitle:
+                (processor == UpscaleProcessorGlitch.device ||
+                        model.localOnly) &&
+                    !available.contains(model)
+                ? _downloadHint(ko)
+                : null,
+            trailing: Text(model.label(ko)),
+            onTap: !setting.hasValue
+                ? null
+                : () async {
+                    final picked =
+                        await showShioriChoice<MangaUpscaleModeGlitch>(
+                          context,
+                          title: modelTitle,
+                          selected: model,
+                          options: [
+                            for (final mode in choices)
+                              ShioriChoice(mode, mode.label(ko)),
+                          ],
+                        );
+                    if (picked == null || !context.mounted) return;
+                    await save(
+                      picked,
+                      assistant: processor == UpscaleProcessorGlitch.assistant,
+                    );
+                  },
+          ),
+      ],
+    );
+  }
+
+  Widget _series(BuildContext context, WidgetRef ref, int mangaId) {
+    final ko = context.koGlitch;
+    final title = ko ? '이 작품의 모델' : 'Model for this series';
+    final setting = ref.watch(requestedMangaUpscaleProviderGlitch(mangaId));
+    final override = ref.watch(mangaUpscaleOverrideProviderGlitch(mangaId));
+    final remote = ref.watch(remoteUpscaleConfigProviderGlitch).value;
+    final global =
+        ref.watch(mangaUpscaleProviderGlitch).value ??
+        MangaUpscaleModeGlitch.off;
+    final available = ref.watch(availableMangaUpscaleModesProviderGlitch);
+    final choices = ref.watch(upscaleModelChoicesProviderGlitch);
+    final requested = setting.value;
+    final mode = requested == null
+        ? null
+        : globalUpscaleModelGlitch(requested, remote);
+    final own = override.value;
+    final label = (mode ?? MangaUpscaleModeGlitch.off).label(ko);
     return ShioriSettingRow(
       title: title,
-      subtitle: mode != null && !mode.remoteOnly && !available.contains(mode)
-          ? (ko
-                ? '모델 설정에서 이 기기에 모델을 다운로드합니다.'
-                : 'Download this model on this device in Model settings.')
+      subtitle:
+          mode != null &&
+              !mode.remoteOnly &&
+              !available.contains(mode) &&
+              (mode.localOnly || !upscaleOnAssistantGlitch(global, remote))
+          ? _downloadHint(ko)
           : null,
       trailing: Text(
-        (setting.asData?.value ?? MangaUpscaleModeGlitch.off).label(ko),
+        own == null ? '${ko ? '기본값' : 'Default'} · $label' : label,
       ),
       onTap: !setting.hasValue
           ? null
@@ -52,50 +194,24 @@ class MangaUpscaleTileGlitch extends ConsumerWidget {
               final selection = await showShioriChoice<String>(
                 context,
                 title: title,
-                selected: setting.asData?.value.name,
+                selected: own?.name ?? 'default',
                 options: [
-                  if (mangaId != null)
-                    ShioriChoice(
-                      'default',
-                      ko ? '확장 기본값 사용' : 'Use extension default',
-                    ),
-                  for (final mode in [
-                    ...available,
-                    MangaUpscaleModeGlitch.remote,
-                  ])
+                  ShioriChoice('default', ko ? '기본값 따르기' : 'Follow default'),
+                  for (final mode in [MangaUpscaleModeGlitch.off, ...choices])
                     ShioriChoice(mode.name, mode.label(ko)),
                 ],
               );
               if (selection == null || !context.mounted) return;
               try {
-                if (mangaId == null) {
-                  final mode = MangaUpscaleModeGlitch.parse(selection);
-                  await ref.read(mangaUpscaleProviderGlitch.notifier).set(mode);
-                  final remote = ref
-                      .read(remoteUpscaleConfigProviderGlitch)
-                      .asData
-                      ?.value;
-                  final enabled = mode == MangaUpscaleModeGlitch.remote;
-                  if (remote != null && remote.enabled != enabled) {
-                    await ref
-                        .read(remoteUpscaleConfigProviderGlitch.notifier)
-                        .set(remote.copyWith(enabled: enabled));
-                  }
-                } else {
-                  await ref
-                      .read(
-                        mangaUpscaleOverrideProviderGlitch(mangaId!).notifier,
-                      )
-                      .set(
-                        selection == 'default'
-                            ? null
-                            : MangaUpscaleModeGlitch.parse(selection),
-                      );
-                }
+                await ref
+                    .read(mangaUpscaleOverrideProviderGlitch(mangaId).notifier)
+                    .set(
+                      selection == 'default'
+                          ? null
+                          : MangaUpscaleModeGlitch.parse(selection),
+                    );
               } catch (_) {
-                if (context.mounted) {
-                  toastSaveFailedGlitch(context);
-                }
+                if (context.mounted) toastSaveFailedGlitch(context);
               }
             },
     );

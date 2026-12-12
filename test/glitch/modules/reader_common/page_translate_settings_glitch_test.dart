@@ -7,6 +7,8 @@ import 'package:mangayomi/glitch/services/apple_intelligence_glitch.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/page_translate_settings_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
@@ -16,6 +18,12 @@ import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
 
 import '../../services/translate/title_translate_fake_glitch.dart';
+
+class _AiApi extends AiApiNotifierGlitch {
+  @override
+  Future<AiApiSettingGlitch> build() async =>
+      const AiApiSettingGlitch(models: {'claude': 'my-claude'});
+}
 
 class _Setting extends PageTranslateNotifierGlitch {
   _Setting([this.translator = PageTranslateSettingGlitch.translatorPlatform]);
@@ -53,7 +61,11 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: const MaterialApp(
-            home: Scaffold(body: PageTranslateTilesGlitch.common()),
+            home: Scaffold(
+              body: PageTranslateTilesGlitch.parts(
+                PageTranslatePartGlitch.values,
+              ),
+            ),
           ),
         ),
       );
@@ -210,7 +222,9 @@ void main() {
                 home: Scaffold(
                   body: SingleChildScrollView(
                     child: scope == 'global'
-                        ? const PageTranslateTilesGlitch.common()
+                        ? const PageTranslateTilesGlitch.parts(
+                            PageTranslatePartGlitch.values,
+                          )
                         : PageTranslateTilesGlitch(
                             mangaId: 2,
                             novel: scope == 'novel',
@@ -305,13 +319,19 @@ void main() {
             pageTranslateOverrideProviderGlitch(2).overrideWith(
               () => TitleTranslateFakeGlitch(
                 2,
-                const PageTranslateSettingGlitch(enabled: true),
+                const PageTranslateSettingGlitch(
+                  enabled: true,
+                  translator: 'claude',
+                ),
               ),
             ),
+            aiApiProviderGlitch.overrideWith(_AiApi.new),
           ],
           child: MaterialApp(
             home: Scaffold(
-              body: PageTranslateTilesGlitch(mangaId: 2, novel: novel),
+              body: SingleChildScrollView(
+                child: PageTranslateTilesGlitch(mangaId: 2, novel: novel),
+              ),
             ),
           ),
         ),
@@ -319,18 +339,16 @@ void main() {
       await tester.pumpAndSettle();
       final titles = [
         novel ? 'Translation' : 'Overlay translation',
-        if (!novel && deviceOcrPlatformGlitch) ...[
-          'Text recognition',
-          'Model settings',
-        ],
+        if (!novel && deviceOcrPlatformGlitch) 'Text recognition',
         if (!novel && !deviceOcrPlatformGlitch) 'Glitch Assistant',
         if (!novel) 'Compatible translation requests',
         'Translation consistency summary',
         'Translator',
-        'AI API',
         'Source language',
         'Translation language',
         if (novel) 'Reset translation cache',
+        'Reset to settings for every series',
+        'Translation settings',
       ];
       final tops = [
         for (final title in titles)
@@ -343,8 +361,96 @@ void main() {
           titles.length - find.byType(ShioriSwitchRow).evaluate().length,
         ),
       );
+      expect(find.text('AI API'), findsNothing);
+      expect(find.byType(ModelDownloadRowGlitch), findsNothing);
+      final translator = tester.widget<ShioriSettingRow>(
+        find.widgetWithText(ShioriSettingRow, 'Translator'),
+      );
+      expect((translator.trailing! as Text).data, 'Claude');
+      expect(translator.subtitle, 'my-claude');
+      final link = tester.widget<GlitchSettingsLinkRowGlitch>(
+        find.byType(GlitchSettingsLinkRowGlitch),
+      );
+      expect(link.section, 'translate');
+      expect(link.subtitle, 'For every series');
+      expect(
+        find.text('Applies to this series only.', findRichText: true),
+        novel ? findsNothing : findsOneWidget,
+      );
     });
   }
+  testWidgets('reset copies the global values and keeps translation on', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        pageTranslateProviderGlitch.overrideWith(_Setting.new),
+        pageTranslateOverrideProviderGlitch(2).overrideWith(
+          () => TitleTranslateFakeGlitch(
+            2,
+            const PageTranslateSettingGlitch(
+              enabled: true,
+              translator: 'claude',
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PageTranslateTilesGlitch(mangaId: 2),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const reset = 'Reset to settings for every series';
+    await tester.ensureVisible(find.text(reset));
+    await tester.tap(find.text(reset));
+    await tester.pumpAndSettle();
+    final saved = container
+        .read(pageTranslateOverrideProviderGlitch(2))
+        .requireValue!;
+    expect(saved.enabled, isTrue);
+    expect(saved.translator, PageTranslateSettingGlitch.translatorPlatform);
+    expect(find.text(reset), findsNothing);
+    expect(find.text('Translation settings'), findsOneWidget);
+  });
+  testWidgets('reset hides while the series matches every series', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pageTranslateProviderGlitch.overrideWith(_Setting.new),
+          pageTranslateOverrideProviderGlitch(2).overrideWith(
+            () => TitleTranslateFakeGlitch(
+              2,
+              const PageTranslateSettingGlitch(
+                enabled: false,
+                translator: PageTranslateSettingGlitch.translatorPlatform,
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PageTranslateTilesGlitch(mangaId: 2),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Reset to settings for every series'), findsNothing);
+  });
   test('legacy Nova migration, explicit off and automatic languages survive saving', () async {
     final dir = Directory.systemTemp.createTempSync('translate-setting');
     final previous = PageTranslateSettingGlitch.file;

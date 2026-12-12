@@ -1,6 +1,5 @@
 import 'general/widgets/novel_tts_tiles_glitch.dart';
 
-import 'package:mangayomi/glitch/modules/reader_common/translation_cache_manager_glitch.dart';
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/custom_fonts_screen_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/exit_sources_screen_glitch.dart';
@@ -11,7 +10,6 @@ import 'package:mangayomi/glitch/modules/anime/player_input_tiles_glitch.dart';
 import 'chapter_number_notice_glitch.dart';
 
 import 'package:mangayomi/glitch/modules/browse/sources/source_layout_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/page_translate_overlay_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/detail_visibility_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/fit_resize_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/page_curl_tile_glitch.dart';
@@ -19,24 +17,20 @@ import 'package:mangayomi/glitch/modules/manga/reader/skip_chapter_page_tile_gli
 import 'package:mangayomi/glitch/modules/main_view/menu_always_glitch.dart';
 import 'package:mangayomi/glitch/providers/chrome_options_glitch.dart';
 import 'package:mangayomi/glitch/utils/duo_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/neural_engine_tile_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_prefetch_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/translate_prefetch_glitch.dart';
 
+import 'translate_settings_glitch.dart';
+import 'upscale_settings_glitch.dart';
 import 'downloaded_works_glitch.dart';
 import 'download_assistant_tile_glitch.dart';
 import 'system_bars_tile_glitch.dart';
 import 'reader_settings_reset_glitch.dart';
 
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_options_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/assistant_screen_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/cast_assistant_tile_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_cache_tile_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_limit_glitch.dart';
 
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shiori/shiori.dart';
@@ -44,11 +38,6 @@ import 'package:mangayomi/glitch/modules/more/settings/general/widgets/library_u
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/reader_keys_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/page_turn_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/anime/seek_hide_tile_glitch.dart';
-import 'package:mangayomi/glitch/modules/more/settings/general/widgets/download_translate_tile_glitch.dart';
-import 'package:mangayomi/glitch/modules/more/settings/general/widgets/ocr_compute_units_tile_glitch.dart';
-import 'package:mangayomi/glitch/modules/more/settings/general/widgets/ocr_preload_tile_glitch.dart';
-import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
-import 'package:mangayomi/glitch/modules/reader_common/novel_translation_cache_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/download_ahead_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/grid_extent_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/novel_defaults_tile_glitch.dart';
@@ -79,14 +68,18 @@ class GlitchSectionGlitch {
     this.ko,
     this.en,
     this.icon,
-    this.children, [
+    this.children, {
     this.title,
-  ]);
+    this.summary,
+  });
 
   final String id, ko, en;
   final IconData icon;
   final List<Widget> Function() children;
   final String Function(BuildContext context)? title;
+
+  /// What the section is set to now, under its name in the list.
+  final String? Function(WidgetRef ref, bool ko)? summary;
 
   String label(BuildContext context) =>
       title?.call(context) ?? (context.koGlitch ? ko : en);
@@ -105,32 +98,18 @@ class GlitchSectionGlitch {
       'Upscale',
       Symbols.high_quality_rounded,
       () => [for (final section in upscale) GlitchSectionTileGlitch(section)],
+      summary: (ref, ko) => switch (upscaleSummaryGlitch(ref, ko)) {
+        null => null,
+        final manga => '${ko ? '만화' : 'Manga'} · $manga',
+      },
     ),
     GlitchSectionGlitch(
       'translate',
       '번역',
       'Translation',
       Symbols.translate_rounded,
-      () => [
-        const PageTranslateTilesGlitch.common(),
-        const TranslationCacheManagerTileGlitch(),
-        const NovelTranslationCacheTileGlitch(),
-        Builder(
-          builder: (context) => ShioriSettingsGroup(
-            title: context.koGlitch ? '만화' : 'Manga',
-            footer: context.koGlitch ? '번역은 작품 상세 메뉴의 번역 설정에서 작품별로 켭니다.' : 'Translation is turned on per series in Translation settings from the series menu.',
-            children: [
-              const PageTranslateTilesGlitch.manga(),
-              if (deviceOcrPlatformGlitch) const OcrComputeUnitsTileGlitch(),
-              if (deviceOcrPlatformGlitch)
-                const OcrComputeUnitsTileGlitch(decode: true),
-              if (deviceOcrPlatformGlitch) const OcrPreloadTileGlitch(),
-              const TranslatePrefetchAmountTileGlitch(),
-              const DownloadTranslateTileGlitch(),
-            ],
-          ),
-        ),
-      ],
+      () => const [TranslateSettingsGlitch()],
+      summary: translateSummaryGlitch,
     ),
     GlitchSectionGlitch(
       'reader',
@@ -144,7 +123,7 @@ class GlitchSectionGlitch {
         if (Platform.isAndroid) const ReaderKeysTilesGlitch(),
         if (Platform.isAndroid) const SystemBarsTileGlitch(),
       ],
-      (context) => context.l10n.reader,
+      title: (context) => context.l10n.reader,
     ),
     GlitchSectionGlitch(
       'player',
@@ -244,17 +223,8 @@ class GlitchSectionGlitch {
       '만화',
       'Manga',
       Symbols.menu_book_rounded,
-      () => const [
-        MangaUpscaleTileGlitch(),
-        NeuralEngineTileGlitch(),
-        UpscalePrefetchAmountTileGlitch(),
-        DownloadUpscaleTileGlitch(),
-        UpscaleMaxPixelsTileGlitch(),
-        UpscaleOptionTileGlitch(UpscaleOptionGlitch.label),
-        UpscaleOptionTileGlitch(UpscaleOptionGlitch.downloadLabel),
-        UpscaleOptionTileGlitch(UpscaleOptionGlitch.queue),
-        UpscaleCacheTileGlitch(),
-      ],
+      () => const [UpscaleMangaSettingsGlitch()],
+      summary: upscaleSummaryGlitch,
     ),
     GlitchSectionGlitch(
       'upscale-anime',
@@ -269,6 +239,8 @@ class GlitchSectionGlitch {
 class GlitchSettingsScreen extends StatelessWidget {
   const GlitchSettingsScreen({super.key});
 
+  static const features = ['upscale', 'translate'];
+
   @override
   Widget build(BuildContext context) {
     final ko = context.koGlitch;
@@ -276,27 +248,35 @@ class GlitchSettingsScreen extends StatelessWidget {
       appBar: AppBar(title: Text(ko ? '글리치' : 'Glitch')),
       body: SingleChildScrollView(
         padding: pageInsets(context),
-        child: ShioriSettingsGroup(
+        child: Column(
           children: [
-            ListTileWidget(
-              title: ko ? '라이브싱크' : 'Live Sync',
-              icon: Symbols.sync_rounded,
-              onTap: () => context.push('/glitchLiveSync'),
+            ShioriSettingsGroup(
+              title: ko ? '기능' : 'Features',
+              children: [
+                for (final id in features)
+                  GlitchSectionTileGlitch(GlitchSectionGlitch.of(id)!),
+              ],
             ),
-            const GlitchAssistantTile(),
-            ListTileWidget(
-              title: 'AI API',
-              icon: Symbols.key_rounded,
-              onTap: () => context.push('/glitchAiApi'),
+            ShioriSettingsGroup(
+              title: ko ? '연결' : 'Connections',
+              children: [
+                const GlitchAssistantTile(),
+                ListTileWidget(
+                  title: ko ? '라이브싱크' : 'Live Sync',
+                  icon: Symbols.sync_rounded,
+                  onTap: () => context.push('/glitchLiveSync'),
+                ),
+              ],
             ),
-            ListTileWidget(
-              title: ko ? '모델 설정' : 'Model settings',
-              icon: Symbols.deployed_code_rounded,
-              onTap: () => context.push('/glitchModels'),
+            ShioriSettingsGroup(
+              title: ko ? '앱' : 'App',
+              children: [
+                for (final section in GlitchSectionGlitch.all)
+                  if (!features.contains(section.id))
+                    GlitchSectionTileGlitch(section),
+                const ReaderSettingsResetTileGlitch(),
+              ],
             ),
-            for (final section in GlitchSectionGlitch.all)
-              GlitchSectionTileGlitch(section),
-            const ReaderSettingsResetTileGlitch(),
           ],
         ),
       ),
@@ -322,15 +302,16 @@ class GlitchSectionScreenGlitch extends StatelessWidget {
   }
 }
 
-class GlitchSectionTileGlitch extends StatelessWidget {
+class GlitchSectionTileGlitch extends ConsumerWidget {
   const GlitchSectionTileGlitch(this.section, {super.key});
 
   final GlitchSectionGlitch section;
 
   @override
-  Widget build(BuildContext context) => ListTileWidget(
+  Widget build(BuildContext context, WidgetRef ref) => ListTileWidget(
     key: ValueKey('glitch-section-${section.id}'),
     title: section.label(context),
+    subtitle: section.summary?.call(ref, context.koGlitch),
     icon: section.icon,
     onTap: () => context.push('/glitchSection', extra: section.id),
   );

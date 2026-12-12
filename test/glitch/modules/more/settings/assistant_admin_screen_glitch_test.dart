@@ -1,207 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:shiori/shiori.dart';
-
-import '../../../services/translate/serve_glitch.dart';
-
-import 'package:material_ui/material_ui.dart';
-import 'package:mangayomi/glitch/services/translate/assistant_client_glitch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/glitch/modules/more/settings/assistant_admin_screen_glitch.dart';
+import 'package:mangayomi/glitch/services/translate/assistant_client_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shiori/shiori.dart';
 
-class _Config extends RemoteUpscaleConfigNotifierGlitch {
-  _Config(this.config);
-  RemoteUpscaleConfigGlitch config;
-  @override
-  Future<RemoteUpscaleConfigGlitch> build() async => config;
-  @override
-  Future<void> set(RemoteUpscaleConfigGlitch value) async {
-    config = value;
-    state = AsyncData(value);
-  }
-}
-
-class _Fake {
-  final settings = <String, dynamic>{
-    'Listen': ':8787',
-    'Concurrency': 1,
-    'MaxPixels': 0,
-    'OCRConcurrency': 2,
-    'TranslateModel': 'gemma4-e4b',
-    'LocalApiModel': 'gemma4-e4b',
-    'LlmContext': 4096,
-    'Log': false,
-    'Trace': false,
-    'OCRWarm': false,
-    'TranslateWarm': true,
-    'LocalApi': false,
-    'TrayMode': false,
-    'OpenaiModel': '',
-    'ClaudeModel': '',
-    'Wireguard': true,
-    'WireguardPort': 45820,
-    'WireguardDns': '',
-    'WireguardAllowPrivate': false,
-    'WireguardSubnet': '10.66.0.0/24',
-    'Cast': true,
-    'CastListen': '',
-    'CastPublicUrl': '',
-    'DownloadMaxBytes': 16 << 30,
-    'SniFragment': false,
-    'SniFragments': 3,
-    'SniDelayMs': 2,
-    'Doh': false,
-    'DohUrl': 'https://cloudflare-dns.com/dns-query',
-    'TranslateMangaInstructions': 'manga rule',
-    'TranslateNovelInstructions': '',
-  };
-  final peers = <Map<String, dynamic>>[
-    {
-      'label': 'phone',
-      'address': '10.66.0.2',
-      'fingerprint': 'abcdEFGH',
-      'created': 1,
-      'last_seen': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-    },
-  ];
-  final calls = <List<Object>>[];
-  final state = <String, dynamic>{
-    'version': '0.9.44',
-    'tools': [],
-    'install': {'busy': false},
-    'update': {},
-    'translateModels': [],
-    'castDefaultPublicUrl': 'http://100.1.2.3:8788',
-    'translationInstructionDefaults': {
-      'TranslateMangaInstructions': 'default manga',
-      'TranslateNovelInstructions': 'default novel',
-    },
-  };
-  String remoteError = '';
-  String? failNext;
-  late HttpServer server;
-
-  Map<String, dynamic> get wireguard => failNext == null && remoteError.isEmpty
-      ? settings['Wireguard'] == true
-            ? {
-                'enabled': true,
-                'port': settings['WireguardPort'],
-                'peers': peers.length,
-                'peer_list': peers,
-              }
-            : {'enabled': false, 'port': settings['WireguardPort']}
-      : {
-          'enabled': false,
-          'port': settings['WireguardPort'],
-          'error': remoteError,
-        };
-
-  Future<void> start(WidgetTester tester) => tester.runAsync(() async {
-    server = await serveGlitch((request) async {
-      expect(request.headers.value('authorization'), 'Bearer test');
-      final message =
-          jsonDecode(await utf8.decoder.bind(request).join()) as Map;
-      final path = message['path'] as String;
-      var status = 200;
-      Map<String, dynamic> reply = {};
-      if (path == '/api/state') {
-        reply = {
-          ...state,
-          'settings': settings,
-          'remote': {'busy': false, 'error': remoteError},
-          if (settings.containsKey('Wireguard')) 'wireguard': wireguard,
-          if (settings['Cast'] == true)
-            'cast': {
-              'listen': ':8788',
-              'public_url': settings['CastPublicUrl'],
-            },
-        };
-      } else if (path == '/api/translation/cache') {
-        reply = {'series': state['cache'] ?? []};
-      } else {
-        status = 202;
-        final body = Map<String, dynamic>.from(message['body'] as Map);
-        calls.add([path, body]);
-        remoteError = failNext ?? '';
-        failNext = null;
-        if (path == '/api/settings') settings.addAll(body);
-        if (path == '/api/wireguard/peer/delete') {
-          peers.removeWhere((peer) => peer['address'] == body['address']);
-        }
-      }
-      request.response.write(
-        jsonEncode({'status': status, 'body': jsonEncode(reply)}),
-      );
-      await request.response.close();
-    });
-  });
-
-  Future<void> open(WidgetTester tester) async {
-    final previous = HttpOverrides.current;
-    HttpOverrides.global = null;
-    addTearDown(() => HttpOverrides.global = previous);
-    addTearDown(assistantClientResetGlitch);
-    tester.view.physicalSize = const Size(1200, 5000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await start(tester);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          remoteUpscaleConfigProviderGlitch.overrideWith(
-            () => _Config(
-              RemoteUpscaleConfigGlitch(
-                url: 'http://127.0.0.1:${server.port}',
-                token: 'test',
-              ),
-            ),
-          ),
-        ],
-        child: const MaterialApp(home: AssistantAdminScreenGlitch()),
-      ),
-    );
-    await settle(tester);
-  }
-
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 80; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-      if (find.text('Server token').evaluate().isNotEmpty &&
-          find.byType(LinearProgressIndicator).evaluate().isEmpty) {
-        return;
-      }
-    }
-    fail('remote settings did not settle');
-  }
-
-  Future<void> close(WidgetTester tester) async {
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    for (var i = 0; i < 20; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
-    }
-  }
-}
-
-String? _subtitle(WidgetTester tester, String key) => tester
-    .widget<ShioriSettingRow>(find.byKey(ValueKey('assistant-$key')))
-    .subtitle;
+import 'assistant_fake_glitch.dart';
 
 void main() {
   testWidgets('WireGuard settings save, validate and show status and peers', (
     tester,
   ) async {
-    final fake = _Fake();
+    final fake = AssistantFakeGlitch();
     await fake.open(tester);
     Future<void> enter(String title, String value, {bool saved = true}) async {
       if (find.byType(TextField).evaluate().isEmpty) {
@@ -223,9 +37,12 @@ void main() {
     }
 
     expect(find.text('WIREGUARD EXIT NODE'), findsOneWidget);
-    expect(_subtitle(tester, 'wireguard-status'), 'Running · UDP 45820');
-    expect(_subtitle(tester, 'wireguard-peers'), '1');
-    expect(_subtitle(tester, 'WireguardDns'), 'System resolver');
+    expect(
+      assistantSubtitleGlitch(tester, 'wireguard-status'),
+      'Running · UDP 45820',
+    );
+    expect(assistantSubtitleGlitch(tester, 'wireguard-peers'), '1');
+    expect(assistantSubtitleGlitch(tester, 'WireguardDns'), 'System resolver');
     expect(
       tester
           .widget<ShioriSettingRow>(
@@ -243,7 +60,10 @@ void main() {
       '/api/settings',
       {'WireguardPort': 51820},
     ]);
-    expect(_subtitle(tester, 'wireguard-status'), 'Running · UDP 51820');
+    expect(
+      assistantSubtitleGlitch(tester, 'wireguard-status'),
+      'Running · UDP 51820',
+    );
 
     for (final bad in ['dns.example', '9.9.9.9:99999', '9.9.9']) {
       await enter('DNS server', bad, saved: false);
@@ -291,7 +111,7 @@ void main() {
       {'address': '10.66.0.2'},
     ]);
     expect(find.text('phone'), findsNothing);
-    expect(_subtitle(tester, 'wireguard-peers'), '0');
+    expect(assistantSubtitleGlitch(tester, 'wireguard-peers'), '0');
 
     fake.failNext = 'binding udp port 53: Address already in use';
     await enter('UDP port', '53');
@@ -304,7 +124,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      _subtitle(tester, 'wireguard-status'),
+      assistantSubtitleGlitch(tester, 'wireguard-status'),
       'Error · binding udp port 53: Address already in use',
     );
 
@@ -317,14 +137,14 @@ void main() {
       '/api/settings',
       {'Wireguard': false},
     ]);
-    expect(_subtitle(tester, 'wireguard-status'), 'Off');
+    expect(assistantSubtitleGlitch(tester, 'wireguard-status'), 'Off');
     await fake.close(tester);
   });
 
   testWidgets('a server without WireGuard settings shows no WireGuard group', (
     tester,
   ) async {
-    final fake = _Fake();
+    final fake = AssistantFakeGlitch();
     fake.settings.removeWhere((key, _) => key.startsWith('Wireguard'));
     fake.settings.removeWhere(
       (key, _) =>
@@ -342,27 +162,23 @@ void main() {
     expect(find.text('NETWORK'), findsNothing);
     expect(find.text('SNI fragmentation'), findsNothing);
     expect(find.text('TRANSLATION INSTRUCTIONS'), findsNothing);
-    expect(find.text('TRANSLATION'), findsOneWidget);
+    expect(find.text('FEATURE SETTINGS'), findsNothing);
     await fake.close(tester);
   });
 
-  testWidgets('cast relay, download limit and instructions save', (
-    tester,
-  ) async {
-    final fake = _Fake();
+  testWidgets('cast relay and download limit save', (tester) async {
+    final fake = AssistantFakeGlitch();
     await fake.open(tester);
-    expect(_subtitle(tester, 'CastListen'), ':8788');
-    expect(_subtitle(tester, 'CastPublicUrl'), 'http://100.1.2.3:8788');
+    expect(assistantSubtitleGlitch(tester, 'CastListen'), ':8788');
     expect(
-      _subtitle(tester, 'cast-status'),
+      assistantSubtitleGlitch(tester, 'CastPublicUrl'),
+      'http://100.1.2.3:8788',
+    );
+    expect(
+      assistantSubtitleGlitch(tester, 'cast-status'),
       'Running · :8788 · no address the TV reaches',
     );
-    expect(_subtitle(tester, 'DownloadMaxBytes'), '16');
-    expect(_subtitle(tester, 'TranslateMangaInstructions'), 'manga rule');
-    expect(
-      _subtitle(tester, 'TranslateNovelInstructions'),
-      'No extra instructions',
-    );
+    expect(assistantSubtitleGlitch(tester, 'DownloadMaxBytes'), '16');
 
     await tester.tap(find.text('Address the TV reaches'));
     await tester.pumpAndSettle();
@@ -375,7 +191,7 @@ void main() {
       {'CastPublicUrl': 'http://tv.example:8788'},
     ]);
     expect(
-      _subtitle(tester, 'cast-status'),
+      assistantSubtitleGlitch(tester, 'cast-status'),
       'Running · :8788 · http://tv.example:8788',
     );
 
@@ -397,19 +213,7 @@ void main() {
       '/api/settings',
       {'DownloadMaxBytes': 20 << 30},
     ]);
-    expect(_subtitle(tester, 'DownloadMaxBytes'), '20');
-
-    await tester.tap(find.text('Novel instructions'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField)).maxLines, 8);
-    await tester.tap(find.text('Reset to default'));
-    await tester.pump();
-    await fake.settle(tester);
-    expect(fake.calls.last, [
-      '/api/settings',
-      {'TranslateNovelInstructions': 'default novel'},
-    ]);
-    expect(_subtitle(tester, 'TranslateNovelInstructions'), 'default novel');
+    expect(assistantSubtitleGlitch(tester, 'DownloadMaxBytes'), '20');
 
     await tester.tap(find.widgetWithText(ShioriSwitchRow, 'Cast relay'));
     await tester.pump();
@@ -418,16 +222,19 @@ void main() {
       '/api/settings',
       {'Cast': false},
     ]);
-    expect(_subtitle(tester, 'cast-status'), 'Off');
+    expect(assistantSubtitleGlitch(tester, 'cast-status'), 'Off');
     await fake.close(tester);
   });
 
   testWidgets('network settings save and validate', (tester) async {
-    final fake = _Fake();
+    final fake = AssistantFakeGlitch();
     await fake.open(tester);
-    expect(_subtitle(tester, 'SniFragments'), '3');
-    expect(_subtitle(tester, 'SniDelayMs'), '2');
-    expect(_subtitle(tester, 'DohUrl'), 'https://cloudflare-dns.com/dns-query');
+    expect(assistantSubtitleGlitch(tester, 'SniFragments'), '3');
+    expect(assistantSubtitleGlitch(tester, 'SniDelayMs'), '2');
+    expect(
+      assistantSubtitleGlitch(tester, 'DohUrl'),
+      'https://cloudflare-dns.com/dns-query',
+    );
 
     await tester.tap(find.widgetWithText(ShioriSwitchRow, 'SNI fragmentation'));
     await tester.pump();
@@ -451,7 +258,7 @@ void main() {
       '/api/settings',
       {'SniFragments': 5},
     ]);
-    expect(_subtitle(tester, 'SniFragments'), '5');
+    expect(assistantSubtitleGlitch(tester, 'SniFragments'), '5');
 
     await tester.tap(find.widgetWithText(ShioriSwitchRow, 'DNS over HTTPS'));
     await tester.pump();
@@ -478,53 +285,40 @@ void main() {
       '/api/settings',
       {'DohUrl': 'https://dns.google/dns-query'},
     ]);
-    expect(_subtitle(tester, 'DohUrl'), 'https://dns.google/dns-query');
+    expect(
+      assistantSubtitleGlitch(tester, 'DohUrl'),
+      'https://dns.google/dns-query',
+    );
     await fake.close(tester);
   });
 
   testWidgets('WireGuard settings without a peer list show status only', (
     tester,
   ) async {
-    final fake = _Fake();
+    final fake = AssistantFakeGlitch();
     fake.settings['Wireguard'] = false;
     await fake.open(tester);
-    expect(_subtitle(tester, 'wireguard-status'), 'Off');
-    expect(_subtitle(tester, 'wireguard-peers'), '0');
+    expect(assistantSubtitleGlitch(tester, 'wireguard-status'), 'Off');
+    expect(assistantSubtitleGlitch(tester, 'wireguard-peers'), '0');
     expect(find.byTooltip('Remove peer'), findsNothing);
     await fake.close(tester);
   });
 
-  testWidgets('grouped screen keeps every row of the flat one in order', (
+  testWidgets('server management keeps the server rows without feature links', (
     tester,
   ) async {
-    final fake = _Fake();
+    final fake = AssistantFakeGlitch();
     fake.state['tools'] = [
       {'name': 'janai', 'installed': true},
     ];
     fake.state['update'] = {'latest': '0.9.45', 'newer': true};
-    fake.state['cache'] = [
-      {'name': 'Series', 'chapters': 1, 'pages': 2, 'novels': 0, 'bytes': 10},
-    ];
     await fake.open(tester);
     for (final key in [
       'Listen',
       'Token',
-      'Concurrency',
-      'MaxPixels',
-      'OCRConcurrency',
-      'TranslateModel',
-      'LocalApiModel',
-      'LlmContext',
       'Log',
       'Trace',
-      'OCRWarm',
-      'TranslateWarm',
-      'LocalApi',
       'TrayMode',
-      'OpenaiApiKey',
-      'OpenaiModel',
-      'ClaudeApiKey',
-      'ClaudeModel',
       'Cast',
       'CastListen',
       'CastPublicUrl',
@@ -535,12 +329,9 @@ void main() {
       'SniDelayMs',
       'Doh',
       'DohUrl',
-      'TranslateMangaInstructions',
-      'TranslateNovelInstructions',
       'tool-janai',
       'update-check',
       'update-install',
-      'cache-clear',
     ]) {
       expect(
         find.byKey(ValueKey('assistant-$key')),
@@ -549,44 +340,23 @@ void main() {
       );
     }
     expect(find.text('0.9.44'), findsOneWidget);
-    expect(find.text('Series'), findsOneWidget);
-    expect(find.byTooltip('Delete'), findsOneWidget);
-    expect(
-      [
-        for (final group in tester.widgetList<ShioriSettingsGroup>(
-          find.byType(ShioriSettingsGroup),
-        ))
-          group.title,
-      ],
-      [
-        'Server',
-        'Upscale',
-        'OCR',
-        'Translation',
-        'Delegated downloads',
-        'Cast relay',
-        'Network',
-        'WireGuard exit node',
-        'Logs',
-        'Models',
-        'Translation instructions',
-        'Translation cache',
-      ],
-    );
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('assistant-cache-clear'))).dy,
-      greaterThan(tester.getTopLeft(find.text('Series')).dy),
-    );
-
-    await tester.tap(find.byKey(const ValueKey('assistant-cache-clear')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pump();
-    await fake.settle(tester);
-    expect(fake.calls.last, [
-      '/api/translation/cache/delete',
-      {'all': true},
+    expect(find.text('Server management'), findsOneWidget);
+    for (final moved in ['Concurrency', 'OCRConcurrency', 'TranslateModel']) {
+      expect(find.byKey(ValueKey('assistant-$moved')), findsNothing);
+    }
+    // Feature links live on the Glitch Assistant screen only.
+    expect(find.text('Upscale'), findsNothing);
+    expect(find.text('Translation'), findsNothing);
+    expect(assistantGroupTitlesGlitch(tester), [
+      'Server',
+      'Delegated downloads',
+      'Cast relay',
+      'Network',
+      'WireGuard exit node',
+      'Logs',
+      'Models',
     ]);
+
     await tester.tap(find.byKey(const ValueKey('assistant-tool-janai')));
     await tester.pump();
     await fake.settle(tester);
@@ -598,167 +368,7 @@ void main() {
   });
 
   testWidgets(
-    'current assistant settings use unified models and validate context',
-    (tester) async {
-      final previous = HttpOverrides.current;
-      HttpOverrides.global = null;
-      addTearDown(() => HttpOverrides.global = previous);
-      addTearDown(assistantClientResetGlitch);
-      tester.view.physicalSize = const Size(1200, 5000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final settings = <String, dynamic>{
-        'Listen': ':8787',
-        'Concurrency': 1,
-        'MaxPixels': 0,
-        'OCRConcurrency': 2,
-        'TranslateModel': 'gemma4-e4b',
-        'TranslateManga': 'gemma4-e4b',
-        'TranslateNovel': 'gemma4-e4b',
-        'LlmContext': 4096,
-        'LocalApiModel': 'gemma4-e4b',
-        'LocalApi': false,
-        'TranslateWarm': true,
-        'TrayMode': false,
-      };
-      final mutations = <Map<String, dynamic>>[];
-      late HttpServer server;
-      await tester.runAsync(() async {
-        server = await serveGlitch((request) async {
-          final requestBody =
-              jsonDecode(await utf8.decoder.bind(request).join()) as Map;
-          final path = requestBody['path'];
-          if (path == '/api/settings') {
-            final patch = Map<String, dynamic>.from(requestBody['body'] as Map);
-            mutations.add(patch);
-            settings.addAll(patch);
-          }
-          request.response.write(
-            jsonEncode({
-              'status': path == '/api/settings' ? 202 : 200,
-              'body': jsonEncode(
-                path == '/api/state'
-                    ? {
-                        'version': '0.9.40',
-                        'settings': settings,
-                        'tools': [],
-                        'install': {'busy': false},
-                        'update': {},
-                        'remote': {'busy': false},
-                        'translateModels': [
-                          {'name': 'gemma4-e4b', 'title': 'Gemma E4B'},
-                          {'name': 'gemma4-12b', 'title': 'Gemma 12B'},
-                          {
-                            'name': 'openai',
-                            'title': 'OpenAI API',
-                            'cloud': true,
-                          },
-                          {
-                            'name': 'claude',
-                            'title': 'Claude API',
-                            'cloud': true,
-                          },
-                        ],
-                      }
-                    : <String, dynamic>{},
-              ),
-            }),
-          );
-          await request.response.close();
-        });
-      });
-      Future<void> finish() async {
-        for (var i = 0; i < 60; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
-          if (find.text('Server token').evaluate().isNotEmpty &&
-              find.byType(LinearProgressIndicator).evaluate().isEmpty) {
-            return;
-          }
-        }
-        fail('remote settings did not settle');
-      }
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            remoteUpscaleConfigProviderGlitch.overrideWith(
-              () => _Config(
-                RemoteUpscaleConfigGlitch(
-                  url: 'http://127.0.0.1:${server.port}',
-                  token: 'test',
-                ),
-              ),
-            ),
-          ],
-          child: const MaterialApp(home: AssistantAdminScreenGlitch()),
-        ),
-      );
-      await finish();
-      expect(find.text('Manga model'), findsNothing);
-      expect(find.text('Novel model'), findsNothing);
-      expect(find.text('Preload last used local model'), findsOneWidget);
-      await tester.tap(find.text('Translation model (manga and novel)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OpenAI API'));
-      await tester.pump();
-      await finish();
-      expect(mutations.last, {'TranslateModel': 'openai'});
-
-      await tester.tap(find.text('Local API model'));
-      await tester.pumpAndSettle();
-      expect(find.text('OpenAI API'), findsNothing);
-      expect(find.text('Claude API'), findsNothing);
-      await tester.tap(find.text('Gemma 12B'));
-      await tester.pump();
-      await finish();
-      expect(mutations.last, {'LocalApiModel': 'gemma4-12b'});
-
-      await tester.tap(find.text('Local model context (tokens)'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        '4096',
-      );
-      final before = mutations.length;
-      for (final value in ['no', '1023', '262145']) {
-        await tester.enterText(find.byType(TextField), value);
-        await tester.tap(find.text('Save'));
-        await tester.pumpAndSettle();
-        expect(find.byType(TextField), findsOneWidget);
-        expect(mutations.length, before);
-      }
-      await tester.enterText(find.byType(TextField), '8192');
-      await tester.tap(find.text('Save'));
-      await tester.pump();
-      await finish();
-      expect(mutations.last, {'LlmContext': 8192});
-      for (final entry in [
-        ('Local model OpenAI-compatible API', 'LocalApi', true),
-        ('Tray mode (close to tray)', 'TrayMode', true),
-        ('Preload last used local model', 'TranslateWarm', false),
-      ]) {
-        await tester.tap(find.widgetWithText(ShioriSwitchRow, entry.$1));
-        await tester.pump();
-        await finish();
-        expect(mutations.last, {entry.$2: entry.$3});
-      }
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      for (var i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-      }
-    },
-  );
-
-  testWidgets(
-    'closing remote settings still saves the rotated connection token',
+    'closing server management still saves the rotated connection token',
     (tester) async {
       final previous = HttpOverrides.current;
       HttpOverrides.global = null;
@@ -814,7 +424,7 @@ void main() {
       });
       addTearDown(() => server.close(force: true));
       addTearDown(assistantClientResetGlitch);
-      final config = _Config(
+      final config = AssistantConfigGlitch(
         RemoteUpscaleConfigGlitch(
           url: 'http://127.0.0.1:${server.port}',
           token: token,
@@ -847,15 +457,7 @@ void main() {
       }
       expect(find.text('Server token'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('Remote settings'), findsOneWidget);
-      expect(find.text('Manga model'), findsOneWidget);
-      expect(find.text('Novel model'), findsOneWidget);
-      expect(find.text('Local model context (tokens)'), findsNothing);
-      expect(find.text('Translation model (manga and novel)'), findsNothing);
-      for (final key in ['TranslateManga', 'TranslateNovel', 'TranslateWarm']) {
-        expect(find.byKey(ValueKey('assistant-$key')), findsOneWidget);
-      }
-      expect(find.text('Preload translation'), findsOneWidget);
+      expect(find.text('Server management'), findsOneWidget);
       expect(find.text('WIREGUARD EXIT NODE'), findsNothing);
       expect(find.text('old-token'), findsNothing);
       await tester.tap(find.text('Server token'));

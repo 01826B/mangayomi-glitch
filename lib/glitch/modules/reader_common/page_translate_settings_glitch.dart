@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:mangayomi/glitch/services/apple_intelligence_glitch.dart';
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +13,6 @@ import 'package:mangayomi/glitch/services/translate/ai_api_glitch.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
-import 'package:go_router/go_router.dart';
 
 Future<void> showTranslationSettingsGlitch(BuildContext context, Manga manga) =>
     showShioriSheet<void>(
@@ -23,22 +24,73 @@ Future<void> showTranslationSettingsGlitch(BuildContext context, Manga manga) =>
       ),
     );
 
+/// The name of a translator that can still be picked, or null.
+String? translatorLabelGlitch(String translator, bool ko) =>
+    switch (translator) {
+      PageTranslateSettingGlitch.translatorPlatform => ko ? '기본' : 'Default',
+      PageTranslateSettingGlitch.translatorAssistant =>
+        ko ? '글리치 어시스턴트' : 'Glitch Assistant',
+      'openai' => 'OpenAI',
+      'claude' => 'Claude',
+      aiApiCompatibleGlitch => ko ? 'OpenAI 호환' : 'OpenAI compatible',
+      _ => null,
+    };
+
+/// The model an AI service translates with on this device, or null when
+/// [translator] isn't one or no model is set.
+String? translatorModelGlitch(WidgetRef ref, String translator) {
+  if (!aiApiProvidersGlitch.contains(translator)) return null;
+  final model = ref.watch(aiApiProviderGlitch).value?.model(translator) ?? '';
+  return model.isEmpty ? null : model;
+}
+
+/// The rows of the global translation setting, by the Glitch › Translation
+/// group they belong to.
+enum PageTranslatePartGlitch {
+  /// 번역 수단 and 번역 일관성 요약. Glitch › Translation puts the chosen
+  /// translator's own settings right under them.
+  translator,
+
+  /// 원문 언어 and 번역 언어.
+  languages,
+
+  /// 글자 인식 (or the Glitch Assistant switch where there is no device OCR).
+  recognition,
+
+  /// 호환번역 요청.
+  compatible,
+}
+
+/// Translation setting rows.
+///
+/// With [mangaId] these are one series' override: its switch, translator,
+/// recognition, languages and summary, a row that drops the override, and a
+/// link to Glitch › Translation, where the setting for every series lives.
+/// Without it they edit that global setting; [PageTranslateTilesGlitch.parts]
+/// gives the global rows of some groups, as bare rows, for the
+/// Glitch › Translation page to place in its own groups.
+///
+/// [summary] is a row about the current chapter's summary (the reader's
+/// "View current summary"); it goes right under 번역 일관성 요약, inside the
+/// group, so the group's footer and link stay last.
 class PageTranslateTilesGlitch extends ConsumerWidget {
-  const PageTranslateTilesGlitch({super.key, this.mangaId, this.novel = false})
-    : manga = true,
-      common = true;
-  const PageTranslateTilesGlitch.manga({super.key})
+  const PageTranslateTilesGlitch({
+    super.key,
+    this.mangaId,
+    this.novel = false,
+    this.summary,
+  }) : parts = PageTranslatePartGlitch.values,
+       _bare = false;
+  const PageTranslateTilesGlitch.parts(this.parts, {super.key})
     : mangaId = null,
       novel = false,
-      manga = true,
-      common = false;
-  const PageTranslateTilesGlitch.common({super.key})
-    : mangaId = null,
-      novel = false,
-      manga = false,
-      common = true;
-  final bool novel, manga, common;
+      summary = null,
+      _bare = true;
+  final bool novel;
   final int? mangaId;
+  final Widget? summary;
+  final List<PageTranslatePartGlitch> parts;
+  final bool _bare;
 
   static String languageLabel(String code, bool ko) => switch (code) {
     'ko' => ko ? '한국어' : 'Korean',
@@ -60,15 +112,28 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ko = context.koGlitch;
+    final series = mangaId != null;
     final setting = ref.watch(effectivePageTranslateProviderGlitch(mangaId));
     final value = setting.asData?.value ?? const PageTranslateSettingGlitch();
+    // A series override stores the whole setting, its on/off switch
+    // included, so "reset" copies the global values and keeps the switch.
+    final override = series
+        ? ref.watch(pageTranslateOverrideProviderGlitch(mangaId!)).asData?.value
+        : null;
+    final global = ref.watch(pageTranslateProviderGlitch).asData?.value;
+    String values(PageTranslateSettingGlitch s) =>
+        jsonEncode(s.copyWith(enabled: true).toFileJson());
+    final canReset =
+        override != null &&
+        global != null &&
+        values(override) != values(global);
     final summarySupported = novel
         ? value.translator != PageTranslateSettingGlitch.translatorPlatform
         : value.summarySupported;
-    Future<void> save(PageTranslateSettingGlitch next) async {
+    Future<void> save(PageTranslateSettingGlitch? next) async {
       try {
-        if (mangaId == null) {
-          await ref.read(pageTranslateProviderGlitch.notifier).set(next);
+        if (!series) {
+          await ref.read(pageTranslateProviderGlitch.notifier).set(next!);
         } else {
           await ref
               .read(pageTranslateOverrideProviderGlitch(mangaId!).notifier)
@@ -79,181 +144,196 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
       }
     }
 
+    final translator = parts.contains(PageTranslatePartGlitch.translator);
+    final languages = parts.contains(PageTranslatePartGlitch.languages);
+    final recognition =
+        !novel && parts.contains(PageTranslatePartGlitch.recognition);
+    final compatible =
+        !novel && parts.contains(PageTranslatePartGlitch.compatible);
     final appLanguage = ko ? '앱 언어' : 'App language';
-    return ShioriSettingsGroup(
-      footer: novel
-          ? (ko
-                ? '이 작품에 적용됩니다. 번역은 자동 저장되며, 다운로드한 회차도 이어서 번역합니다.'
-                : 'Applies to this series. Translations are saved automatically, including downloaded chapters.')
-          : null,
-      children: [
-        if (manga && mangaId != null)
-          ShioriSwitchRow(
-            icon: Symbols.translate_rounded,
-            title: novel
-                ? (ko ? '번역' : 'Translation')
-                : (ko ? '오버레이 번역' : 'Overlay translation'),
-            value:
-                value.enabled &&
-                (!novel ||
-                    value.translator !=
-                        PageTranslateSettingGlitch.translatorPlatform),
-            onChanged: !setting.hasValue
-                ? null
-                : (enabled) => save(
-                    value.copyWith(
-                      enabled: enabled,
-                      translator:
-                          novel &&
-                              value.translator ==
-                                  PageTranslateSettingGlitch.translatorPlatform
-                          ? PageTranslateSettingGlitch.translatorAssistant
-                          : value.translator,
-                    ),
+    final summaryRow = ShioriSwitchRow(
+      title: ko ? '번역 일관성 요약' : 'Translation consistency summary',
+      value: value.consistencySummary && summarySupported,
+      onChanged: !setting.hasValue || !summarySupported
+          ? null
+          : (enabled) => save(value.copyWith(consistencySummary: enabled)),
+    );
+    final rows = <Widget>[
+      if (series)
+        ShioriSwitchRow(
+          icon: Symbols.translate_rounded,
+          title: novel
+              ? (ko ? '번역' : 'Translation')
+              : (ko ? '오버레이 번역' : 'Overlay translation'),
+          value:
+              value.enabled &&
+              (!novel ||
+                  value.translator !=
+                      PageTranslateSettingGlitch.translatorPlatform),
+          onChanged: !setting.hasValue
+              ? null
+              : (enabled) => save(
+                  value.copyWith(
+                    enabled: enabled,
+                    translator:
+                        novel &&
+                            value.translator ==
+                                PageTranslateSettingGlitch.translatorPlatform
+                        ? PageTranslateSettingGlitch.translatorAssistant
+                        : value.translator,
                   ),
-          ),
-        if (manga && !novel && deviceOcrPlatformGlitch)
-          _choiceTile(
-            context,
-            title: ko ? '글자 인식' : 'Text recognition',
-            icon: Symbols.document_scanner_rounded,
-            current: value.ocr,
-            enabled: setting.hasValue,
-            options: [
-              ShioriChoice(
-                PageTranslateSettingGlitch.ocrPlatform,
-                ko ? '기본' : 'Default',
-              ),
-              ShioriChoice(
-                PageTranslateSettingGlitch.assistant('nova'),
-                ko ? '글리치 어시스턴트' : 'Glitch Assistant',
-              ),
-              ShioriChoice(
-                PageTranslateSettingGlitch.ocrDevice,
-                ko ? '기기 (Nova)' : 'On device (Nova)',
-              ),
-            ],
-            onPicked: (ocr) => save(value.copyWith(ocr: ocr)),
-          ),
-        if (manga && !novel && !deviceOcrPlatformGlitch)
-          ShioriSwitchRow(
-            title: ko ? '글리치 어시스턴트' : 'Glitch Assistant',
-            value: PageTranslateSettingGlitch.isAssistant(value.ocr),
-            onChanged: !setting.hasValue
-                ? null
-                : (enabled) => save(
-                    value.copyWith(
-                      ocr: enabled
-                          ? PageTranslateSettingGlitch.assistant('nova')
-                          : PageTranslateSettingGlitch.ocrPlatform,
-                    ),
-                  ),
-          ),
-        if (manga && !novel && deviceOcrPlatformGlitch)
-          ShioriSettingRow(
-            title: ko ? '모델 설정' : 'Model settings',
-            icon: Symbols.deployed_code_rounded,
-            onTap: () => context.push('/glitchModels'),
-          ),
-        if (manga && !novel)
-          ShioriSwitchRow(
-            title: ko ? '호환번역 요청' : 'Compatible translation requests',
-            value: value.compatible,
-            onChanged: !setting.hasValue
-                ? null
-                : (enabled) => save(value.copyWith(compatible: enabled)),
-          ),
-        if (common)
-          ShioriSwitchRow(
-            title: ko ? '번역 일관성 요약' : 'Translation consistency summary',
-            value: value.consistencySummary && summarySupported,
-            onChanged: !setting.hasValue || !summarySupported
-                ? null
-                : (enabled) =>
-                      save(value.copyWith(consistencySummary: enabled)),
-          ),
-        if (common)
-          _choiceTile(
-            context,
-            title: ko ? '번역 수단' : 'Translator',
-            icon: Symbols.smart_toy_rounded,
-            current: value.translator,
-            enabled: setting.hasValue,
-            options: [
-              if (!novel)
-                ShioriChoice(
-                  PageTranslateSettingGlitch.translatorPlatform,
-                  ko ? '기본' : 'Default',
                 ),
-              ShioriChoice(
-                PageTranslateSettingGlitch.translatorAssistant,
-                ko ? '글리치 어시스턴트' : 'Glitch Assistant',
-              ),
-              const ShioriChoice('openai', 'OpenAI'),
-              const ShioriChoice('claude', 'Claude'),
-              ShioriChoice(
-                aiApiCompatibleGlitch,
-                ko ? 'OpenAI 호환' : 'OpenAI compatible',
-              ),
-            ],
-            onPicked: (translator) =>
-                save(value.copyWith(translator: translator)),
-          ),
-        if (common)
-          ShioriSettingRow(
-            title: 'AI API',
-            icon: Symbols.key_rounded,
-            onTap: () => context.push('/glitchAiApi'),
-          ),
-        if (common)
-          _languageTile(
-            context,
-            title: ko ? '원문 언어' : 'Source language',
-            current: value.source,
-            auto: ko ? '소스 언어' : 'Source setting',
-            codes: PageTranslateSettingGlitch.sources,
-            enabled: setting.hasValue,
-            onPicked: (code) => save(
-              PageTranslateSettingGlitch(
-                enabled: value.enabled,
-                source: code,
-                target: value.target,
-                ocr: value.ocr,
-                translator: value.translator,
-                compatible: value.compatible,
-                consistencySummary: value.consistencySummary,
-              ),
+        ),
+      if (recognition && deviceOcrPlatformGlitch)
+        _choiceTile(
+          context,
+          title: ko ? '글자 인식' : 'Text recognition',
+          icon: Symbols.document_scanner_rounded,
+          current: value.ocr,
+          enabled: setting.hasValue,
+          options: [
+            ShioriChoice(
+              PageTranslateSettingGlitch.ocrPlatform,
+              ko ? '기본' : 'Default',
+            ),
+            ShioriChoice(
+              PageTranslateSettingGlitch.assistant('nova'),
+              ko ? '글리치 어시스턴트' : 'Glitch Assistant',
+            ),
+            ShioriChoice(
+              PageTranslateSettingGlitch.ocrDevice,
+              ko ? '기기 (Nova)' : 'On device (Nova)',
+            ),
+          ],
+          onPicked: (ocr) => save(value.copyWith(ocr: ocr)),
+        ),
+      if (recognition && !deviceOcrPlatformGlitch)
+        ShioriSwitchRow(
+          title: ko ? '글리치 어시스턴트' : 'Glitch Assistant',
+          value: PageTranslateSettingGlitch.isAssistant(value.ocr),
+          onChanged: !setting.hasValue
+              ? null
+              : (enabled) => save(
+                  value.copyWith(
+                    ocr: enabled
+                        ? PageTranslateSettingGlitch.assistant('nova')
+                        : PageTranslateSettingGlitch.ocrPlatform,
+                  ),
+                ),
+        ),
+      if (compatible)
+        ShioriSwitchRow(
+          title: ko ? '호환번역 요청' : 'Compatible translation requests',
+          value: value.compatible,
+          onChanged: !setting.hasValue
+              ? null
+              : (enabled) => save(value.copyWith(compatible: enabled)),
+        ),
+      if (translator && series) summaryRow,
+      if (translator && series && summary != null) summary!,
+      if (translator)
+        _choiceTile(
+          context,
+          title: ko ? '번역 수단' : 'Translator',
+          // The global page has the model in the group under this row.
+          subtitle: series
+              ? translatorModelGlitch(ref, value.translator)
+              : null,
+          icon: Symbols.smart_toy_rounded,
+          current: value.translator,
+          enabled: setting.hasValue,
+          options: [
+            for (final translator in [
+              if (!novel) PageTranslateSettingGlitch.translatorPlatform,
+              PageTranslateSettingGlitch.translatorAssistant,
+              ...aiApiProvidersGlitch,
+            ])
+              ShioriChoice(translator, translatorLabelGlitch(translator, ko)!),
+          ],
+          onPicked: (translator) =>
+              save(value.copyWith(translator: translator)),
+        ),
+      if (translator && !series) summaryRow,
+      if (languages)
+        _languageTile(
+          context,
+          title: ko ? '원문 언어' : 'Source language',
+          current: value.source,
+          auto: ko ? '소스 언어' : 'Source setting',
+          codes: PageTranslateSettingGlitch.sources,
+          enabled: setting.hasValue,
+          onPicked: (code) => save(
+            PageTranslateSettingGlitch(
+              enabled: value.enabled,
+              source: code,
+              target: value.target,
+              ocr: value.ocr,
+              translator: value.translator,
+              compatible: value.compatible,
+              consistencySummary: value.consistencySummary,
             ),
           ),
-        if (common)
-          _languageTile(
-            context,
-            title: ko ? '번역 언어' : 'Translation language',
-            current: value.target,
-            auto: appLanguage,
-            codes: PageTranslateSettingGlitch.targets,
-            enabled: setting.hasValue,
-            onPicked: (code) => save(
-              PageTranslateSettingGlitch(
-                enabled: value.enabled,
-                source: value.source,
-                target: code,
-                ocr: value.ocr,
-                translator: value.translator,
-                compatible: value.compatible,
-                consistencySummary: value.consistencySummary,
-              ),
+        ),
+      if (languages)
+        _languageTile(
+          context,
+          title: ko ? '번역 언어' : 'Translation language',
+          current: value.target,
+          auto: appLanguage,
+          codes: PageTranslateSettingGlitch.targets,
+          enabled: setting.hasValue,
+          onPicked: (code) => save(
+            PageTranslateSettingGlitch(
+              enabled: value.enabled,
+              source: value.source,
+              target: code,
+              ocr: value.ocr,
+              translator: value.translator,
+              compatible: value.compatible,
+              consistencySummary: value.consistencySummary,
             ),
           ),
-        if (novel && mangaId != null)
-          NovelTranslationCacheTileGlitch(mangaId: mangaId),
-      ],
+        ),
+      if (novel && series) NovelTranslationCacheTileGlitch(mangaId: mangaId),
+      if (canReset)
+        ShioriSettingRow(
+          title: ko ? '모든 작품 설정으로 되돌리기' : 'Reset to settings for every series',
+          icon: Symbols.restart_alt_rounded,
+          onTap: () =>
+              save(override.enabled ? global.copyWith(enabled: true) : null),
+        ),
+      if (series)
+        GlitchSettingsLinkRowGlitch(
+          section: 'translate',
+          title: ko ? '번역 설정' : 'Translation settings',
+          subtitle: ko ? '모든 작품에 적용' : 'For every series',
+          icon: Symbols.tune_rounded,
+        ),
+    ];
+    if (_bare) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: rows,
+      );
+    }
+    final seriesOnly = ko ? '이 작품에만 적용됩니다.' : 'Applies to this series only.';
+    return ShioriSettingsGroup(
+      footer: !series
+          ? null
+          : novel
+          ? (ko
+                ? '$seriesOnly 번역은 자동 저장되며, 다운로드한 회차도 이어서 번역합니다.'
+                : '$seriesOnly Translations are saved automatically, including downloaded chapters.')
+          : seriesOnly,
+      children: rows,
     );
   }
 
   Widget _choiceTile(
     BuildContext context, {
     required String title,
+    String? subtitle,
     required IconData icon,
     required String current,
     required bool enabled,
@@ -261,6 +341,7 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
     required Future<void> Function(String value) onPicked,
   }) => ShioriSettingRow(
     title: title,
+    subtitle: subtitle,
     icon: icon,
     enabled: enabled,
     trailing: Text(
