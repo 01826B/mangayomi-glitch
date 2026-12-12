@@ -29,9 +29,9 @@ String mangaUpscaleModelSubtitleGlitch(
         ? '컬러 표지와 삽화 · 비상업적 사용 (CC BY-NC 4.0)'
         : 'Color covers and illustrations · non-commercial use (CC BY-NC 4.0)',
   MangaUpscaleModeGlitch.openComicFast =>
-    ko ? '일반 만화와 웹툰의 페이지 보정' : 'General-purpose manga and webtoon enhancement',
+    ko ? '대부분의 만화와 웹툰에 잘 맞는 균형 잡힌 기본 선택' : 'A balanced starting point for most manga and webtoon pages',
   MangaUpscaleModeGlitch.artCnn =>
-    ko ? '깨끗한 흑백 페이지와 가는 선' : 'Clean black-and-white pages and fine line art',
+    ko ? '흑백 페이지와 섬세한 선화를 또렷하게' : 'Choose for crisp black-and-white pages and fine line art',
   MangaUpscaleModeGlitch.fallinSoft =>
-    ko ? '압축 자국이 있는 컬러 그림을 부드럽게 보정' : 'Gentle cleanup for compressed color art',
+    ko ? '압축으로 뭉개진 컬러 이미지를 부드럽게 정리' : 'Choose for compressed color art that needs gentle cleanup',
 };

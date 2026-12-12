@@ -203,7 +203,7 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
     return ShioriSettingRow(
       title: title ?? label,
       subtitle:
-          '$name$use${store.sizeFor(id, installed: installed).formattedFileSize()} · ${store.progress.containsKey(id)
+          '${description.isEmpty ? '' : '$description\n'}$name$use${store.sizeFor(id, installed: installed).formattedFileSize()} · ${store.progress.containsKey(id)
               ? '${(store.progress[id]! * 100).floor()}%'
               : store.preparing.contains(id)
               ? (ko ? '준비 중' : 'Preparing')
