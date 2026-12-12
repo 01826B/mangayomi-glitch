@@ -202,7 +202,7 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
     final staged = Directory('${_root!.path}/$mode.part');
     final target = Directory('${_root!.path}/$mode');
     HttpClient? client;
-    IOSink? sink;
+    RandomAccessFile? output;
     _cancelled.remove(mode);
     progress[mode] = 0;
     _changed();
@@ -222,8 +222,7 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
         if (response.statusCode != HttpStatus.ok) {
           throw HttpException('HTTP ${response.statusCode}');
         }
-        sink = file.openWrite();
-        sink.done.ignore();
+        output = await file.open(mode: FileMode.write);
         await for (final bytes in response.timeout(
           const Duration(seconds: 30),
         )) {
@@ -232,16 +231,15 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
           if (size > total) {
             throw const FormatException('Model size');
           }
-          sink.add(bytes);
-          await sink.flush();
+          await output.writeFrom(bytes);
           final next = size / total;
           if (next - progress[mode]! >= 0.01) {
             progress[mode] = next;
             _changed();
           }
         }
-        await sink.close();
-        sink = null;
+        await output.close();
+        output = null;
       } else {
         final data = await _assets.load(asset);
         if (_cancelled.contains(mode)) throw StateError('Cancelled');
@@ -288,7 +286,7 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
       rethrow;
     } finally {
       try {
-        await sink?.close();
+        await output?.close();
       } catch (_) {}
       client?.close(force: true);
       try {

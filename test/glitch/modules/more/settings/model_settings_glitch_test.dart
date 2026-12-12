@@ -88,7 +88,6 @@ void main() {
       expect(find.text('Gemma 4 E2B'), findsNothing);
       expect(find.text('Gemma 4 E4B'), findsNothing);
       expect(find.byTooltip('Delete'), findsOneWidget);
-      expect(find.byTooltip('Download'), findsNWidgets(4));
       expect(tester.takeException(), isNull);
       if (Platform.environment['GLITCH_UI_CAPTURE'] case final String path) {
         await tester.runAsync(() async {
@@ -102,6 +101,10 @@ void main() {
           image.dispose();
         });
       }
+      await tester.scrollUntilVisible(find.text('Available to download'), 150);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Download'), findsNWidgets(4));
+      expect(tester.takeException(), isNull);
     });
   }
 

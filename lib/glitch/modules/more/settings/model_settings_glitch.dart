@@ -72,7 +72,9 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
       body: ListView(
         padding: pageInsets(context),
         children: [
-          if (selected != null && !_downloads.contains(selected))
+          if (selected != null &&
+              !_downloads.contains(selected) &&
+              !bundledModes.contains(selected))
             ShioriSettingsGroup(
               title: ko ? '현재 선택된 모델' : 'Selected model',
               children: [
@@ -93,19 +95,6 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
             else
               const Center(child: CircularProgressIndicator())
           else ...[
-            if (bundledModes.any(
-              (mode) => !installed.contains(mode.nativeMode),
-            ))
-              ShioriSettingsGroup(
-                title: ko ? '기본 제공 모델' : 'Included models',
-                footer: ko
-                    ? '설치한 모델은 업스케일 › 만화 › 모델에서 선택할 수 있습니다.'
-                    : 'Select an installed model in Upscale › Manga › Model.',
-                children: [
-                  for (final mode in bundledModes)
-                    if (!installed.contains(mode.nativeMode)) row(mode),
-                ],
-              ),
             ShioriSettingsGroup(
               title: ko ? '설치된 모델' : 'Installed models',
               footer: ko
@@ -122,12 +111,17 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
                   ),
               ],
             ),
-            if (_downloads.any(
-                  (mode) => !installed.contains(mode.nativeMode),
-                ) ||
-                bundledModes.any(
-                  (mode) => !installed.contains(mode.nativeMode),
-                ))
+            if (bundledModes.any(
+              (mode) => !installed.contains(mode.nativeMode),
+            ))
+              ShioriSettingsGroup(
+                title: ko ? '기본 제공 모델' : 'Included models',
+                children: [
+                  for (final mode in bundledModes)
+                    if (!installed.contains(mode.nativeMode)) row(mode),
+                ],
+              ),
+            if (_downloads.any((mode) => !installed.contains(mode.nativeMode)))
               ShioriSettingsGroup(
                 title: ko ? '다운로드 가능한 모델' : 'Available to download',
                 children: [
