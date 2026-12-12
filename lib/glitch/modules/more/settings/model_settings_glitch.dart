@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_model_choice_glitch.dart';
 
 /// Glitch › Upscale › Manga › Model downloads: the models that upscale on
 /// this device, the selected one in a group of its own. The text recognition
@@ -41,14 +42,21 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
         ? global
         : null;
     final installed = models.value;
+    final store = UpscaleModelStoreGlitch.instance;
     final bundledModes = MangaUpscaleModeGlitch.local
-        .where((mode) => mode.nativeMode >= 9 && mode.nativeMode <= 11)
+        .where((mode) => store.isBundled(mode.nativeMode))
         .toList();
+    final installedModes = [
+      ..._downloads,
+      ...bundledModes.where(
+        (mode) => installed?.contains(mode.nativeMode) == true,
+      ),
+    ];
     Widget row(MangaUpscaleModeGlitch mode) => ModelDownloadRowGlitch(
       id: mode.nativeMode,
       label: mode.label(ko),
-      description: _modelDescription(mode, ko),
-      bundled: mode.nativeMode >= 9 && mode.nativeMode <= 11,
+      description: mangaUpscaleModelSubtitleGlitch(mode, ko),
+      bundled: store.isBundled(mode.nativeMode),
       selectionStatus: mode == selected ? (ko ? '선택됨' : 'Selected') : null,
       note: mode == MangaUpscaleModeGlitch.janaiSpan
           ? (ko
@@ -85,11 +93,18 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
             else
               const Center(child: CircularProgressIndicator())
           else ...[
-            if (bundledModes.isNotEmpty)
+            if (bundledModes.any(
+              (mode) => !installed.contains(mode.nativeMode),
+            ))
               ShioriSettingsGroup(
                 title: ko ? '기본 제공 모델' : 'Included models',
-                footer: ko ? '설치한 모델은 업스케일 › 만화 › 모델에서 선택할 수 있습니다.' : 'Select an installed model in Upscale › Manga › Model.',
-                children: [for (final mode in bundledModes) row(mode)],
+                footer: ko
+                    ? '설치한 모델은 업스케일 › 만화 › 모델에서 선택할 수 있습니다.'
+                    : 'Select an installed model in Upscale › Manga › Model.',
+                children: [
+                  for (final mode in bundledModes)
+                    if (!installed.contains(mode.nativeMode)) row(mode),
+                ],
               ),
             ShioriSettingsGroup(
               title: ko ? '설치된 모델' : 'Installed models',
@@ -97,9 +112,9 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
                   ? '사용할 모델은 업스케일 › 만화 › 모델에서 선택합니다.'
                   : 'Choose the model to use in Upscale › Manga › Model.',
               children: [
-                for (final mode in _downloads)
+                for (final mode in installedModes)
                   if (installed.contains(mode.nativeMode)) row(mode),
-                if (!_downloads.any(
+                if (!installedModes.any(
                   (mode) => installed.contains(mode.nativeMode),
                 ))
                   ShioriSettingRow(
@@ -107,7 +122,12 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
                   ),
               ],
             ),
-            if (_downloads.any((mode) => !installed.contains(mode.nativeMode)))
+            if (_downloads.any(
+                  (mode) => !installed.contains(mode.nativeMode),
+                ) ||
+                bundledModes.any(
+                  (mode) => !installed.contains(mode.nativeMode),
+                ))
               ShioriSettingsGroup(
                 title: ko ? '다운로드 가능한 모델' : 'Available to download',
                 children: [
@@ -122,17 +142,6 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
   }
 }
 
-String _modelDescription(MangaUpscaleModeGlitch mode, bool ko) => switch (mode.name) {
-  'anime4k' => ko ? '선화와 애니풍 이미지에 적합 · 질감 복원은 제한적' : 'For line art and anime style · limited texture recovery',
-  'waifu2x' => ko ? '일러스트 노이즈 감소에 적합 · 사진에는 덜 적합' : 'For denoising illustrations · less suited to photos',
-  'realcugan' => ko ? '만화·일러스트 확대용 · 결과는 원본에 따라 다름' : 'For manga and illustration enlargement · results vary by source',
-  'realesrgan' => ko ? '다양한 이미지 확대용 · 원본 질감이 달라질 수 있음' : 'For varied image enlargement · source texture may change',
-  'janaiSpan' => ko ? '일러스트용 · 비상업적 사용 (CC BY-NC 4.0)' : 'For illustrations · non-commercial use (CC BY-NC 4.0)',
-  'openComicFast' => ko ? '만화 페이지용 · 선과 글자 주변을 또렷하게' : 'For manga pages · emphasizes edges and lettering',
-  'artCnn' => ko ? '그림·일러스트용 · 세부 묘사를 강조' : 'For artwork and illustrations · emphasizes detail',
-  'fallinSoft' => ko ? '부드러운 보정용 · 과한 선명도를 피하고 싶을 때' : 'For softer enhancement · when you want less sharpening',
-  _ => '',
-};
 /// The model that recognizes text on this device, a row of
 /// Glitch › Translation. [selected] says text recognition uses it.
 class OcrModelRowGlitch extends StatelessWidget {
@@ -202,12 +211,16 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
               ? (ko ? '다운로드됨' : 'Downloaded')
               : npu
               ? (ko ? 'NPU로 처리해 다운로드할 필요 없음' : 'Runs on the NPU, no download needed')
-              : (ko ? '다운로드 필요' : 'Not downloaded')}$note',
+              : bundled
+              ? (ko ? '앱에 포함됨 · 설치 가능' : 'Included in app · ready to install')
+              : (ko ? '인터넷 다운로드 필요' : 'Internet download required')}$note',
       trailing: Tooltip(
         message: store.progress.containsKey(id)
             ? (ko ? '취소' : 'Cancel')
             : installed
             ? (ko ? '삭제' : 'Delete')
+            : bundled
+            ? (ko ? '설치' : 'Install')
             : (ko ? '다운로드' : 'Download'),
         child: Icon(
           store.progress.containsKey(id)
