@@ -148,12 +148,26 @@ void main() {
       final found = tester
           .widgetList<ShioriSettingsGroup>(find.byType(ShioriSettingsGroup))
           .toList();
-      expect(found.map((g) => g.title), [
-        'Installed models',
-        'Available to download',
-      ]);
-      expect(find.byType(ModelDownloadRowGlitch), findsNWidgets(5));
-      final installed = find.byWidget(found.first);
+      final bundled =
+          Platform.isAndroid ||
+          Platform.isIOS ||
+          Platform.isMacOS ||
+          Platform.isWindows;
+      expect(
+        found.map((g) => g.title),
+        unorderedEquals([
+          'Installed models',
+          if (bundled) 'Included models',
+          'Available to download',
+        ]),
+      );
+      expect(
+        find.byType(ModelDownloadRowGlitch),
+        findsNWidgets(bundled ? 8 : 5),
+      );
+      final installed = find.byWidget(
+        found.singleWhere((group) => group.title == 'Installed models'),
+      );
       expect(
         find.descendant(of: installed, matching: find.text('waifu2x')),
         findsOneWidget,

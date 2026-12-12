@@ -665,7 +665,24 @@ void main() {
         4,
         if (Platform.isIOS || Platform.isMacOS) 7,
         8,
+        if (Platform.isAndroid ||
+            Platform.isIOS ||
+            Platform.isMacOS ||
+            Platform.isWindows) ...[
+          9,
+          10,
+          11,
+        ],
       ]);
+      for (final mode in [
+        MangaUpscaleModeGlitch.openComicFast,
+        MangaUpscaleModeGlitch.artCnn,
+        MangaUpscaleModeGlitch.fallinSoft,
+      ]) {
+        expect(MangaUpscaleModeGlitch.fromNative(mode.nativeMode), mode);
+        expect(mode.localOnly, isTrue);
+        expect(MangaUpscaleModeGlitch.onAssistant, isNot(contains(mode)));
+      }
       expect(MangaUpscaleModeGlitch.parse('remote').label(true), '글리치 어시스턴트');
       const server = RemoteUpscaleConfigGlitch(enabled: true, url: 'http://s');
       // A picked model wins over the server model, which serves only the

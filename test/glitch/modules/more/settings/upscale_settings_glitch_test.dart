@@ -22,10 +22,13 @@ class _Global extends MangaUpscaleSettingGlitch {
 Widget _page(
   String language,
   MangaUpscaleModeGlitch mode,
-  RemoteUpscaleConfigGlitch remote,
-) => ProviderScope(
+  RemoteUpscaleConfigGlitch remote, {
+  List<MangaUpscaleModeGlitch>? available,
+}) => ProviderScope(
   overrides: [
     installedUpscaleModelsProviderGlitch.overrideWith((ref) async => {1}),
+    if (available != null)
+      availableMangaUpscaleModesProviderGlitch.overrideWith((ref) => available),
     mangaUpscaleProviderGlitch.overrideWith(() => _Global(mode)),
     remoteUpscaleConfigProviderGlitch.overrideWith(
       () => AssistantConfigGlitch(remote),
@@ -47,6 +50,35 @@ List<String?> _groups(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  testWidgets('model choice rows explain each bundled model', (tester) async {
+    const models = [
+      MangaUpscaleModeGlitch.openComicFast,
+      MangaUpscaleModeGlitch.artCnn,
+      MangaUpscaleModeGlitch.fallinSoft,
+    ];
+    await tester.pumpWidget(
+      _page(
+        'en',
+        MangaUpscaleModeGlitch.waifu2x,
+        const RemoteUpscaleConfigGlitch(),
+        available: [MangaUpscaleModeGlitch.waifu2x, ...models],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Model'));
+    await tester.pumpAndSettle();
+
+    for (final mode in models) {
+      final choice = find.ancestor(
+        of: find.text(mode.label(false)),
+        matching: find.byType(ListTile),
+      );
+      final subtitle = tester.widget<ListTile>(choice).subtitle;
+      expect(subtitle, isA<Text>());
+      expect((subtitle as Text).data, isNotEmpty);
+    }
+  });
+
   for (final language in ['ko', 'en']) {
     final ko = language == 'ko';
     final common = ko

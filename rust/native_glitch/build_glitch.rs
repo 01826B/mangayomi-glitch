@@ -6,7 +6,8 @@ pub fn build() {
     println!("cargo:rerun-if-changed=../tool/prepare_upscale_gpu_glitch.py");
     println!("cargo:rerun-if-changed=../tool/download_build_dependency_glitch.py");
     let target = env::var("TARGET").unwrap();
-    if !["android", "apple-darwin", "windows-msvc"]
+    let ios = target.contains("apple-ios");
+    if !["android", "apple-darwin", "apple-ios", "windows-msvc"]
         .iter()
         .any(|s| target.contains(s))
         || target.starts_with("i686-")
@@ -50,8 +51,13 @@ pub fn build() {
         sdk.join("lib").display()
     );
     println!("cargo:rustc-link-lib=static=ncnn");
+    if ios {
+        println!("cargo:rustc-link-lib=static=openmp");
+        println!("cargo:rustc-cfg=glitch_gpu");
+        return;
+    }
     println!("cargo:rustc-link-lib=static=glslang");
-    if target.contains("apple") {
+    if target.contains("apple-darwin") {
         println!("cargo:rustc-link-lib=static=openmp");
         println!("cargo:rustc-link-lib=static=MoltenVK");
         for name in [

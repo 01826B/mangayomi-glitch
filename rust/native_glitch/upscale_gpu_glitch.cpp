@@ -79,7 +79,7 @@ extern "C" void *glitch_gpu_create(const char *param, const unsigned char *bin,
 #endif
   m->weights.assign(bin, bin + size);
   if (m->net.load_param_mem(param) != 0 ||
-      m->net.load_model(m->weights.data()) != 0)
+      m->net.load_model(m->weights.data()) == 0)
     return nullptr;
   ++glitch_gpu_upscalers_live;
   return m.release();

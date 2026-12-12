@@ -54,7 +54,7 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
 
   /// The Flutter asset that carries [mode], when the catalog bundles it.
   String? assetPathFor(int mode) {
-    final entry = catalog['shared-$mode'];
+    final entry = catalog[bundleName(mode)];
     if (entry is Map) {
       final asset = entry['asset'];
       if (asset is String && asset.trim().isNotEmpty) return asset;
@@ -68,9 +68,10 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
   String bundleName(int mode) {
     final own = '$platform-$mode';
     if (catalog.containsKey(own)) return own;
-    if (isBundled(mode)) return 'shared-$mode';
     final fallback = '$_bundlePlatform-$mode';
-    return catalog.containsKey(fallback) ? fallback : own;
+    if (catalog.containsKey(fallback)) return fallback;
+    final shared = 'shared-$mode';
+    return catalog.containsKey(shared) ? shared : fallback;
   }
 
   Map<String, dynamic> spec(int mode) =>
