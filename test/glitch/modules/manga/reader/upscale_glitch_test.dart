@@ -1278,6 +1278,8 @@ void main() {
   testWidgets('manga upscale picks a processor, then a model it can run', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final remote = TestRemoteConfig(
       const RemoteUpscaleConfigGlitch(url: 'http://s', mode: 4),
     );
