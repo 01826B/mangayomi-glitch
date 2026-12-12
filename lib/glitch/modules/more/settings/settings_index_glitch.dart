@@ -41,6 +41,7 @@ final settingsIndexGlitch = <SettingsEntry>[
     ('기본 업스케일', 'Default upscale', 'upscale-anime'),
     ('오버레이 통계', 'Overlay stats', 'player'),
     ('만화 업스케일', 'Manga upscale', 'upscale-manga'),
+    ('처리 장치', 'Run on', 'upscale-manga'),
     ('모델 설정', 'Model settings', '/glitchModels'),
     ('Neural Engine · NPU', 'Neural Engine · NPU', 'upscale-manga'),
     ('하단 메뉴 항상 표시', 'Always show bottom menu', 'navigation'),
@@ -100,10 +101,16 @@ final settingsIndexGlitch = <SettingsEntry>[
     ('서버 주소', 'Server address', '/glitchAssistant'),
     ('서버 토큰', 'Server token', '/glitchAssistant'),
     ('연결 확인', 'Check connection', '/glitchAssistant'),
-    ('원격 설정', 'Remote settings', '/glitchAssistant'),
-    ('업스케일 모델', 'Upscale model', '/glitchAssistant'),
-    ('결과 형식', 'Result format', '/glitchAssistant'),
-    ('동시 업스케일 수', 'Concurrent upscales', '/glitchAssistant'),
+    ('서버 관리', 'Server management', '/glitchAssistant'),
+    ('업스케일 모델', 'Upscale model', 'upscale-manga'),
+    ('결과 형식', 'Result format', 'upscale-manga'),
+    ('이 기기의 동시 요청 수', 'Concurrent requests from this device', 'upscale-manga'),
+    ('업스케일 서버 설정', 'Upscale server settings', 'upscale-manga'),
+    ('어시스턴트 번역 모델', 'Assistant translation models', 'translate'),
+    ('서버 AI API', 'Server AI API', 'translate'),
+    ('어시스턴트 글자 인식', 'Assistant OCR', 'translate'),
+    ('어시스턴트 번역 지침', 'Assistant translation instructions', 'translate'),
+    ('어시스턴트 저장 번역', 'Assistant stored translations', 'translate'),
     ('WireGuard 출구 노드', 'WireGuard exit node', '/glitchAssistant'),
     ('동기화 인터벌', 'Sync interval', '/glitchLiveSync'),
     ('만화 동기화', 'Sync manga', '/glitchLiveSync'),
@@ -123,7 +130,8 @@ final settingsIndexGlitch = <SettingsEntry>[
         final glitch = ko ? '글리치' : 'Glitch';
         return switch (row.$3) {
           '/glitchAssistant' => ko ? '글리치 어시스턴트' : 'Glitch Assistant',
-          '/glitchAiApi' => ko ? '글리치 › AI API' : 'Glitch › AI API',
+          '/glitchAiApi' =>
+            ko ? '글리치 › 번역 › AI API' : 'Glitch › Translation › AI API',
           '/glitchModels' => ko ? '글리치 › 모델 설정' : 'Glitch › Model settings',
           '/glitchLiveSync' => ko ? '라이브싱크' : 'Live Sync',
           final id when _sections.containsKey(id) =>

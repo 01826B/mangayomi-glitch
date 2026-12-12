@@ -115,7 +115,7 @@ void main() {
       find.textContaining('Download this model on this device'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Manga upscale'));
+    await tester.tap(find.text('Model'));
     await tester.pumpAndSettle();
     expect(find.text('waifu2x'), findsOneWidget);
     expect(find.text('Real-CUGAN'), findsNothing);

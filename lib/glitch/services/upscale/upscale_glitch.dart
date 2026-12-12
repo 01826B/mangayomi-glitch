@@ -79,6 +79,10 @@ enum MangaUpscaleModeGlitch {
             !mode.remoteOnly && (mode != metalfx || metalFXPlatformGlitch),
       )
       .toList();
+
+  /// The models the Glitch Assistant can run.
+  static List<MangaUpscaleModeGlitch> get onAssistant =>
+      values.where((mode) => mode.nativeMode > 0 && !mode.localOnly).toList();
   static MangaUpscaleModeGlitch fromNative(int mode) => values.firstWhere(
     (m) => m.nativeMode == (mode == 6 ? 5 : mode),
     orElse: () => off,
@@ -93,6 +97,38 @@ MangaUpscaleModeGlitch resolveRemoteDownloadModeGlitch(
         (remote.mode == 0 && reader.localOnly)
     ? MangaUpscaleModeGlitch.off
     : MangaUpscaleModeGlitch.fromNative(remote.modelFor(reader.nativeMode));
+
+/// Where pages are upscaled, the global choice on Glitch › Upscale. The
+/// processor is remembered while upscaling is off, so a series that turns
+/// upscaling on still uses it.
+enum UpscaleProcessorGlitch { off, device, assistant }
+
+/// Whether [global] and [remote] put upscaling on the Glitch Assistant
+/// rather than this device, whether or not upscaling is on.
+bool upscaleOnAssistantGlitch(
+  MangaUpscaleModeGlitch global,
+  RemoteUpscaleConfigGlitch? remote,
+) => global.remoteOnly || (remote?.enabled ?? false);
+
+UpscaleProcessorGlitch upscaleProcessorGlitch(
+  MangaUpscaleModeGlitch global,
+  RemoteUpscaleConfigGlitch? remote,
+) => global == MangaUpscaleModeGlitch.off
+    ? UpscaleProcessorGlitch.off
+    : upscaleOnAssistantGlitch(global, remote)
+    ? UpscaleProcessorGlitch.assistant
+    : UpscaleProcessorGlitch.device;
+
+/// The model the global setting upscales with. The legacy "Glitch
+/// Assistant" choice stands for the Assistant's own server model.
+MangaUpscaleModeGlitch globalUpscaleModelGlitch(
+  MangaUpscaleModeGlitch global,
+  RemoteUpscaleConfigGlitch? remote,
+) => global == MangaUpscaleModeGlitch.remote
+    ? MangaUpscaleModeGlitch.fromNative(
+        (remote ?? const RemoteUpscaleConfigGlitch()).modelFor(-1),
+      )
+    : global;
 
 bool _licenseRegistered = false;
 final mangaUpscaleProviderGlitch =
@@ -270,6 +306,23 @@ final availableMangaUpscaleModesProviderGlitch =
                 installed.contains(mode.nativeMode),
           )
           .toList();
+    });
+
+/// The models to offer wherever a manga upscale model is picked: those the
+/// chosen processor can run. Off is not included.
+final upscaleModelChoicesProviderGlitch =
+    Provider<List<MangaUpscaleModeGlitch>>((ref) {
+      final global =
+          ref.watch(mangaUpscaleProviderGlitch).value ??
+          MangaUpscaleModeGlitch.off;
+      final remote = ref.watch(remoteUpscaleConfigProviderGlitch).value;
+      if (upscaleOnAssistantGlitch(global, remote)) {
+        return MangaUpscaleModeGlitch.onAssistant;
+      }
+      return [
+        for (final mode in ref.watch(availableMangaUpscaleModesProviderGlitch))
+          if (mode != MangaUpscaleModeGlitch.off) mode,
+      ];
     });
 
 final effectiveMangaUpscaleProviderGlitch =

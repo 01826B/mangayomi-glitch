@@ -62,8 +62,8 @@ class DownloadUpscaleTileGlitch extends ConsumerWidget {
                 selected: setting.asData?.value,
                 options: [
                   for (final mode in [
-                    ...ref.watch(availableMangaUpscaleModesProviderGlitch),
-                    MangaUpscaleModeGlitch.remote,
+                    MangaUpscaleModeGlitch.off,
+                    ...ref.watch(upscaleModelChoicesProviderGlitch),
                   ])
                     ShioriChoice(mode, label(mode)),
                 ],

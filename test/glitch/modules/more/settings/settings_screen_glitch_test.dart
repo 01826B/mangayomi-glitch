@@ -7,15 +7,25 @@ import 'package:mangayomi/glitch/modules/anime/video_enhance_glitch.dart';
 import 'package:mangayomi/glitch/modules/anime/video_enhance_tiles_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/neural_engine_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/translate_prefetch_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/assistant_screen_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/reader_settings_reset_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/settings_screen_glitch.dart';
 import 'package:mangayomi/glitch/providers/download_translate_setting_glitch.dart';
 import 'package:mangayomi/glitch/providers/ocr_preload_setting_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/model_store_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:shiori/shiori.dart';
+
+/// Upscaling on this device, so the page shows this device's rows.
+class _SavedManga extends MangaUpscaleSettingGlitch {
+  @override
+  Future<MangaUpscaleModeGlitch> build() async =>
+      MangaUpscaleModeGlitch.waifu2x;
+}
 
 class _SavedVideo extends VideoModeSettingGlitch<VideoUpscaleModeGlitch> {
   _SavedVideo()
@@ -70,22 +80,23 @@ void main() {
     );
     await tester.pumpAndSettle();
     final titles = [
-      'Translation consistency summary',
       'Translator',
-      'AI API',
+      'Translation consistency summary',
       'Source language',
       'Translation language',
-      'Reset translation cache',
       'MANGA',
+      if (deviceOcrPlatformGlitch) 'Text recognition',
+      if (!deviceOcrPlatformGlitch) 'Glitch Assistant',
       if (deviceOcrPlatformGlitch) ...[
-        'Text recognition',
-        'Model settings',
-        'Compatible translation requests',
         'Text recognition compute unit',
         'Load device text recognition model at startup',
       ],
+      'Compatible translation requests',
+      if (deviceOcrPlatformGlitch) 'Model settings',
       'Translate ahead',
       'Translate downloads ahead',
+      'Manage translation cache',
+      'Reset translation cache',
     ];
     final tops = [
       for (final title in titles) tester.getTopLeft(find.text(title)).dy,
@@ -125,6 +136,7 @@ void main() {
             ProviderScope(
               overrides: [
                 videoUpscaleModeProviderGlitch.overrideWith(_SavedVideo.new),
+                mangaUpscaleProviderGlitch.overrideWith(_SavedManga.new),
                 installedUpscaleModelsProviderGlitch.overrideWith(
                   (ref) async => {1},
                 ),
@@ -176,7 +188,7 @@ void main() {
             find.byKey(const ValueKey('glitch-section-upscale-manga')),
           );
           await tester.pumpAndSettle();
-          expect(find.text(models), findsNothing);
+          expect(find.text(models), findsOneWidget);
           expect(find.byType(NpuPrepareTileGlitch), findsNothing);
           expect(find.byType(VideoUpscaleTilesGlitch), findsNothing);
           await tester.tap(find.byType(BackButton));
@@ -204,4 +216,50 @@ void main() {
       );
     },
   );
+
+  testWidgets('Glitch screen groups Features, Connections and App', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 3000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: appLocalizationsDelegates,
+          home: const GlitchSettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final groups = tester
+        .widgetList<ShioriSettingsGroup>(find.byType(ShioriSettingsGroup))
+        .toList();
+    expect(groups.map((g) => g.title), ['Features', 'Connections', 'App']);
+    double top(String key) =>
+        tester.getTopLeft(find.byKey(ValueKey('glitch-section-$key'))).dy;
+    final models = tester.getTopLeft(find.text('Model settings')).dy;
+    final assistant = tester.getTopLeft(find.byType(GlitchAssistantTile)).dy;
+    final liveSync = tester.getTopLeft(find.text('Live Sync')).dy;
+    final app = [
+      for (final s in GlitchSectionGlitch.all)
+        if (!GlitchSettingsScreen.features.contains(s.id)) top(s.id),
+    ];
+    final reset = tester
+        .getTopLeft(find.byType(ReaderSettingsResetTileGlitch))
+        .dy;
+    final order = [
+      top('upscale'),
+      top('translate'),
+      models,
+      assistant,
+      liveSync,
+      ...app,
+      reset,
+    ];
+    expect(order, [...order]..sort());
+    expect(find.text('AI API'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
