@@ -166,7 +166,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           final ko = language == 'ko';
-          final models = ko ? '모델 다운로드' : 'Model downloads';
+          final models = ko ? '업스케일 모델 관리' : 'Manage upscale models';
           final now = ko ? '이 기기 · waifu2x' : 'This device · waifu2x';
           // Models are on their feature's page; the feature says which one
           // it uses.

@@ -82,7 +82,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Model downloads'), findsOneWidget);
+      expect(find.text('Manage upscale models'), findsOneWidget);
       expect(find.textContaining('OCR'), findsNothing);
       expect(find.text('Translation models'), findsNothing);
       expect(find.text('Gemma 4 E2B'), findsNothing);
@@ -110,19 +110,19 @@ void main() {
       'the model this device uses',
       MangaUpscaleModeGlitch.waifu2x,
       const RemoteUpscaleConfigGlitch(),
-      ['Selected model', 'Other models'],
+      ['Selected model', 'Available to download', 'Installed models'],
     ),
     (
       'no model while upscaling is off',
       MangaUpscaleModeGlitch.off,
       const RemoteUpscaleConfigGlitch(),
-      ['Upscale models'],
+      ['Available to download', 'Installed models'],
     ),
     (
       'no model while the Glitch Assistant upscales',
       MangaUpscaleModeGlitch.waifu2x,
       const RemoteUpscaleConfigGlitch(enabled: true, url: 'http://s'),
-      ['Upscale models'],
+      ['Available to download', 'Installed models'],
     ),
   ]) {
     testWidgets('model downloads set apart $name', (tester) async {

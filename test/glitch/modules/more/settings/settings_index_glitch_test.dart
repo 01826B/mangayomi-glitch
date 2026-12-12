@@ -28,10 +28,10 @@ void main() {
       expect(manga.title(l10n), ko ? '만화 업스케일' : 'Manga upscale');
       expect(manga.extra, 'upscale-manga');
       final models = searchSettings(
-        ko ? '모델 다운로드' : 'Model downloads',
+        ko ? '업스케일 모델 관리' : 'Manage upscale models',
         l10n,
       ).first;
-      expect(models.title(l10n), ko ? '모델 다운로드' : 'Model downloads');
+      expect(models.title(l10n), ko ? '업스케일 모델 관리' : 'Manage upscale models');
       expect(models.route, '/glitchModels');
       expect(
         models.section(l10n),
