@@ -12,6 +12,7 @@ import 'fake_assistant_token_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_budget_glitch.dart';
 import 'package:mangayomi/glitch/providers/neural_engine_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/upscale_engine_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/upscale_log_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_prefetch_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_limit_glitch.dart';
@@ -201,6 +202,43 @@ void main() {
   tearDownAll(
     () => NeuralEngineGlitch.platform = Platform.isIOS || Platform.isMacOS,
   );
+
+  test('logs model results once and skips cached output', () async {
+    final dir = Directory.systemTemp.createTempSync('upscale-engine-log');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final store = UpscaleLogStoreGlitch(directory: () async => dir);
+    addTearDown(store.dispose);
+    await store.setEnabled(true);
+    final source = File('${dir.path}/source')..writeAsBytesSync([1, 2, 3]);
+    final engine = UpscaleEngineGlitch(
+      directory: () async => dir,
+      modelDirectory: (mode) async => mode == 1 ? 'test-models' : null,
+      process: _copy,
+      remoteConfig: () async => const RemoteUpscaleConfigGlitch(),
+      cancelNative: _cancel,
+      pauseNative: (_) {},
+      logStore: store,
+    );
+
+    final completed = Completer<void>();
+    store.addListener(() {
+      if (!completed.isCompleted && store.entries.length >= 2) {
+        completed.complete();
+      }
+    });
+    final output = await engine.run(UpscaleJobGlitch(), source.path, 1);
+    expect(output, isNotNull);
+    expect(await engine.run(UpscaleJobGlitch(), source.path, 1), output);
+    expect(await engine.run(UpscaleJobGlitch(), source.path, 3), isNull);
+    await completed.future.timeout(const Duration(seconds: 5));
+
+    final results = [
+      for (final entry in store.entries)
+        (entry.mode, entry.backend, entry.failure),
+    ];
+    expect(results, [(3, 'native', 'model_missing'), (1, 'native', null)]);
+  });
+
   for (final jump in [false, true]) {
     test(jump ? 'new visible page bypasses old background preparation' : 'slow current-page preparation cannot be overtaken and inference stays parallel', () async {
       final dir = Directory.systemTemp.createTempSync('ordered-remote');

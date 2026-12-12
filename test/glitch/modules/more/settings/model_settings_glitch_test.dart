@@ -105,27 +105,29 @@ void main() {
     });
   }
 
-  for (final (name, mode, remote, groups) in [
+  for (final (name, mode, remote, selected) in [
     (
       'the model this device uses',
       MangaUpscaleModeGlitch.waifu2x,
       const RemoteUpscaleConfigGlitch(),
-      ['Selected model', 'Available to download', 'Installed models'],
+      true,
     ),
     (
       'no model while upscaling is off',
       MangaUpscaleModeGlitch.off,
       const RemoteUpscaleConfigGlitch(),
-      ['Available to download', 'Installed models'],
+      false,
     ),
     (
       'no model while the Glitch Assistant upscales',
       MangaUpscaleModeGlitch.waifu2x,
       const RemoteUpscaleConfigGlitch(enabled: true, url: 'http://s'),
-      ['Available to download', 'Installed models'],
+      false,
     ),
   ]) {
-    testWidgets('model downloads set apart $name', (tester) async {
+    testWidgets('model management shows installed files with $name', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(800, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -146,17 +148,23 @@ void main() {
       final found = tester
           .widgetList<ShioriSettingsGroup>(find.byType(ShioriSettingsGroup))
           .toList();
-      expect(found.map((g) => g.title), groups);
+      expect(found.map((g) => g.title), [
+        'Installed models',
+        'Available to download',
+      ]);
       expect(find.byType(ModelDownloadRowGlitch), findsNWidgets(5));
-      if (groups.length == 2) {
-        expect(
-          find.descendant(
-            of: find.byWidget(found.first),
-            matching: find.text('waifu2x'),
-          ),
-          findsOneWidget,
-        );
-      }
+      final installed = find.byWidget(found.first);
+      expect(
+        find.descendant(of: installed, matching: find.text('waifu2x')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: installed,
+          matching: find.textContaining('Selected ·'),
+        ),
+        selected ? findsOneWidget : findsNothing,
+      );
     });
   }
 
@@ -203,7 +211,7 @@ void main() {
                   title: 'Recognition',
                   label: 'Nova',
                   license: 'Apache-2.0',
-                  selected: true,
+                  selectionStatus: 'In use',
                 ),
                 ModelDownloadRowGlitch(id: 3, label: 'Real-CUGAN', npu: true),
               ],

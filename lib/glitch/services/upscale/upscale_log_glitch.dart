@@ -24,7 +24,7 @@ class UpscaleLogEntryGlitch {
   final int? requestedMode;
 
   Map<String, Object?> toJson() => {
-    'time': time.toIso8601String(),
+    'time': time.toUtc().toIso8601String(),
     'mode': mode,
     'backend': backend,
     'elapsedMs': elapsed.inMilliseconds,
@@ -66,12 +66,15 @@ class UpscaleLogStoreGlitch extends ChangeNotifier {
     if (_loaded) return;
     await _enqueue(() async {
       if (_loaded) return;
-      try {
-        _root = await directory();
-        final file = _file;
-        if (await file.exists()) {
-          final data =
-              jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      _root = await directory();
+      final file = _file;
+      if (await file.exists()) {
+        final contents = await file.readAsString();
+        try {
+          final data = jsonDecode(contents);
+          if (data is! Map<String, dynamic>) {
+            throw const FormatException('Invalid upscale log');
+          }
           _enabled = data['enabled'] == true;
           final rows = data['entries'];
           if (rows is List) {
@@ -84,10 +87,10 @@ class UpscaleLogStoreGlitch extends ChangeNotifier {
             }
           }
           _entries.sort((a, b) => b.time.compareTo(a.time));
+        } on FormatException {
+          _enabled = false;
+          _entries.clear();
         }
-      } catch (_) {
-        _enabled = false;
-        _entries.clear();
       }
       _loaded = true;
       notifyListeners();
@@ -95,53 +98,66 @@ class UpscaleLogStoreGlitch extends ChangeNotifier {
   }
 
   Future<void> setEnabled(bool value) async {
-    await load();
-    if (_enabled == value) return;
     _epoch++;
+    await load();
     await _enqueue(() async {
+      if (_enabled == value) return;
+      await _persist(value, _entries);
       _enabled = value;
-      await _persist();
       notifyListeners();
     });
   }
 
   Future<void> clear() async {
-    await load();
     _epoch++;
+    await load();
     await _enqueue(() async {
+      if (_entries.isEmpty) return;
+      await _persist(_enabled, const []);
       _entries.clear();
-      await _persist();
       notifyListeners();
     });
   }
 
-  Future<void> record(UpscaleLogEntryGlitch entry) async {
-    await load();
-    if (!_enabled) return;
+  /// An opt-in snapshot that is invalidated by clearing or toggling the log.
+  Future<int?> beginExecution() async {
     final epoch = _epoch;
+    await load();
+    await _queue;
+    return _enabled && epoch == _epoch ? epoch : null;
+  }
+
+  Future<void> record(UpscaleLogEntryGlitch entry, {int? generation}) async {
+    final epoch = generation ?? _epoch;
+    await load();
     await _enqueue(() async {
       if (!_enabled || epoch != _epoch) return;
-      _entries.insert(0, entry);
-      if (_entries.length > _maxEntries) {
-        _entries.removeRange(_maxEntries, _entries.length);
-      }
-      await _persist();
+      final next = [..._entries];
+      final index = next.indexWhere((old) => !old.time.isAfter(entry.time));
+      next.insert(index < 0 ? next.length : index, entry);
+      if (next.length > _maxEntries) next.removeLast();
+      await _persist(_enabled, next);
+      _entries
+        ..clear()
+        ..addAll(next);
       notifyListeners();
     });
   }
 
-  Future<void> _persist() async {
-    try {
-      await _root.create(recursive: true);
-      final temp = File('${_file.path}.tmp');
-      await temp.writeAsString(
-        jsonEncode({
-          'enabled': _enabled,
-          'entries': _entries.map((entry) => entry.toJson()).toList(),
-        }),
-      );
-      await temp.rename(_file.path);
-    } catch (_) {}
+  Future<void> _persist(
+    bool enabled,
+    List<UpscaleLogEntryGlitch> entries,
+  ) async {
+    await _root.create(recursive: true);
+    final temp = File('${_file.path}.tmp');
+    await temp.writeAsString(
+      jsonEncode({
+        'enabled': enabled,
+        'entries': entries.map((entry) => entry.toJson()).toList(),
+      }),
+      flush: true,
+    );
+    await temp.rename(_file.path);
   }
 
   Future<void> _enqueue(Future<void> Function() action) {

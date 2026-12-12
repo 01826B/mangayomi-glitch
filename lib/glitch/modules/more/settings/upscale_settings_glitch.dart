@@ -80,11 +80,6 @@ class UpscaleMangaSettingsGlitch extends ConsumerWidget {
               // Without an NPU the files are for text recognition only, so
               // the row is on the Translation page.
               if (NeuralEngineGlitch.platform) const NpuPrepareTileGlitch(),
-              GlitchSettingsLinkRowGlitch(
-                route: '/glitchModels',
-                title: ko ? '모델 다운로드' : 'Model downloads',
-                icon: Symbols.deployed_code_rounded,
-              ),
             ],
           ),
         if (processor == UpscaleProcessorGlitch.assistant && connected)
@@ -104,6 +99,27 @@ class UpscaleMangaSettingsGlitch extends ConsumerWidget {
               ),
             ],
           ),
+        ShioriSettingsGroup(
+          title: ko ? '모델 및 기록' : 'Models and activity',
+          children: [
+            GlitchSettingsLinkRowGlitch(
+              route: '/glitchModels',
+              title: ko ? '업스케일 모델 관리' : 'Manage upscale models',
+              subtitle: ko
+                  ? '이 기기에 설치된 모델을 확인하고 추가하거나 삭제합니다.'
+                  : 'View, download, and remove models on this device.',
+              icon: Symbols.deployed_code_rounded,
+            ),
+            GlitchSettingsLinkRowGlitch(
+              route: '/glitchUpscaleLog',
+              title: ko ? '모델 로그' : 'Model log',
+              subtitle: ko
+                  ? '업스케일 성공 여부와 사용한 모델을 확인합니다.'
+                  : 'See which models ran and whether they succeeded.',
+              icon: Symbols.history_rounded,
+            ),
+          ],
+        ),
         ShioriSettingsGroup(
           title: ko ? '미리 처리' : 'Ahead of reading',
           children: const [

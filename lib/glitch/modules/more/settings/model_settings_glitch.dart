@@ -40,9 +40,11 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
         upscaleProcessorGlitch(global, remote) == UpscaleProcessorGlitch.device
         ? global
         : null;
+    final installed = models.value;
     Widget row(MangaUpscaleModeGlitch mode) => ModelDownloadRowGlitch(
       id: mode.nativeMode,
       label: mode.label(ko),
+      selectionStatus: mode == selected ? (ko ? '선택됨' : 'Selected') : null,
       note: mode == MangaUpscaleModeGlitch.janaiSpan
           ? (ko
                 ? '\n비상업적 사용 (CC BY-NC 4.0)'
@@ -50,59 +52,59 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
           : '',
       npu:
           available.contains(mode) &&
-          models.value?.contains(mode.nativeMode) != true,
+          installed?.contains(mode.nativeMode) != true,
     );
     return Scaffold(
       appBar: AppBar(title: Text(ko ? '업스케일 모델 관리' : 'Manage upscale models')),
       body: ListView(
         padding: pageInsets(context),
         children: [
-          if (selected != null)
+          if (selected != null && !_downloads.contains(selected))
             ShioriSettingsGroup(
               title: ko ? '현재 선택된 모델' : 'Selected model',
               children: [
-                if (_downloads.contains(selected))
-                  row(selected)
-                else
+                ShioriSettingRow(
+                  title: selected.label(ko),
+                  subtitle: ko ? '다운로드 불필요' : 'No download needed',
+                ),
+              ],
+            ),
+          if (installed == null)
+            if (models.hasError)
+              ShioriSettingRow(
+                title: ko ? '모델 목록을 불러오지 못했습니다' : 'Could not load models',
+                subtitle: ko ? '다시 시도' : 'Try again',
+                onTap: () =>
+                    ref.invalidate(installedUpscaleModelsProviderGlitch),
+              )
+            else
+              const Center(child: CircularProgressIndicator())
+          else ...[
+            ShioriSettingsGroup(
+              title: ko ? '설치된 모델' : 'Installed models',
+              footer: ko
+                  ? '사용할 모델은 업스케일 › 만화 › 모델에서 선택합니다.'
+                  : 'Choose the model to use in Upscale › Manga › Model.',
+              children: [
+                for (final mode in _downloads)
+                  if (installed.contains(mode.nativeMode)) row(mode),
+                if (!_downloads.any(
+                  (mode) => installed.contains(mode.nativeMode),
+                ))
                   ShioriSettingRow(
-                    title: selected.label(ko),
-                    subtitle: ko
-                        ? '선택됨 · 다운로드 불필요'
-                        : 'Selected · No download needed',
+                    title: ko ? '설치된 모델 없음' : 'No installed models',
                   ),
               ],
             ),
-          ShioriSettingsGroup(
-            title: ko ? '다운로드 가능한 모델' : 'Available to download',
-            footer: ko
-                ? '설치된 모델은 업스케일 › 만화에서 선택합니다. 선택된 모델은 파일이 없어도 위에 표시됩니다.'
-                : 'Choose an installed model in Upscale › Manga. Selected models remain marked above, even when their files are missing.',
-            children: [
-              for (final mode in _downloads)
-                if (mode != selected &&
-                    models.value?.contains(mode.nativeMode) != true)
-                  row(mode),
-              if (models.hasError)
-                ShioriSettingRow(
-                  title: ko ? '모델 목록을 불러오지 못했습니다' : 'Could not load models',
-                  onTap: () =>
-                      ref.invalidate(installedUpscaleModelsProviderGlitch),
-                ),
-            ],
-          ),
-          ShioriSettingsGroup(
-            title: ko ? '설치된 모델' : 'Installed models',
-            children: [
-              for (final mode in _downloads)
-                if (mode != selected &&
-                    models.value?.contains(mode.nativeMode) == true)
-                  row(mode),
-              if (models.value?.isEmpty == true)
-                ShioriSettingRow(
-                  title: ko ? '설치된 모델 없음' : 'No installed models',
-                ),
-            ],
-          ),
+            if (_downloads.any((mode) => !installed.contains(mode.nativeMode)))
+              ShioriSettingsGroup(
+                title: ko ? '다운로드 가능한 모델' : 'Available to download',
+                children: [
+                  for (final mode in _downloads)
+                    if (!installed.contains(mode.nativeMode)) row(mode),
+                ],
+              ),
+          ],
         ],
       ),
     );
@@ -122,7 +124,7 @@ class OcrModelRowGlitch extends StatelessWidget {
     title: context.koGlitch ? '기기 글자 인식 모델' : 'On-device recognition model',
     label: 'PP-OCRv5 + Hayai OCR Nova',
     license: 'Apache-2.0',
-    selected: selected,
+    selectionStatus: selected ? (context.koGlitch ? '사용 중' : 'In use') : null,
   );
 }
 
@@ -136,7 +138,7 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
     this.title,
     this.license,
     this.note = '',
-    this.selected = false,
+    this.selectionStatus,
     this.npu = false,
   });
 
@@ -147,8 +149,7 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
   final String? title, license;
   final String note;
 
-  /// Says the model is in use, where the row isn't in a group that says so.
-  final bool selected;
+  final String? selectionStatus;
 
   /// Whether the NPU runs this model without the download.
   final bool npu;
@@ -163,7 +164,7 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
     final name = title == null
         ? ''
         : '$label${license == null ? '' : ' ($license)'}\n';
-    final use = selected ? (ko ? '사용 중 · ' : 'In use · ') : '';
+    final use = selectionStatus == null ? '' : '$selectionStatus · ';
     return ShioriSettingRow(
       title: title ?? label,
       subtitle:

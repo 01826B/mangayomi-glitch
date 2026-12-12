@@ -27,7 +27,7 @@ void main() {
       UpscaleLogEntryGlitch(
         time: DateTime.utc(2025, 2, 3, 4, 5),
         mode: 1,
-        backend: 'test',
+        backend: 'native',
         elapsed: const Duration(milliseconds: 125),
       ),
     );
@@ -43,15 +43,15 @@ void main() {
       final earlier = UpscaleLogEntryGlitch(
         time: DateTime.utc(2025, 2, 3, 4, 5),
         mode: 2,
-        backend: 'local',
+        backend: 'native',
         elapsed: const Duration(milliseconds: 125),
       );
       final later = UpscaleLogEntryGlitch(
         time: DateTime.utc(2025, 2, 3, 4, 6),
         mode: 3,
-        backend: 'remote',
+        backend: 'assistant',
         elapsed: const Duration(seconds: 2, milliseconds: 50),
-        failure: 'network error',
+        failure: 'remote',
       );
 
       await store.record(earlier);
@@ -62,10 +62,13 @@ void main() {
       await reloaded.load();
 
       expect(reloaded.enabled, isTrue);
-      expect(reloaded.entries, [later, earlier]);
+      expect(reloaded.entries.map((entry) => entry.toJson()), [
+        later.toJson(),
+        earlier.toJson(),
+      ]);
       expect(reloaded.entries.first.time, later.time);
       expect(reloaded.entries.last.time, earlier.time);
-      expect(reloaded.entries.first.failure, 'network error');
+      expect(reloaded.entries.first.failure, 'remote');
       expect(reloaded.entries.last.failure, isNull);
       expect(reloaded.entries.first.elapsed, later.elapsed);
     },
@@ -103,4 +106,26 @@ void main() {
       expect(reloaded.entries, isEmpty);
     },
   );
+
+  test('clearing and toggling invalidate in-flight executions', () async {
+    await store.setEnabled(true);
+    final beforeClear = (await store.beginExecution())!;
+    await store.clear();
+    final beforeToggle = (await store.beginExecution())!;
+    await store.setEnabled(false);
+    await store.setEnabled(true);
+    final entry = UpscaleLogEntryGlitch(
+      time: DateTime.utc(2026, 2, 3),
+      mode: 1,
+      backend: 'native',
+      elapsed: const Duration(milliseconds: 10),
+    );
+
+    await store.record(entry, generation: beforeClear);
+    await store.record(entry, generation: beforeToggle);
+    expect(store.entries, isEmpty);
+
+    await store.record(entry, generation: await store.beginExecution());
+    expect(store.entries, [entry]);
+  });
 }

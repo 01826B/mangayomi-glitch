@@ -50,8 +50,8 @@ void main() {
   for (final language in ['ko', 'en']) {
     final ko = language == 'ko';
     final common = ko
-        ? ['미리 처리', '표시', '저장공간']
-        : ['Ahead of reading', 'Display', 'Storage'];
+        ? ['모델 및 기록', '미리 처리', '표시', '저장공간']
+        : ['Models and activity', 'Ahead of reading', 'Display', 'Storage'];
 
     testWidgets('this device shows only its own options in $language', (
       tester,
@@ -67,8 +67,14 @@ void main() {
       expect(_groups(tester), [null, ko ? '이 기기' : 'This device', ...common]);
       for (final row
           in ko
-              ? ['처리 장치', '모델', '업스케일 최대 픽셀', '모델 다운로드']
-              : ['Run on', 'Model', 'Upscale pixel limit', 'Model downloads']) {
+              ? ['처리 장치', '모델', '업스케일 최대 픽셀', '업스케일 모델 관리', '모델 로그']
+              : [
+                  'Run on',
+                  'Model',
+                  'Upscale pixel limit',
+                  'Manage upscale models',
+                  'Model log',
+                ]) {
         expect(find.text(row), findsOneWidget, reason: row);
       }
       expect(find.byType(RemoteUpscaleOptionTilesGlitch), findsNothing);
@@ -105,7 +111,11 @@ void main() {
         // One model picker only, and no device-only rows.
         expect(find.text(ko ? '업스케일 모델' : 'Upscale model'), findsNothing);
         expect(find.text(ko ? '리더 설정과 같음' : 'Same as reader'), findsNothing);
-        expect(find.text(ko ? '모델 다운로드' : 'Model downloads'), findsNothing);
+        expect(
+          find.text(ko ? '업스케일 모델 관리' : 'Manage upscale models'),
+          findsOneWidget,
+        );
+        expect(find.text(ko ? '모델 로그' : 'Model log'), findsOneWidget);
         expect(find.text('Real-CUGAN'), findsOneWidget);
         // Server values open on their own page.
         expect(find.byType(AssistantServerSettingsGlitch), findsNothing);
@@ -125,32 +135,40 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(_groups(tester), [null, 'Ahead of reading', 'Display', 'Storage']);
-    expect(find.text('Model'), findsNothing);
-    expect(find.text('Upscale pixel limit'), findsNothing);
-  });
-
-  testWidgets('off keeps the model downloads for a series that upscales', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _page(
-        'en',
-        MangaUpscaleModeGlitch.off,
-        const RemoteUpscaleConfigGlitch(url: 'http://s'),
-      ),
-    );
-    await tester.pumpAndSettle();
     expect(_groups(tester), [
       null,
-      'This device',
+      'Models and activity',
       'Ahead of reading',
       'Display',
       'Storage',
     ]);
     expect(find.text('Model'), findsNothing);
-    expect(find.text('Model downloads'), findsOneWidget);
+    expect(find.text('Upscale pixel limit'), findsNothing);
   });
+
+  testWidgets(
+    'off keeps model management available for a series that upscales',
+    (tester) async {
+      await tester.pumpWidget(
+        _page(
+          'en',
+          MangaUpscaleModeGlitch.off,
+          const RemoteUpscaleConfigGlitch(url: 'http://s'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_groups(tester), [
+        null,
+        'This device',
+        'Models and activity',
+        'Ahead of reading',
+        'Display',
+        'Storage',
+      ]);
+      expect(find.text('Model'), findsNothing);
+      expect(find.text('Manage upscale models'), findsOneWidget);
+    },
+  );
 
   testWidgets('the Glitch Assistant without a server links to its connection', (
     tester,
@@ -164,7 +182,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Connect Glitch Assistant'), findsOneWidget);
-    expect(_groups(tester), [null, 'Ahead of reading', 'Display', 'Storage']);
+    expect(_groups(tester), [
+      null,
+      'Models and activity',
+      'Ahead of reading',
+      'Display',
+      'Storage',
+    ]);
     expect(find.text('JaNai'), findsOneWidget);
   });
 }
