@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/services/extension_upscale_glitch.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 import 'package:shiori/shiori.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_model_choice_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 
 class ExtensionUpscaleTileGlitch<T extends Enum> extends ConsumerWidget {
   const ExtensionUpscaleTileGlitch({
@@ -19,6 +21,10 @@ class ExtensionUpscaleTileGlitch<T extends Enum> extends ConsumerWidget {
   provider;
   final List<T> choices;
   final String Function(T mode, bool ko) label;
+
+  String? subtitle(T mode, bool ko) => mode is MangaUpscaleModeGlitch
+      ? mangaUpscaleModelSubtitleGlitch(mode, ko)
+      : null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +43,11 @@ class ExtensionUpscaleTileGlitch<T extends Enum> extends ConsumerWidget {
             '${label(mode, ko)} (${ko ? '저장된 설정' : 'Saved setting'})',
           ),
         for (final option in choices)
-          ShioriChoice(option.name, label(option, ko)),
+          ShioriChoice(
+            option.name,
+            label(option, ko),
+            subtitle: subtitle(option, ko),
+          ),
       ],
       onChanged: !setting.hasValue
           ? null

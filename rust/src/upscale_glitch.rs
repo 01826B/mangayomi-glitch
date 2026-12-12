@@ -137,12 +137,14 @@ fn upscale(
     anyhow::ensure!(opaque, "transparent image");
     let image = image.into_rgb8();
     let grayscale =
-        (mode == 3 || mode == 4) && image.pixels().all(|p| p[0] == p[1] && p[1] == p[2]);
+        matches!(mode, 3 | 4 | 10) && image.pixels().all(|p| p[0] == p[1] && p[1] == p[2]);
     if interrupted(generation) {
         return Ok(false);
     }
     #[cfg(glitch_gpu)]
-    let accelerated = if matches!(mode, 1 | 3 | 4 | 8) {
+    let accelerated = if cfg!(target_os = "ios") && !matches!(mode, 9 | 10 | 11) {
+        None
+    } else if matches!(mode, 1 | 3 | 4 | 8 | 9 | 10 | 11) {
         gpu::upscale(&image, mode, models, || interrupted(generation))
     } else {
         None
@@ -154,7 +156,9 @@ fn upscale(
     }
     let output = match accelerated {
         Some(output) => output,
-        None if matches!(mode, 3 | 4 | 8) => anyhow::bail!("GPU model unavailable"),
+        None if matches!(mode, 3 | 4 | 8 | 9 | 10 | 11) => {
+            anyhow::bail!("GPU model unavailable")
+        }
         None => match upscale_cpu(&image, generation, mode, models)? {
             Some(output) => output,
             None => return Ok(false),

@@ -5,6 +5,7 @@ import 'package:archive/archive_io.dart';
 import 'package:convert/convert.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/utils/log/logger.dart';
 import 'package:path_provider/path_provider.dart';
@@ -18,6 +19,7 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
     this.baseUrl =
         'https://codeflation.com/api/v4/projects/357/packages/generic/reader-models/$upscaleModelRevisionGlitch',
     Map<String, dynamic>? catalog,
+    this.assets,
   }) : platform =
            platform ??
            (Platform.isAndroid
@@ -32,6 +34,10 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
   final String platform;
   final String baseUrl;
   final Map<String, dynamic> catalog;
+
+  /// The bundle the app ships bundled models from; tests can substitute one.
+  final AssetBundle? assets;
+  AssetBundle get _assets => assets ?? rootBundle;
   final installedModes = <int>{};
   final preparing = <int>{};
   final progress = <int, double>{};
@@ -46,18 +52,39 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
 
   String get _bundlePlatform => platform == 'android' ? 'desktop' : platform;
 
-  String bundleName(int mode) => catalog.containsKey('$platform-$mode')
-      ? '$platform-$mode'
-      : '$_bundlePlatform-$mode';
+  /// The Flutter asset that carries [mode], when the catalog bundles it.
+  String? assetPathFor(int mode) {
+    final entry = catalog[bundleName(mode)];
+    if (entry is Map) {
+      final asset = entry['asset'];
+      if (asset is String && asset.trim().isNotEmpty) return asset;
+    }
+    return null;
+  }
+
+  /// Whether [mode] ships with the app instead of a server download.
+  bool isBundled(int mode) => assetPathFor(mode) != null;
+
+  String bundleName(int mode) {
+    final own = '$platform-$mode';
+    if (catalog.containsKey(own)) return own;
+    final fallback = '$_bundlePlatform-$mode';
+    if (catalog.containsKey(fallback)) return fallback;
+    final shared = 'shared-$mode';
+    return catalog.containsKey(shared) ? shared : fallback;
+  }
 
   Map<String, dynamic> spec(int mode) =>
       Map<String, dynamic>.from(catalog[bundleName(mode)] as Map);
-  int sizeFor(int mode, {bool installed = false}) => installed
-      ? (spec(mode)['files'] as Map).values.fold<int>(
-          0,
-          (sum, file) => sum + (file['size'] as int),
-        )
-      : spec(mode)['size'] as int;
+  int sizeFor(int mode, {bool installed = false}) {
+    final metadata = spec(mode);
+    final files = metadata['files'] as Map;
+    final size = metadata['size'];
+    return !installed && size is int
+        ? size
+        : files.values.fold<int>(0, (sum, file) => sum + (file['size'] as int));
+  }
+
   void _changed() {
     revision++;
     notifyListeners();
@@ -74,7 +101,7 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
       '${(await directory()).path}/glitch_models/$upscaleModelRevisionGlitch/$platform',
     );
     await _root!.create(recursive: true);
-    for (final mode in [1, 2, 3, 4, 8, 20, 21]) {
+    for (final mode in [1, 2, 3, 4, 8, 9, 10, 11, 20, 21]) {
       if (!catalog.containsKey(bundleName(mode))) {
         final stale = Directory('${_root!.path}/$mode');
         if (await stale.exists()) await stale.delete(recursive: true);
@@ -170,50 +197,70 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
       return;
     }
     final metadata = spec(mode);
+    final asset = assetPathFor(mode);
     final file = File('${_root!.path}/$mode.zip.part');
     final staged = Directory('${_root!.path}/$mode.part');
     final target = Directory('${_root!.path}/$mode');
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 30);
-    _clients[mode] = client;
+    HttpClient? client;
+    RandomAccessFile? output;
     _cancelled.remove(mode);
     progress[mode] = 0;
     _changed();
-    IOSink? sink;
-    var stage = 'download';
+    var stage = asset == null ? 'download' : 'asset';
     try {
-      final request = await client.getUrl(
-        Uri.parse('$baseUrl/${bundleName(mode)}.zip'),
-      );
-      final response = await request.close().timeout(
-        const Duration(seconds: 30),
-      );
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('HTTP ${response.statusCode}');
-      }
-      sink = file.openWrite();
-      sink.done.ignore();
       var size = 0;
-      await for (final bytes in response.timeout(const Duration(seconds: 30))) {
+      if (asset == null) {
+        final total = metadata['size'] as int;
+        client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+        _clients[mode] = client;
+        final request = await client.getUrl(
+          Uri.parse('$baseUrl/${bundleName(mode)}.zip'),
+        );
+        final response = await request.close().timeout(
+          const Duration(seconds: 30),
+        );
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException('HTTP ${response.statusCode}');
+        }
+        output = await file.open(mode: FileMode.write);
+        await for (final bytes in response.timeout(
+          const Duration(seconds: 30),
+        )) {
+          if (_cancelled.contains(mode)) throw StateError('Cancelled');
+          size += bytes.length;
+          if (size > total) {
+            throw const FormatException('Model size');
+          }
+          await output.writeFrom(bytes);
+          final next = size / total;
+          if (next - progress[mode]! >= 0.01) {
+            progress[mode] = next;
+            _changed();
+          }
+        }
+        await output.close();
+        output = null;
+      } else {
+        final data = await _assets.load(asset);
         if (_cancelled.contains(mode)) throw StateError('Cancelled');
-        size += bytes.length;
-        if (size > (metadata['size'] as int)) {
-          throw const FormatException('Model size');
-        }
-        sink.add(bytes);
-        await sink.flush();
-        final next = size / (metadata['size'] as int);
-        if (next - progress[mode]! >= 0.01) {
-          progress[mode] = next;
-          _changed();
-        }
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        if (bytes.isEmpty) throw const FormatException('Model asset');
+        size = bytes.length;
+        await file.writeAsBytes(bytes, flush: true);
+        if (_cancelled.contains(mode)) throw StateError('Cancelled');
+        progress[mode] = 1;
+        _changed();
       }
-      await sink.close();
-      sink = null;
       stage = 'verify';
-      if (size != metadata['size'] ||
-          (await sha256.bind(file.openRead()).first).toString() !=
-              metadata['sha256']) {
+      final expectedSize = metadata['size'];
+      final expectedHash = metadata['sha256'];
+      if ((expectedSize is int && size != expectedSize) ||
+          (expectedHash is String &&
+              (await sha256.bind(file.openRead()).first).toString() !=
+                  expectedHash)) {
         throw const FormatException('Model checksum');
       }
       stage = 'extract';
@@ -239,9 +286,9 @@ class UpscaleModelStoreGlitch extends ChangeNotifier {
       rethrow;
     } finally {
       try {
-        await sink?.close();
+        await output?.close();
       } catch (_) {}
-      client.close(force: true);
+      client?.close(force: true);
       try {
         if (await file.exists()) await file.delete();
       } catch (_) {}

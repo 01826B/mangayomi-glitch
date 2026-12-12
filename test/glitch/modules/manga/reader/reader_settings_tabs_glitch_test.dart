@@ -13,6 +13,12 @@ import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_settings_modal.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/widgets/reader_settings_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_prefetch_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/translate_prefetch_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_options_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_limit_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/upscale_cache_tile_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _Paths extends PathProviderPlatform {
@@ -93,6 +99,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MangaReaderSettingsGlitch), findsWidgets);
     expect(find.byType(MangaUpscaleTileGlitch), findsWidgets);
+    final link = tester.widget<GlitchSettingsLinkRowGlitch>(
+      find.byType(GlitchSettingsLinkRowGlitch).first,
+    );
+    expect(link.section, 'upscale-manga');
+    expect(link.title, '업스케일 설정');
+    expect(find.text('업스케일 설정'), findsWidgets);
+    for (final removed in [
+      UpscalePrefetchAmountTileGlitch,
+      UpscaleMaxPixelsTileGlitch,
+      UpscaleOptionTileGlitch,
+      UpscaleCacheTileGlitch,
+      TranslatePrefetchAmountTileGlitch,
+    ]) {
+      expect(find.byType(removed), findsNothing, reason: '$removed');
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

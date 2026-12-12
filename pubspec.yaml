@@ -170,6 +170,7 @@ flutter:
   assets:
     - assets/
     # GLITCH
+    - assets/upscale_models_glitch/
     - path: assets/desktop_update_glitch/desktop_update_glitch.sh
       platforms: [macos]
     - path: assets/desktop_update_glitch/desktop_update_glitch.ps1

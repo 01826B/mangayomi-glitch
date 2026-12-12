@@ -1,5 +1,6 @@
 // GLITCH
 import 'package:mangayomi/glitch/modules/more/settings/model_settings_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/upscale_log_screen_glitch.dart';
 import 'package:mangayomi/glitch/modules/main_view/menu_always_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/more/settings/exit_sources_screen_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/more/settings/wireguard_screen_glitch.dart'; // GLITCH
@@ -279,6 +280,10 @@ class RouterNotifier extends ChangeNotifier {
     _genericRoute(name: "glitch", child: const GlitchSettingsScreen()),
     // GLITCH
     _genericRoute(name: "glitchModels", child: const ModelSettingsScreenGlitch()),
+    _genericRoute(
+      name: "glitchUpscaleLog",
+      child: const UpscaleLogScreenGlitch(),
+    ),
     _genericRoute(name: "glitchLiveSync", child: const LiveSyncScreenGlitch()),
     _genericRoute<String>(name: "glitchSection", builder: (id) => GlitchSectionScreenGlitch(id)), // GLITCH
     _genericRoute(name: "glitchAssistant", child: const GlitchAssistantScreen()), // GLITCH

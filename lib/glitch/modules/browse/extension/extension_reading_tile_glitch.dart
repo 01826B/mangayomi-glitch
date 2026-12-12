@@ -35,6 +35,13 @@ class ExtensionReadingTileGlitch extends ConsumerWidget {
       children: [
         const Divider(),
         ShioriSettingsGroup(
+          footer:
+              source.itemType == ItemType.manga ||
+                  source.itemType == ItemType.anime
+              ? (ko
+                    ? '작품별 설정이 있으면 그것이 우선합니다.'
+                    : 'A series setting overrides this.')
+              : null,
           children: [
             if (source.itemType == ItemType.manga)
               ShioriValueRow<int>(
@@ -67,8 +74,8 @@ class ExtensionReadingTileGlitch extends ConsumerWidget {
                 sourceId: source.id!,
                 provider: extensionMangaUpscaleProviderGlitch,
                 choices: [
-                  ...ref.watch(availableMangaUpscaleModesProviderGlitch),
-                  MangaUpscaleModeGlitch.remote,
+                  MangaUpscaleModeGlitch.off,
+                  ...ref.watch(upscaleModelChoicesProviderGlitch),
                 ],
                 label: (mode, ko) => mode.label(ko),
               )

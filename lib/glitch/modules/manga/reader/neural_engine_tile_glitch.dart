@@ -85,7 +85,13 @@ class NpuPrepareTileGlitch extends ConsumerWidget {
           final confirmed = await showShioriConfirm(
             context,
             title: ko ? '$unit 준비 삭제' : 'Delete $unit preparation',
-            message: ko ? '$unit 파일을 삭제합니다.' : 'Deletes the $unit files.',
+            message: NeuralEngineGlitch.platform
+                ? (ko
+                      ? '$unit 파일을 삭제합니다. $unit 업스케일과 기기 글자 인식을 쓸 수 없게 됩니다.'
+                      : 'Deletes the $unit files. $unit upscaling and on-device text recognition stop working.')
+                : (ko
+                      ? '$unit 파일을 삭제합니다. 기기 글자 인식을 쓸 수 없게 됩니다.'
+                      : 'Deletes the $unit files. On-device text recognition stops working.'),
             confirmLabel: context.l10n.delete,
             cancelLabel: context.l10n.cancel,
             destructive: true,

@@ -11,12 +11,8 @@ import 'package:mangayomi/glitch/providers/chrome_options_glitch.dart';
 import 'package:mangayomi/glitch/utils/duo_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/fit_resize_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_prefetch_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/translate_prefetch_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_options_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_limit_glitch.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_cache_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/page_translate_overlay_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/reader_keys_tile_glitch.dart';
 
 class MangaReaderSettingsGlitch extends StatelessWidget {
@@ -44,23 +40,25 @@ class MangaReaderSettingsGlitch extends StatelessWidget {
               title: ko ? '업스케일' : 'Upscale',
               children: [
                 MangaUpscaleTileGlitch(mangaId: mangaId),
-                const UpscalePrefetchAmountTileGlitch(),
-                const UpscaleMaxPixelsTileGlitch(),
-                const UpscaleOptionTileGlitch(UpscaleOptionGlitch.label),
-                const UpscaleOptionTileGlitch(UpscaleOptionGlitch.queue),
-                const UpscaleCacheTileGlitch(),
+                GlitchSettingsLinkRowGlitch(
+                  section: 'upscale-manga',
+                  title: ko ? '업스케일 설정' : 'Upscale settings',
+                  subtitle: ko ? '모든 작품에 적용' : 'For every series',
+                  icon: Symbols.tune_rounded,
+                ),
               ],
             ),
             ShioriSettingsGroup(
               title: ko ? '번역' : 'Translation',
               children: [
-                PageTranslateTilesGlitch(mangaId: mangaId),
-                TranslationSummaryTileGlitch(
-                  chapter: chapter,
-                  page: page,
-                  novel: false,
+                PageTranslateTilesGlitch(
+                  mangaId: mangaId,
+                  summary: TranslationSummaryTileGlitch(
+                    chapter: chapter,
+                    page: page,
+                    novel: false,
+                  ),
                 ),
-                const TranslatePrefetchAmountTileGlitch(),
               ],
             ),
             ShioriSettingsGroup(

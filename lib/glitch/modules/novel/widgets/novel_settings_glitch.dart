@@ -32,11 +32,14 @@ class NovelReaderSettingsGlitch extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const NovelDefaultsTilesGlitch(),
-          PageTranslateTilesGlitch(mangaId: mangaId, novel: true),
-          TranslationSummaryTileGlitch(
-            chapter: chapter,
-            page: page,
+          PageTranslateTilesGlitch(
+            mangaId: mangaId,
             novel: true,
+            summary: TranslationSummaryTileGlitch(
+              chapter: chapter,
+              page: page,
+              novel: true,
+            ),
           ),
           if (DuoGlitch.current)
             const ChromeOptionTileGlitch(ChromeOptionGlitch.duoReaderRail),

@@ -10,14 +10,35 @@ import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
 
-class AiApiScreenGlitch extends ConsumerStatefulWidget {
+/// Every AI service this device connects to directly, on one page (settings
+/// search opens it). Glitch › Translation shows the chosen service only.
+class AiApiScreenGlitch extends StatelessWidget {
   const AiApiScreenGlitch({super.key});
 
   @override
-  ConsumerState<AiApiScreenGlitch> createState() => _AiApiScreenGlitchState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('AI API')),
+    body: ListView(
+      padding: pageInsets(context),
+      children: const [AiApiSettingsGlitch()],
+    ),
+  );
 }
 
-class _AiApiScreenGlitchState extends ConsumerState<AiApiScreenGlitch> {
+/// The settings of the AI services this device connects to directly, as
+/// groups. With [provider], one group for that service with the translation
+/// rows (output limit and instructions) in it.
+class AiApiSettingsGlitch extends ConsumerStatefulWidget {
+  const AiApiSettingsGlitch({super.key, this.provider});
+
+  final String? provider;
+
+  @override
+  ConsumerState<AiApiSettingsGlitch> createState() =>
+      _AiApiSettingsGlitchState();
+}
+
+class _AiApiSettingsGlitchState extends ConsumerState<AiApiSettingsGlitch> {
   final _keys = <String, String>{};
   final _busy = <String>{};
 
@@ -171,143 +192,150 @@ class _AiApiScreenGlitchState extends ConsumerState<AiApiScreenGlitch> {
     final ko = context.koGlitch;
     final state = ref.watch(aiApiProviderGlitch);
     final setting = state.asData?.value ?? const AiApiSettingGlitch();
-    return Scaffold(
-      appBar: AppBar(title: const Text('AI API')),
-      body: ListView(
-        padding: pageInsets(context),
-        children: [
-          for (final provider in aiApiProvidersGlitch)
-            ShioriSettingsGroup(
-              title: _name(provider),
-              children: [
-                if (provider == aiApiCompatibleGlitch)
-                  ShioriSettingRow(
-                    title: ko ? '서버 주소' : 'Server address',
-                    icon: Symbols.dns_rounded,
-                    subtitle: setting.compatibleUrl.isEmpty
-                        ? '—'
-                        : setting.compatibleUrl,
-                    enabled: state.hasValue,
-                    onTap: () async {
-                      final value = await _edit(
-                        ko ? '서버 주소' : 'Server address',
-                        setting.compatibleUrl,
-                      );
-                      if (value == null || !mounted) return;
-                      final url = aiApiCompatibleUrlGlitch(value);
-                      if (url == null && value.trim().isNotEmpty) {
-                        botToast(
-                          ko
-                              ? '서버 주소가 올바르지 않습니다.'
-                              : 'The server address is not valid.',
-                        );
-                        return;
-                      }
-                      await _save(
-                        setting.copyWith(compatibleUrl: url?.toString() ?? ''),
-                      );
-                    },
-                  ),
-                ShioriSettingRow(
-                  title: ko ? 'API 키' : 'API key',
-                  icon: Symbols.key_rounded,
-                  subtitle: (_keys[provider] ?? '').isEmpty ? '—' : '••••••',
-                  enabled: _keys.containsKey(provider),
-                  onTap: () async {
-                    final value = await _edit(
-                      ko
-                          ? '${_name(provider)} API 키'
-                          : '${_name(provider)} API key',
-                      _keys[provider] ?? '',
-                      secret: true,
-                    );
-                    if (value == null || !mounted) return;
-                    try {
-                      await AiApiKeysGlitch.write(provider, value.trim());
-                      if (mounted) {
-                        setState(() => _keys[provider] = value.trim());
-                      }
-                    } catch (_) {
-                      if (context.mounted) toastSaveFailedGlitch(context);
-                    }
-                  },
-                ),
-                ShioriSettingRow(
-                  title: ko ? '모델' : 'Model',
-                  icon: Symbols.model_training_rounded,
-                  subtitle: setting.model(provider).isEmpty
-                      ? '—'
-                      : setting.model(provider),
-                  enabled: state.hasValue && !_busy.contains(provider),
-                  onTap: () => _pickModel(provider, setting),
-                ),
-              ],
-            ),
-          ShioriSettingsGroup(
-            title: ko ? '번역' : 'Translation',
-            children: [
-              ShioriSettingRow(
-                title: ko ? '출력 한도' : 'Output limit',
-                icon: Symbols.straighten_rounded,
-                subtitle: ko
-                    ? '${setting.outputTokens} 토큰'
-                    : '${setting.outputTokens} tokens',
-                enabled: state.hasValue,
-                onTap: () async {
-                  final value = await _edit(
-                    ko ? '출력 한도 (토큰)' : 'Output limit (tokens)',
-                    '${setting.outputTokens}',
-                    number: true,
-                    reset: '$aiApiDefaultOutputTokensGlitch',
-                  );
-                  if (value == null || !mounted) return;
-                  final tokens = int.tryParse(value.trim());
-                  if (!validAiApiOutputTokensGlitch(tokens)) {
-                    botToast(
-                      ko
-                          ? '출력 한도는 $aiApiMinOutputTokensGlitch~$aiApiMaxOutputTokensGlitch 사이의 정수입니다.'
-                          : 'The output limit is a whole number from $aiApiMinOutputTokensGlitch to $aiApiMaxOutputTokensGlitch.',
-                    );
-                    return;
-                  }
-                  await _save(setting.copyWith(outputTokens: tokens));
-                },
-              ),
-              for (final (title, current, reset, apply) in [
-                (
-                  ko ? '만화 지침' : 'Manga instructions',
-                  setting.mangaInstructions,
-                  aiApiDefaultMangaInstructionsGlitch,
-                  (String v) => setting.copyWith(mangaInstructions: v),
-                ),
-                (
-                  ko ? '소설 지침' : 'Novel instructions',
-                  setting.novelInstructions,
-                  aiApiDefaultNovelInstructionsGlitch,
-                  (String v) => setting.copyWith(novelInstructions: v),
-                ),
-              ])
-                ShioriSettingRow(
-                  title: title,
-                  subtitle: current.trim().isEmpty
-                      ? (ko ? '추가 지침 없음' : 'No extra instructions')
-                      : current,
-                  enabled: state.hasValue,
-                  onTap: () async {
-                    final value = await _edit(
-                      title,
-                      current,
-                      multiline: true,
-                      reset: reset,
-                    );
-                    if (value == null || !mounted) return;
-                    await _save(apply(value));
-                  },
-                ),
-            ],
-          ),
-        ],
+    List<Widget> providerRows(String provider) => [
+      if (provider == aiApiCompatibleGlitch)
+        ShioriSettingRow(
+          title: ko ? '서버 주소' : 'Server address',
+          icon: Symbols.dns_rounded,
+          subtitle: setting.compatibleUrl.isEmpty ? '—' : setting.compatibleUrl,
+          enabled: state.hasValue,
+          onTap: () async {
+            final value = await _edit(
+              ko ? '서버 주소' : 'Server address',
+              setting.compatibleUrl,
+            );
+            if (value == null || !mounted) return;
+            final url = aiApiCompatibleUrlGlitch(value);
+            if (url == null && value.trim().isNotEmpty) {
+              botToast(
+                ko ? '서버 주소가 올바르지 않습니다.' : 'The server address is not valid.',
+              );
+              return;
+            }
+            await _save(setting.copyWith(compatibleUrl: url?.toString() ?? ''));
+          },
+        ),
+      ShioriSettingRow(
+        title: ko ? 'API 키' : 'API key',
+        icon: Symbols.key_rounded,
+        subtitle: (_keys[provider] ?? '').isEmpty ? '—' : '••••••',
+        enabled: _keys.containsKey(provider),
+        onTap: () async {
+          final value = await _edit(
+            ko ? '${_name(provider)} API 키' : '${_name(provider)} API key',
+            _keys[provider] ?? '',
+            secret: true,
+          );
+          if (value == null || !mounted) return;
+          try {
+            await AiApiKeysGlitch.write(provider, value.trim());
+            if (mounted) {
+              setState(() => _keys[provider] = value.trim());
+            }
+          } catch (_) {
+            if (context.mounted) toastSaveFailedGlitch(context);
+          }
+        },
       ),
+      ShioriSettingRow(
+        title: ko ? '모델' : 'Model',
+        icon: Symbols.model_training_rounded,
+        subtitle: setting.model(provider).isEmpty
+            ? '—'
+            : setting.model(provider),
+        enabled: state.hasValue && !_busy.contains(provider),
+        onTap: () => _pickModel(provider, setting),
+      ),
+    ];
+    final translationRows = <Widget>[
+      ShioriSettingRow(
+        title: ko ? '출력 한도' : 'Output limit',
+        icon: Symbols.straighten_rounded,
+        subtitle: ko
+            ? '${setting.outputTokens} 토큰'
+            : '${setting.outputTokens} tokens',
+        enabled: state.hasValue,
+        onTap: () async {
+          final value = await _edit(
+            ko ? '출력 한도 (토큰)' : 'Output limit (tokens)',
+            '${setting.outputTokens}',
+            number: true,
+            reset: '$aiApiDefaultOutputTokensGlitch',
+          );
+          if (value == null || !mounted) return;
+          final tokens = int.tryParse(value.trim());
+          if (!validAiApiOutputTokensGlitch(tokens)) {
+            botToast(
+              ko
+                  ? '출력 한도는 $aiApiMinOutputTokensGlitch~$aiApiMaxOutputTokensGlitch 사이의 정수입니다.'
+                  : 'The output limit is a whole number from $aiApiMinOutputTokensGlitch to $aiApiMaxOutputTokensGlitch.',
+            );
+            return;
+          }
+          await _save(setting.copyWith(outputTokens: tokens));
+        },
+      ),
+      for (final (title, current, reset, apply) in [
+        (
+          ko ? '만화 지침' : 'Manga instructions',
+          setting.mangaInstructions,
+          aiApiDefaultMangaInstructionsGlitch,
+          (String v) => setting.copyWith(mangaInstructions: v),
+        ),
+        (
+          ko ? '소설 지침' : 'Novel instructions',
+          setting.novelInstructions,
+          aiApiDefaultNovelInstructionsGlitch,
+          (String v) => setting.copyWith(novelInstructions: v),
+        ),
+      ])
+        ShioriSettingRow(
+          title: title,
+          subtitle: current.trim().isEmpty
+              ? (ko ? '추가 지침 없음' : 'No extra instructions')
+              : current,
+          enabled: state.hasValue,
+          onTap: () async {
+            final value = await _edit(
+              title,
+              current,
+              multiline: true,
+              reset: reset,
+            );
+            if (value == null || !mounted) return;
+            await _save(apply(value));
+          },
+        ),
+    ];
+    final only = widget.provider;
+    if (only != null) {
+      return ShioriSettingsGroup(
+        title: _name(only),
+        footer: ko
+            ? '이 기기에 저장되며, 이 기기가 ${_name(only)}에 바로 연결합니다.'
+            : 'Saved on this device, which connects to ${_name(only)} directly.',
+        children: [...providerRows(only), ...translationRows],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final provider in aiApiProvidersGlitch)
+          ShioriSettingsGroup(
+            title: _name(provider),
+            footer: provider == aiApiProvidersGlitch.first
+                ? (ko
+                      ? '이 기기에서 직접 연결하는 설정입니다. 번역 수단이 OpenAI, Claude, OpenAI 호환일 때 그 서비스의 설정을 씁니다.'
+                      : "This device's own connection. Used when Translator is set to OpenAI, Claude or OpenAI compatible.")
+                : null,
+            children: providerRows(provider),
+          ),
+        ShioriSettingsGroup(
+          title: ko ? '번역' : 'Translation',
+          children: translationRows,
+        ),
+      ],
     );
   }
 }

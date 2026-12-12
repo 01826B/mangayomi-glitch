@@ -12,6 +12,7 @@ import 'fake_assistant_token_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_budget_glitch.dart';
 import 'package:mangayomi/glitch/providers/neural_engine_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/upscale_engine_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/upscale_log_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_prefetch_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_limit_glitch.dart';
@@ -201,6 +202,43 @@ void main() {
   tearDownAll(
     () => NeuralEngineGlitch.platform = Platform.isIOS || Platform.isMacOS,
   );
+
+  test('logs model results once and skips cached output', () async {
+    final dir = Directory.systemTemp.createTempSync('upscale-engine-log');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final store = UpscaleLogStoreGlitch(directory: () async => dir);
+    addTearDown(store.dispose);
+    await store.setEnabled(true);
+    final source = File('${dir.path}/source')..writeAsBytesSync([1, 2, 3]);
+    final engine = UpscaleEngineGlitch(
+      directory: () async => dir,
+      modelDirectory: (mode) async => mode == 1 ? 'test-models' : null,
+      process: _copy,
+      remoteConfig: () async => const RemoteUpscaleConfigGlitch(),
+      cancelNative: _cancel,
+      pauseNative: (_) {},
+      logStore: store,
+    );
+
+    final completed = Completer<void>();
+    store.addListener(() {
+      if (!completed.isCompleted && store.entries.length >= 2) {
+        completed.complete();
+      }
+    });
+    final output = await engine.run(UpscaleJobGlitch(), source.path, 1);
+    expect(output, isNotNull);
+    expect(await engine.run(UpscaleJobGlitch(), source.path, 1), output);
+    expect(await engine.run(UpscaleJobGlitch(), source.path, 3), isNull);
+    await completed.future.timeout(const Duration(seconds: 5));
+
+    final results = [
+      for (final entry in store.entries)
+        (entry.mode, entry.backend, entry.failure),
+    ];
+    expect(results, [(3, 'native', 'model_missing'), (1, 'native', null)]);
+  });
+
   for (final jump in [false, true]) {
     test(jump ? 'new visible page bypasses old background preparation' : 'slow current-page preparation cannot be overtaken and inference stays parallel', () async {
       final dir = Directory.systemTemp.createTempSync('ordered-remote');
@@ -1104,52 +1142,52 @@ void main() {
     },
   );
 
-  test(
-    'the remote model option replaces the reader mode on the server',
-    () async {
-      final directory = Directory.systemTemp.createTempSync(
-        'upscale-remote-model',
-      );
-      addTearDown(() => directory.deleteSync(recursive: true));
-      const config = RemoteUpscaleConfigGlitch(
-        enabled: true,
-        url: 'http://10.0.0.5:8787',
-        mode: 5,
-      );
-      final engine = UpscaleEngineGlitch(
-        modelDirectory: (_) async => "test-models",
-        serverLimit: RemoteUpscaleServerLimitGlitch(fetch: (_, _) async => 10),
-        directory: () async => directory,
-        process: _neverLocal,
-        cancelNative: _cancel,
-        pauseNative: (_) {},
-        remoteProcess: _remoteMode,
-        remoteConfig: () async => config,
-        remoteSnapshot: () => config,
-        remoteActive: () => config.active,
-      );
-      final source = File('${directory.path}/page.png')..writeAsBytesSync([6]);
-      final result = await engine.run(UpscaleJobGlitch(), source.path, 3);
-      expect(result!.split('/').last, startsWith('r5-'));
-      expect(File('${source.path}.mode').readAsStringSync(), '5');
-      expect(result, endsWith('-mangajanai-1200p.png'));
-      final restarted = UpscaleEngineGlitch(
-        modelDirectory: (_) async => "test-models",
-        serverLimit: RemoteUpscaleServerLimitGlitch(fetch: (_, _) async => 10),
-        directory: () async => directory,
-        process: _neverLocal,
-        cancelNative: _cancel,
-        pauseNative: (_) {},
-        remoteProcess: _remoteDown,
-        remoteConfig: () async => config,
-        remoteSnapshot: () => config,
-        remoteActive: () => true,
-      );
-      expect(await restarted.run(UpscaleJobGlitch(), source.path, 3), result);
+  test('the server model serves the Glitch Assistant choice and a picked model wins', () async {
+    final directory = Directory.systemTemp.createTempSync(
+      'upscale-remote-model',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    const config = RemoteUpscaleConfigGlitch(
+      enabled: true,
+      url: 'http://10.0.0.5:8787',
+      mode: 5,
+    );
+    final engine = UpscaleEngineGlitch(
+      modelDirectory: (_) async => "test-models",
+      serverLimit: RemoteUpscaleServerLimitGlitch(fetch: (_, _) async => 10),
+      directory: () async => directory,
+      process: _neverLocal,
+      cancelNative: _cancel,
+      pauseNative: (_) {},
+      remoteProcess: _remoteMode,
+      remoteConfig: () async => config,
+      remoteSnapshot: () => config,
+      remoteActive: () => config.active,
+    );
+    final source = File('${directory.path}/page.png')..writeAsBytesSync([6]);
+    final result = await engine.run(UpscaleJobGlitch(), source.path, -1);
+    expect(result!.split('/').last, startsWith('r5-'));
+    expect(File('${source.path}.mode').readAsStringSync(), '5');
+    expect(result, endsWith('-mangajanai-1200p.png'));
+    final restarted = UpscaleEngineGlitch(
+      modelDirectory: (_) async => "test-models",
+      serverLimit: RemoteUpscaleServerLimitGlitch(fetch: (_, _) async => 10),
+      directory: () async => directory,
+      process: _neverLocal,
+      cancelNative: _cancel,
+      pauseNative: (_) {},
+      remoteProcess: _remoteDown,
+      remoteConfig: () async => config,
+      remoteSnapshot: () => config,
+      remoteActive: () => true,
+    );
+    expect(await restarted.run(UpscaleJobGlitch(), source.path, -1), result);
 
-      expect((await engine.cachedResult(source.path, 3))?.path, result);
-    },
-  );
+    expect((await engine.cachedResult(source.path, -1))?.path, result);
+    final picked = await engine.run(UpscaleJobGlitch(), source.path, 3);
+    expect(picked!.split('/').last, startsWith('r3-'));
+    expect(File('${source.path}.mode').readAsStringSync(), '3');
+  });
 
   test('JaNai retries after the server gains automatic mode support', () async {
     final directory = Directory.systemTemp.createTempSync(
@@ -1175,10 +1213,10 @@ void main() {
     );
     final source = File('${directory.path}/page.png')..writeAsBytesSync([6]);
     final first = UpscaleJobGlitch();
-    expect(await engine.run(first, source.path, 3), isNull);
+    expect(await engine.run(first, source.path, -1), isNull);
     expect(first.failure, 'unsupported');
     expect(
-      await engine.run(UpscaleJobGlitch(), source.path, 3),
+      await engine.run(UpscaleJobGlitch(), source.path, -1),
       endsWith('-mangajanai-1200p.png'),
     );
     expect(File('${source.path}.local').existsSync(), isFalse);

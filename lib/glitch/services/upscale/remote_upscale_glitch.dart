@@ -85,14 +85,20 @@ class RemoteUpscaleConfigGlitch {
       url.trim().isNotEmpty &&
       (enabled || mode == -1);
 
-  int modelFor(int mode) => mode != 0 && this.mode == 0 && mode != -1
+  /// The model the server runs for [mode], the requested upscale mode (a
+  /// series, an extension or the global choice). A model the server can run
+  /// is used as it is, so a series' model always applies. The legacy
+  /// "Glitch Assistant" choice (-1), Off and models only this device can run
+  /// use the server model stored here, JaNai when there is none.
+  int modelFor(int mode) =>
+      mode > 0 && !MangaUpscaleModeGlitch.fromNative(mode).localOnly
       ? mode
       : this.mode == 0
       ? 5
       : this.mode;
 
   MangaUpscaleModeGlitch modelOr(MangaUpscaleModeGlitch reader) =>
-      active && mode != 0 && !reader.localOnly
+      reader == MangaUpscaleModeGlitch.remote && active && mode != 0
       ? MangaUpscaleModeGlitch.fromNative(mode)
       : reader;
 

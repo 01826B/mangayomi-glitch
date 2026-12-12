@@ -49,6 +49,18 @@ class TestOverride extends MangaUpscaleOverrideGlitch {
       state = AsyncData(value);
 }
 
+class TestRemoteConfig extends RemoteUpscaleConfigNotifierGlitch {
+  TestRemoteConfig(this.config);
+  RemoteUpscaleConfigGlitch config;
+  @override
+  Future<RemoteUpscaleConfigGlitch> build() async => config;
+  @override
+  Future<void> set(RemoteUpscaleConfigGlitch value) async {
+    config = value;
+    state = AsyncData(value);
+  }
+}
+
 class TestExtensionUpscale
     extends ExtensionUpscaleSettingGlitch<MangaUpscaleModeGlitch> {
   TestExtensionUpscale() : super('unused', MangaUpscaleModeGlitch.values);
@@ -653,13 +665,39 @@ void main() {
         4,
         if (Platform.isIOS || Platform.isMacOS) 7,
         8,
+        if (Platform.isAndroid ||
+            Platform.isIOS ||
+            Platform.isMacOS ||
+            Platform.isWindows) ...[
+          9,
+          10,
+          11,
+        ],
       ]);
+      for (final mode in [
+        MangaUpscaleModeGlitch.openComicFast,
+        MangaUpscaleModeGlitch.artCnn,
+        MangaUpscaleModeGlitch.fallinSoft,
+      ]) {
+        expect(MangaUpscaleModeGlitch.fromNative(mode.nativeMode), mode);
+        expect(mode.localOnly, isTrue);
+        expect(MangaUpscaleModeGlitch.onAssistant, isNot(contains(mode)));
+      }
       expect(MangaUpscaleModeGlitch.parse('remote').label(true), '글리치 어시스턴트');
       const server = RemoteUpscaleConfigGlitch(enabled: true, url: 'http://s');
+      // A picked model wins over the server model, which serves only the
+      // legacy "Glitch Assistant" choice.
       expect(
         resolveRemoteDownloadModeGlitch(
           server.copyWith(mode: 6),
           MangaUpscaleModeGlitch.realcugan,
+        ),
+        MangaUpscaleModeGlitch.realcugan,
+      );
+      expect(
+        resolveRemoteDownloadModeGlitch(
+          server.copyWith(mode: 6),
+          MangaUpscaleModeGlitch.remote,
         ),
         MangaUpscaleModeGlitch.mangajanai,
       );
@@ -1237,7 +1275,12 @@ void main() {
     expect(find.text('2'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('manga upscale uses the shared choice sheet', (tester) async {
+  testWidgets('manga upscale picks a processor, then a model it can run', (
+    tester,
+  ) async {
+    final remote = TestRemoteConfig(
+      const RemoteUpscaleConfigGlitch(url: 'http://s', mode: 4),
+    );
     final container = ProviderContainer(
       overrides: [
         availableMangaUpscaleModesProviderGlitch.overrideWith(
@@ -1249,10 +1292,12 @@ void main() {
         mangaUpscaleProviderGlitch.overrideWith(TestSetting.new),
         mangaUpscaleOverrideProviderGlitch(41)
             .overrideWith(() => TestOverride(41)),
+        remoteUpscaleConfigProviderGlitch.overrideWith(() => remote),
       ],
     );
     addTearDown(container.dispose);
     await container.read(mangaUpscaleProviderGlitch.future);
+    await container.read(remoteUpscaleConfigProviderGlitch.future);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -1261,34 +1306,77 @@ void main() {
         ),
       ),
     );
-    expect(tester.widget<ListTile>(find.byType(ListTile)).subtitle, isNull);
+    await tester.pumpAndSettle();
+    // Off: no model row, and Glitch Assistant is a processor, not a model.
+    expect(find.text('Run on'), findsOneWidget);
     expect(find.text('Off'), findsOneWidget);
-    await tester.tap(find.text('Manga upscale'));
+    expect(find.text('Model'), findsNothing);
+    await tester.tap(find.text('Run on'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('This device'), findsOneWidget);
     expect(find.text('Glitch Assistant'), findsOneWidget);
-    expect(find.text('Real-ESRGAN'), findsOneWidget);
-    expect(find.text('MangaJaNai'), findsNothing);
-    expect(find.text('Video'), findsNothing);
-    expect(find.text('Frame interpolation'), findsNothing);
-    expect(find.text('waifu2x'), findsOneWidget);
-    expect(find.textContaining('Lightweight CNN'), findsNothing);
-    await tester.tap(find.text('waifu2x'));
+    await tester.tap(find.text('This device'));
     await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('waifu2x'), findsOneWidget);
-    expect(
-      container.read(mangaUpscaleProviderGlitch).requireValue,
-      MangaUpscaleModeGlitch.waifu2x,
-    );
-    await tester.tap(find.text('Manga upscale'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Anime4K').first);
-    await tester.pump();
     expect(
       container.read(mangaUpscaleProviderGlitch).requireValue,
       MangaUpscaleModeGlitch.anime4k,
     );
+    expect(remote.config.enabled, isFalse);
+    await tester.tap(find.text('Model'));
+    await tester.pumpAndSettle();
+    expect(find.text('Glitch Assistant'), findsNothing);
+    expect(find.text('Same as reader'), findsNothing);
+    expect(find.text('JaNai'), findsNothing);
+    expect(find.text('JaNai (SPAN)'), findsOneWidget);
+    final localMode = ncnnPlatformGlitch
+        ? MangaUpscaleModeGlitch.artCnn
+        : MangaUpscaleModeGlitch.waifu2x;
+    if (ncnnPlatformGlitch) {
+      expect(find.text('OpenComic Fast v3'), findsOneWidget);
+      final choices = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Fallin Soft'),
+        120,
+        scrollable: choices,
+      );
+      expect(find.text('Fallin Soft'), findsOneWidget);
+      await tester.ensureVisible(find.text('ArtCNN C4F32'));
+    }
+    await tester.tap(find.text(localMode.label(false)));
+    await tester.pumpAndSettle();
+    expect(container.read(mangaUpscaleProviderGlitch).requireValue, localMode);
+    // The Assistant keeps a model it can run and offers only its models.
+    await tester.tap(find.text('Run on'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Glitch Assistant'));
+    await tester.pumpAndSettle();
+    expect(remote.config.enabled, isTrue);
+    expect(
+      container.read(mangaUpscaleProviderGlitch).requireValue,
+      ncnnPlatformGlitch ? MangaUpscaleModeGlitch.mangajanai : localMode,
+    );
+    await tester.tap(find.text('Model'));
+    await tester.pumpAndSettle();
+    final janai = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('JaNai'),
+    );
+    expect(janai, findsOneWidget);
+    expect(find.text('JaNai (SPAN)'), findsNothing);
+    expect(find.text('OpenComic Fast v3'), findsNothing);
+    expect(find.text('ArtCNN C4F32'), findsNothing);
+    expect(find.text('Fallin Soft'), findsNothing);
+    await tester.tap(janai);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(mangaUpscaleProviderGlitch).requireValue,
+      MangaUpscaleModeGlitch.mangajanai,
+    );
+    // A series picks only a model, among those of the global processor.
     await container.read(mangaUpscaleOverrideProviderGlitch(41).future);
     await container.read(extensionMangaUpscaleProviderGlitch.future);
     await tester.pumpWidget(
@@ -1300,8 +1388,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Manga upscale'));
+    expect(find.text('Default · JaNai'), findsOneWidget);
+    await tester.tap(find.text('Model for this series'));
     await tester.pumpAndSettle();
+    expect(find.text('Glitch Assistant'), findsNothing);
+    expect(find.text('JaNai (SPAN)'), findsNothing);
     await tester.tap(find.text('Real-CUGAN'));
     await tester.pumpAndSettle();
     expect(
@@ -1310,19 +1401,24 @@ void main() {
     );
     expect(
       container.read(mangaUpscaleProviderGlitch).requireValue,
-      MangaUpscaleModeGlitch.anime4k,
+      MangaUpscaleModeGlitch.mangajanai,
     );
-    await tester.tap(find.text('Manga upscale'));
+    // On the Assistant the series' model is the one the server runs.
+    expect(
+      remote.config.modelFor(MangaUpscaleModeGlitch.realcugan.nativeMode),
+      3,
+    );
+    await tester.tap(find.text('Model for this series'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Use extension default'));
+    await tester.ensureVisible(find.text('Follow default'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Use extension default'));
+    await tester.tap(find.text('Follow default'));
     await tester.pumpAndSettle();
     expect(
       container.read(mangaUpscaleOverrideProviderGlitch(41)).requireValue,
       isNull,
     );
-    expect(find.text('Anime4K'), findsOneWidget);
+    expect(find.text('Default · JaNai'), findsOneWidget);
   });
   test('enhanced page uses the original crop without changing the source', () {
     final source = UChapDataPreload(null, null, null, true, null, 0, null, 0);

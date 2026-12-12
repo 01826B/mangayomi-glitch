@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/modules/anime/video_enhance_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/settings_link_glitch.dart';
 import 'package:mangayomi/glitch/utils/duo_glitch.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 
@@ -86,10 +87,13 @@ class VideoEnhanceSectionGlitch extends StatelessWidget {
     return Padding(
       padding:
           padding ?? const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      child: const Column(
+      child: Column(
         children: [
-          VideoUpscaleTilesGlitch(),
-          VideoEnhanceTileGlitch(VideoEnhanceGlitch.overlay),
+          GlitchSettingsLinkRowGlitch(
+            section: 'upscale-anime',
+            title: context.koGlitch ? '업스케일 설정' : 'Upscale settings',
+          ),
+          const VideoEnhanceTileGlitch(VideoEnhanceGlitch.overlay),
         ],
       ),
     );

@@ -489,4 +489,73 @@ const upscaleModelCatalogGlitch = {
       },
     },
   },
+  "shared-9": {
+    "size": 1339130,
+    "sha256":
+        "6723adf07b426a693a417f3cebfc26e37228aaf191b34563498e03d2e9bf748f",
+    "asset": "assets/upscale_models_glitch/opencomic-fast-v3-x2.zip",
+    "files": {
+      "LICENSE.txt": {
+        "size": 18912,
+        "sha256":
+            "943ef3b5ac85472c54a6a0ebda501cdfcf875ccfc80898204851cb2322eb2df9",
+      },
+      "opencomic-fast-v3-x2.bin": {
+        "size": 1431620,
+        "sha256":
+            "5680cf04dcd7080465ca6580a753882d9f2602a44831b861e8b7fa7af15227dc",
+      },
+      "opencomic-fast-v3-x2.param": {
+        "size": 22924,
+        "sha256":
+            "a69d7c802247b22a5466f49f1b0cda27a8357fe9ed98023cd22351b8faf370fe",
+      },
+    },
+  },
+  "shared-10": {
+    "size": 91427,
+    "sha256":
+        "6a24876f9079244b3005f273ae8229d12c075df58bc339560136e7d236a8bc1f",
+    "asset": "assets/upscale_models_glitch/artcnn-c4f32-x2.zip",
+    "files": {
+      "LICENSE.txt": {
+        "size": 1329,
+        "sha256":
+            "9f55e14ef780e9a34d0f4ff472a52a28cdf64270e109b28f4e92ca48b27d2688",
+      },
+      "artcnn-c4f32-x2.bin": {
+        "size": 95852,
+        "sha256":
+            "124377ea3ccb0d7b40bd84e7e467136b231c3c54fcc8a7170d09696e31dc3da2",
+      },
+      "artcnn-c4f32-x2.param": {
+        "size": 1107,
+        "sha256":
+            "60e2d8f91d4fc58679a49fb676a110cdde7301ee8f953b2c5c9eb2eb249c4225",
+      },
+    },
+  },
+  "shared-11": {
+    "size": 5246372,
+    "sha256":
+        "97ea5fa6636bfd6bb9e0c1333f18eb974a0846a80ace4e86af80beaabc74ca83",
+    "asset": "assets/upscale_models_glitch/fallin-soft-x2.zip",
+    "files": {
+      "LICENSE.txt": {
+        "size": 19010,
+        "sha256":
+            "b7015c67ba525074b2c6b79aceeccb9194c2f0d10fedc5cb392b3cb38108010e",
+      },
+      "fallin-soft-x2.bin": {
+        "size": 5637740,
+        "sha256":
+            "ec81a4a44647b2373bbe4099f650cf13cf211d74445af7d8e5129e5c517ba72d",
+      },
+      "fallin-soft-x2.param": {
+        "size": 13841,
+        "sha256":
+            "3d52ff838ffc1a610b10c49510a40b5758c1c10c0723d48ae0fa04e811536b43",
+      },
+    },
+  },
 };

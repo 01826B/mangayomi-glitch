@@ -45,24 +45,38 @@ extern "C" void *glitch_gpu_create(const char *param, const unsigned char *bin,
 #ifdef _WIN32
   initialize_vulkan_glitch();
 #endif
-#ifdef __APPLE__
+#if defined(__APPLE__) && NCNN_VULKAN
   extern void *glitch_molten_entry();
-  if (!glitch_molten_entry())
+  if (!glitch_molten_entry() && !(mode >= 9 && mode <= 11))
     return nullptr;
 #endif
-  const bool gpu = ncnn::get_gpu_count() > 0;
+  bool gpu = false;
+#if NCNN_VULKAN
+  gpu = ncnn::get_gpu_count() > 0;
+#endif
+  const char *backend = "CPU";
+  const char *device = "none";
+#if NCNN_VULKAN
+  if (gpu) {
+    backend = "Vulkan";
+    device = ncnn::get_gpu_info(ncnn::get_default_gpu_index()).device_name();
+  }
+#endif
   fprintf(stderr, "[GlitchUpscale] model=%d backend=%s device=%s\n", mode,
-          gpu ? "Vulkan" : "CPU",
-          gpu ? ncnn::get_gpu_info(ncnn::get_default_gpu_index()).device_name() : "none");
-  if (!gpu && mode != 3)
+          backend, device);
+  if (!gpu && mode != 3 && !(mode >= 9 && mode <= 11))
     return nullptr;
   auto m = std::make_unique<Model>();
   m->net.opt.num_threads = 2;
+#if NCNN_VULKAN
   m->net.opt.use_vulkan_compute = gpu;
+#endif
   m->net.opt.use_fp16_packed = true;
   m->net.opt.use_fp16_storage = gpu;
   m->net.opt.use_fp16_arithmetic = false;
+#if NCNN_VULKAN
   if (gpu) m->net.set_vulkan_device(ncnn::get_default_gpu_index());
+#endif
   m->weights.assign(bin, bin + size);
   if (m->net.load_param_mem(param) != 0 ||
       m->net.load_model(m->weights.data()) == 0)
@@ -75,24 +89,26 @@ extern "C" void *glitch_gpu_create(const char *param, const unsigned char *bin,
 extern "C" int glitch_gpu_tile(void *handle, const float *data, int side,
                                float *result, int outside, int mode) try {
   auto *m = static_cast<Model *>(handle);
-  ncnn::Mat input(side, side, 3);
+  const bool native_model = mode >= 9 && mode <= 11;
+  const int channels = mode == 10 ? 1 : 3;
+  ncnn::Mat input(side, side, channels);
   if (input.empty())
     return -1;
-  for (int c = 0; c < 3; c++)
+  for (int c = 0; c < channels; c++)
     memcpy(input.channel(c), data + c * side * side,
            side * side * sizeof(float));
   auto ex = m->net.create_extractor();
   ncnn::Mat output;
-  const char *in = (mode == 4 || mode == 8) ? "data" : "Input1";
-  const char *out = (mode == 4 || mode == 8) ? "output" : "Eltwise4";
+  const char *in = native_model ? "in0" : ((mode == 4 || mode == 8) ? "data" : "Input1");
+  const char *out = native_model ? "out0" : ((mode == 4 || mode == 8) ? "output" : "Eltwise4");
   if (ex.input(in, input) != 0 || ex.extract(out, output) != 0)
     return -1;
-  const int full = (mode == 4 || mode == 8) ? side * 2 : outside;
-  if (output.w != full || output.h != full || output.c != 3 ||
+  const int full = (native_model || mode == 4 || mode == 8) ? side * 2 : outside;
+  if (output.w != full || output.h != full || output.c != channels ||
       output.elemsize != 4 || output.elempack != 1 || full < outside)
     return -1;
   const int offset = (full - outside) / 2;
-  for (int c = 0; c < 3; c++)
+  for (int c = 0; c < channels; c++)
     for (int y = 0; y < outside; y++)
       memcpy(result + c * outside * outside + y * outside,
              output.channel(c).row(y + offset) + offset,
@@ -109,10 +125,12 @@ extern "C" void glitch_gpu_destroy(void *handle) {
 }
 
 extern "C" void glitch_gpu_shutdown() {
+#if NCNN_VULKAN
   ncnn::destroy_gpu_instance();
+#endif
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && NCNN_VULKAN
 extern "C" void (*vkGetInstanceProcAddr(void *, const char *))();
 void *glitch_molten_entry() {
   return reinterpret_cast<void *>(
@@ -145,6 +163,7 @@ extern "C" int glitch_gpu_cugan_tile(void *handle, const float *data, int width,
   if (stage == 0) {
     ex.set_light_mode(false);
     ncnn::Mat stats[4];
+#if NCNN_VULKAN
     if (m->net.opt.use_vulkan_compute) {
       const auto *device = m->net.vulkan_device();
       auto release_blob = [device](ncnn::VkAllocator *a) { device->reclaim_blob_allocator(a); };
@@ -167,7 +186,9 @@ extern "C" int glitch_gpu_cugan_tile(void *handle, const float *data, int width,
         cmd.record_download(features[i], stats[i], opt);
       }
       if (cmd.submit_and_wait() != 0) return -1;
-    } else {
+    } else
+#endif
+    {
       for (int i = 0; i < 4; i++)
         if (ex.extract(names[i], stats[i]) != 0) return -1;
     }

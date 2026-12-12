@@ -25,12 +25,14 @@ desktop use `desktop-<mode>.zip`; Apple uses `apple-<mode>.zip`. All bytes match
 the current 2x weights. Apple packages retain both CoreML and Rust fallback
 models; QNN remains in the separate NPU preparation bundle. The original
 15-package publisher and frozen catalog remain unchanged for 0.9.329 clients.
-No inference weights are embedded in Rust or declared as Flutter model assets.
+OpenComic Fast v3, ArtCNN C4F32 and Fallin Soft are 2× ncnn models stored in
+Flutter ZIP assets. They can be installed from Model management while offline.
+The new models run through ncnn on Android, iOS, macOS and Windows. iOS uses
+the CPU build of ncnn. Each bundled ZIP includes its model license and source.
 
 Before loading, the store checks file types, sizes and SHA-256. Inference holds
-a model lease until completion; deletion is refused while it is used. Downloads
-verify the ZIP and its exact file list before renaming a staging directory.
-Licenses remain in each package and in the app license registry.
+a model lease until completion; deletion is refused while it is used. Both
+downloaded and bundled ZIPs are verified before installation.
 
 ## Anime4K
 
