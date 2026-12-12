@@ -1278,8 +1278,6 @@ void main() {
   testWidgets('manga upscale picks a processor, then a model it can run', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1100));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
     final remote = TestRemoteConfig(
       const RemoteUpscaleConfigGlitch(url: 'http://s', mode: 4),
     );
@@ -1331,24 +1329,26 @@ void main() {
     expect(find.text('Same as reader'), findsNothing);
     expect(find.text('JaNai'), findsNothing);
     expect(find.text('JaNai (SPAN)'), findsOneWidget);
+    final localMode = ncnnPlatformGlitch
+        ? MangaUpscaleModeGlitch.artCnn
+        : MangaUpscaleModeGlitch.waifu2x;
     if (ncnnPlatformGlitch) {
       expect(find.text('OpenComic Fast v3'), findsOneWidget);
-      expect(find.text('Fallin Soft'), findsOneWidget);
-      await tester.tap(find.text('ArtCNN C4F32'));
-      await tester.pumpAndSettle();
-      expect(
-        container.read(mangaUpscaleProviderGlitch).requireValue,
-        MangaUpscaleModeGlitch.artCnn,
+      final choices = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Scrollable),
       );
-      await tester.tap(find.text('Model'));
-      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Fallin Soft'),
+        120,
+        scrollable: choices,
+      );
+      expect(find.text('Fallin Soft'), findsOneWidget);
+      await tester.ensureVisible(find.text('ArtCNN C4F32'));
     }
-    await tester.tap(find.text('waifu2x'));
+    await tester.tap(find.text(localMode.label(false)));
     await tester.pumpAndSettle();
-    expect(
-      container.read(mangaUpscaleProviderGlitch).requireValue,
-      MangaUpscaleModeGlitch.waifu2x,
-    );
+    expect(container.read(mangaUpscaleProviderGlitch).requireValue, localMode);
     // The Assistant keeps a model it can run and offers only its models.
     await tester.tap(find.text('Run on'));
     await tester.pumpAndSettle();
@@ -1357,16 +1357,20 @@ void main() {
     expect(remote.config.enabled, isTrue);
     expect(
       container.read(mangaUpscaleProviderGlitch).requireValue,
-      MangaUpscaleModeGlitch.waifu2x,
+      ncnnPlatformGlitch ? MangaUpscaleModeGlitch.mangajanai : localMode,
     );
     await tester.tap(find.text('Model'));
     await tester.pumpAndSettle();
-    expect(find.text('JaNai'), findsOneWidget);
+    final janai = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('JaNai'),
+    );
+    expect(janai, findsOneWidget);
     expect(find.text('JaNai (SPAN)'), findsNothing);
     expect(find.text('OpenComic Fast v3'), findsNothing);
     expect(find.text('ArtCNN C4F32'), findsNothing);
     expect(find.text('Fallin Soft'), findsNothing);
-    await tester.tap(find.text('JaNai'));
+    await tester.tap(janai);
     await tester.pumpAndSettle();
     expect(
       container.read(mangaUpscaleProviderGlitch).requireValue,
