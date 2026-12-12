@@ -41,9 +41,14 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
         ? global
         : null;
     final installed = models.value;
+    final bundledModes = MangaUpscaleModeGlitch.local
+        .where((mode) => mode.nativeMode >= 9 && mode.nativeMode <= 11)
+        .toList();
     Widget row(MangaUpscaleModeGlitch mode) => ModelDownloadRowGlitch(
       id: mode.nativeMode,
       label: mode.label(ko),
+      description: _modelDescription(mode, ko),
+      bundled: mode.nativeMode >= 9 && mode.nativeMode <= 11,
       selectionStatus: mode == selected ? (ko ? '선택됨' : 'Selected') : null,
       note: mode == MangaUpscaleModeGlitch.janaiSpan
           ? (ko
@@ -80,6 +85,12 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
             else
               const Center(child: CircularProgressIndicator())
           else ...[
+            if (bundledModes.isNotEmpty)
+              ShioriSettingsGroup(
+                title: ko ? '기본 제공 모델' : 'Included models',
+                footer: ko ? '설치한 모델은 업스케일 › 만화 › 모델에서 선택할 수 있습니다.' : 'Select an installed model in Upscale › Manga › Model.',
+                children: [for (final mode in bundledModes) row(mode)],
+              ),
             ShioriSettingsGroup(
               title: ko ? '설치된 모델' : 'Installed models',
               footer: ko
@@ -111,6 +122,17 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
   }
 }
 
+String _modelDescription(MangaUpscaleModeGlitch mode, bool ko) => switch (mode.name) {
+  'anime4k' => ko ? '선화와 애니풍 이미지에 적합 · 질감 복원은 제한적' : 'For line art and anime style · limited texture recovery',
+  'waifu2x' => ko ? '일러스트 노이즈 감소에 적합 · 사진에는 덜 적합' : 'For denoising illustrations · less suited to photos',
+  'realcugan' => ko ? '만화·일러스트 확대용 · 결과는 원본에 따라 다름' : 'For manga and illustration enlargement · results vary by source',
+  'realesrgan' => ko ? '다양한 이미지 확대용 · 원본 질감이 달라질 수 있음' : 'For varied image enlargement · source texture may change',
+  'janaiSpan' => ko ? '일러스트용 · 비상업적 사용 (CC BY-NC 4.0)' : 'For illustrations · non-commercial use (CC BY-NC 4.0)',
+  'openComicFast' => ko ? '만화 페이지용 · 선과 글자 주변을 또렷하게' : 'For manga pages · emphasizes edges and lettering',
+  'artCnn' => ko ? '그림·일러스트용 · 세부 묘사를 강조' : 'For artwork and illustrations · emphasizes detail',
+  'fallinSoft' => ko ? '부드러운 보정용 · 과한 선명도를 피하고 싶을 때' : 'For softer enhancement · when you want less sharpening',
+  _ => '',
+};
 /// The model that recognizes text on this device, a row of
 /// Glitch › Translation. [selected] says text recognition uses it.
 class OcrModelRowGlitch extends StatelessWidget {
@@ -140,6 +162,8 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
     this.note = '',
     this.selectionStatus,
     this.npu = false,
+    this.description = '',
+    this.bundled = false,
   });
 
   final int id;
@@ -153,6 +177,8 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
 
   /// Whether the NPU runs this model without the download.
   final bool npu;
+  final String description;
+  final bool bundled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
