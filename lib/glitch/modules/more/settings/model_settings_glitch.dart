@@ -53,7 +53,7 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
           models.value?.contains(mode.nativeMode) != true,
     );
     return Scaffold(
-      appBar: AppBar(title: Text(ko ? '모델 다운로드' : 'Model downloads')),
+      appBar: AppBar(title: Text(ko ? '업스케일 모델 관리' : 'Manage upscale models')),
       body: ListView(
         padding: pageInsets(context),
         children: [
@@ -66,25 +66,40 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
                 else
                   ShioriSettingRow(
                     title: selected.label(ko),
-                    subtitle: ko ? '다운로드할 필요 없음' : 'No download needed',
+                    subtitle: ko
+                        ? '선택됨 · 다운로드 불필요'
+                        : 'Selected · No download needed',
                   ),
               ],
             ),
           ShioriSettingsGroup(
-            title: selected != null
-                ? (ko ? '다른 모델' : 'Other models')
-                : (ko ? '업스케일 모델' : 'Upscale models'),
+            title: ko ? '다운로드 가능한 모델' : 'Available to download',
             footer: ko
-                ? '쓸 모델은 업스케일 › 만화의 모델에서 고릅니다.'
-                : 'Pick the model to use in Upscale › Manga › Model.',
+                ? '설치된 모델은 업스케일 › 만화에서 선택합니다. 선택된 모델은 파일이 없어도 위에 표시됩니다.'
+                : 'Choose an installed model in Upscale › Manga. Selected models remain marked above, even when their files are missing.',
             children: [
               for (final mode in _downloads)
-                if (mode != selected) row(mode),
+                if (mode != selected &&
+                    models.value?.contains(mode.nativeMode) != true)
+                  row(mode),
               if (models.hasError)
                 ShioriSettingRow(
                   title: ko ? '모델 목록을 불러오지 못했습니다' : 'Could not load models',
                   onTap: () =>
                       ref.invalidate(installedUpscaleModelsProviderGlitch),
+                ),
+            ],
+          ),
+          ShioriSettingsGroup(
+            title: ko ? '설치된 모델' : 'Installed models',
+            children: [
+              for (final mode in _downloads)
+                if (mode != selected &&
+                    models.value?.contains(mode.nativeMode) == true)
+                  row(mode),
+              if (models.value?.isEmpty == true)
+                ShioriSettingRow(
+                  title: ko ? '설치된 모델 없음' : 'No installed models',
                 ),
             ],
           ),

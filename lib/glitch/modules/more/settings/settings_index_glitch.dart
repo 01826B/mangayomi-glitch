@@ -43,7 +43,7 @@ final settingsIndexGlitch = <SettingsEntry>[
     ('오버레이 통계', 'Overlay stats', 'player'),
     ('만화 업스케일', 'Manga upscale', 'upscale-manga'),
     ('처리 장치', 'Run on', 'upscale-manga'),
-    ('모델 다운로드', 'Model downloads', '/glitchModels'),
+    ('업스케일 모델 관리', 'Manage upscale models', '/glitchModels'),
     ('Neural Engine · NPU', 'Neural Engine · NPU', 'upscale-manga'),
     ('하단 메뉴 항상 표시', 'Always show bottom menu', 'navigation'),
     ('듀오 뷰어 우측 레일', 'Duo reader right rail', 'navigation'),
@@ -135,8 +135,8 @@ final settingsIndexGlitch = <SettingsEntry>[
             ko ? '글리치 › 번역 › AI API' : 'Glitch › Translation › AI API',
           '/glitchModels' =>
             ko
-                ? '글리치 › 업스케일 › 만화 › 모델 다운로드'
-                : 'Glitch › Upscale › Manga › Model downloads',
+                ? '글리치 › 업스케일 › 만화 › 업스케일 모델 관리'
+                : 'Glitch › Upscale › Manga › Manage upscale models',
           '/glitchLiveSync' => ko ? '라이브싱크' : 'Live Sync',
           final id when _sections.containsKey(id) =>
             '$glitch › ${ko ? _sections[id]!.$1 : _sections[id]!.$2}',
