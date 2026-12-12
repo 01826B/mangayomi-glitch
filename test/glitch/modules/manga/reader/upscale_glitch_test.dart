@@ -1329,6 +1329,18 @@ void main() {
     expect(find.text('Same as reader'), findsNothing);
     expect(find.text('JaNai'), findsNothing);
     expect(find.text('JaNai (SPAN)'), findsOneWidget);
+    if (ncnnPlatformGlitch) {
+      expect(find.text('OpenComic Fast v3'), findsOneWidget);
+      expect(find.text('Fallin Soft'), findsOneWidget);
+      await tester.tap(find.text('ArtCNN C4F32'));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(mangaUpscaleProviderGlitch).requireValue,
+        MangaUpscaleModeGlitch.artCnn,
+      );
+      await tester.tap(find.text('Model'));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('waifu2x'));
     await tester.pumpAndSettle();
     expect(
@@ -1349,6 +1361,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('JaNai'), findsOneWidget);
     expect(find.text('JaNai (SPAN)'), findsNothing);
+    expect(find.text('OpenComic Fast v3'), findsNothing);
+    expect(find.text('ArtCNN C4F32'), findsNothing);
+    expect(find.text('Fallin Soft'), findsNothing);
     await tester.tap(find.text('JaNai'));
     await tester.pumpAndSettle();
     expect(
