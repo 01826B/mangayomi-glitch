@@ -1,4 +1,4 @@
-import 'package:mangayomi/glitch/utils/locale_glitch.dart';
+﻿import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 import 'package:shiori/shiori.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,10 +42,10 @@ class DownloadUpscaleTileGlitch extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ko = context.koGlitch;
-    final title = ko ? '다운로드 업스케일' : 'Download upscale';
+    final title = ko ? '회차 다운로드 시 업스케일' : 'Upscale chapters on download';
     String label(MangaUpscaleModeGlitch mode) =>
         mode == MangaUpscaleModeGlitch.off
-        ? (ko ? '없음' : 'None')
+        ? (ko ? '끔' : 'Off')
         : mode.label(ko);
     final setting = ref.watch(downloadUpscaleProviderGlitch);
     return ShioriSettingRow(
