@@ -23,6 +23,7 @@ import 'package:mangayomi/glitch/services/upscale/upscale_native_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/upscale_metalfx_glitch.dart';
 
 import 'package:mangayomi/glitch/services/upscale/upscale_limit_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/upscale_log_glitch.dart';
 
 export 'package:mangayomi/glitch/services/upscale/upscale_native_glitch.dart'
     show upscaleFileGlitch;
@@ -46,6 +47,7 @@ class UpscaleJobGlitch {
   final _cancelled = Completer<void>();
   String? output;
   String? failure;
+  String logBackend = 'native';
 }
 
 class _PendingUpscaleGlitch {
@@ -70,10 +72,13 @@ class UpscaleEngineGlitch {
     this.remoteActive = _storedRemoteActive,
     this.remoteConcurrency = _storedRemoteConcurrency,
     this.remoteSnapshot = _storedRemoteConfig,
+    UpscaleLogStoreGlitch? logStore,
     RemoteUpscaleServerLimitGlitch? serverLimit,
-  }) : serverLimit = serverLimit ?? RemoteUpscaleServerLimitGlitch();
+  }) : serverLimit = serverLimit ?? RemoteUpscaleServerLimitGlitch(),
+       logStore = logStore ?? UpscaleLogStoreGlitch.instance;
 
   final RemoteUpscaleServerLimitGlitch serverLimit;
+  final UpscaleLogStoreGlitch logStore;
   int _serverConcurrency = 1;
 
   Future<void> prepareRemote() async {
@@ -406,6 +411,8 @@ class UpscaleEngineGlitch {
     if (job.cancelled) return null;
     var useRemote = false;
     var effective = mode;
+    var executionAttempted = false;
+    final stopwatch = Stopwatch();
     String? revision;
     String? hash;
     try {
@@ -451,6 +458,13 @@ class UpscaleEngineGlitch {
           submitted();
           job.onStage?.call(UpscaleStageGlitch.processing);
         }
+        executionAttempted = true;
+        stopwatch.start();
+        job.logBackend = useRemote
+            ? 'assistant'
+            : mode == 7
+            ? 'metalfx'
+            : 'native';
         final status = useRemote
             ? await RemoteUpscaleBudgetGlitch.shared.run(
                 bytes: RemoteUpscaleBudgetGlitch.estimate(
@@ -510,6 +524,7 @@ class UpscaleEngineGlitch {
               '[GlitchUpscale] ${useRemote ? 'remote' : 'native'} status=$status mode=$mode',
             );
           }
+          if (!job.cancelled) job.failure ??= 'engine';
           return null;
         }
       }
@@ -544,6 +559,37 @@ class UpscaleEngineGlitch {
       debugPrint('[GlitchUpscale] ${error.runtimeType}: $error');
       return null;
     } finally {
+      stopwatch.stop();
+      if (executionAttempted && !job.cancelled) {
+        final allowedFailures = {
+          'model_missing',
+          'size_limit',
+          'unsupported',
+          'remote',
+          'remote_only',
+          'engine',
+          'source',
+        };
+        final failure = job.failure;
+        unawaited(
+          logStore
+              .record(
+                UpscaleLogEntryGlitch(
+                  time: DateTime.now(),
+                  mode: useRemote ? effective : mode,
+                  requestedMode: useRemote && effective != mode ? mode : null,
+                  backend: job.logBackend,
+                  elapsed: stopwatch.elapsed,
+                  failure: failure == null
+                      ? null
+                      : allowedFailures.contains(failure)
+                      ? failure
+                      : 'engine',
+                ),
+              )
+              .catchError((_) {}),
+        );
+      }
       if (!job.cancelled &&
           (job.failure == 'size_limit' || job.failure == 'unsupported') &&
           !(useRemote &&
@@ -625,6 +671,7 @@ extension on UpscaleEngineGlitch {
     UpscaleJobGlitch job,
   ) async {
     if (neural && NeuralEngineGlitch.android) {
+      job.logBackend = 'npu';
       final status = await coreMLProcess(
         source,
         output,
@@ -632,13 +679,17 @@ extension on UpscaleEngineGlitch {
         limit,
         job._cancelled.future,
       );
-      if (status != -3 || job.cancelled) return status;
+      if (status != -3 || job.cancelled) {
+        if (status != -3) job.logBackend = 'npu';
+        return status;
+      }
     }
     final models = await modelDirectory(mode);
     if (models == null) return -5;
     try {
       if (job.cancelled) return 0;
       if (neural && !NeuralEngineGlitch.android) {
+        job.logBackend = 'npu';
         final status = await coreMLProcess(
           source,
           output,
@@ -646,9 +697,13 @@ extension on UpscaleEngineGlitch {
           limit,
           job._cancelled.future,
         );
-        if (status != -3 || Platform.isIOS) return status;
+        if (status != -3 || Platform.isIOS) {
+          if (status != -3) job.logBackend = 'npu';
+          return status;
+        }
         if (job.cancelled) return 0;
       }
+      job.logBackend = 'native';
       job._native = true;
       return await compute(process, (
         source,
