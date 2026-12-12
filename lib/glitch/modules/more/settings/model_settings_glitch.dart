@@ -58,11 +58,6 @@ class ModelSettingsScreenGlitch extends ConsumerWidget {
       description: mangaUpscaleModelSubtitleGlitch(mode, ko),
       bundled: store.isBundled(mode.nativeMode),
       selectionStatus: mode == selected ? (ko ? '선택됨' : 'Selected') : null,
-      note: mode == MangaUpscaleModeGlitch.janaiSpan
-          ? (ko
-                ? '\n비상업적 사용 (CC BY-NC 4.0)'
-                : '\nNon-commercial use (CC BY-NC 4.0)')
-          : '',
       npu:
           available.contains(mode) &&
           installed?.contains(mode.nativeMode) != true,
@@ -162,7 +157,6 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
     required this.label,
     this.title,
     this.license,
-    this.note = '',
     this.selectionStatus,
     this.npu = false,
     this.description = '',
@@ -174,7 +168,6 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
   /// The model's name: the row's title, or the first line under [title].
   final String label;
   final String? title, license;
-  final String note;
 
   final String? selectionStatus;
 
@@ -202,12 +195,14 @@ class ModelDownloadRowGlitch extends ConsumerWidget {
               : store.preparing.contains(id)
               ? (ko ? '준비 중' : 'Preparing')
               : installed
-              ? (ko ? '다운로드됨' : 'Downloaded')
+              ? bundled
+                    ? (ko ? '설치됨' : 'Installed')
+                    : (ko ? '다운로드됨' : 'Downloaded')
               : npu
               ? (ko ? 'NPU로 처리해 다운로드할 필요 없음' : 'Runs on the NPU, no download needed')
               : bundled
               ? (ko ? '앱에 포함됨 · 설치 가능' : 'Included in app · ready to install')
-              : (ko ? '인터넷 다운로드 필요' : 'Internet download required')}$note',
+              : (ko ? '인터넷 다운로드 필요' : 'Internet download required')}',
       trailing: Tooltip(
         message: store.progress.containsKey(id)
             ? (ko ? '취소' : 'Cancel')
