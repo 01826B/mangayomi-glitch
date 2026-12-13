@@ -51,7 +51,8 @@ class VideoModeTileGlitch<T extends UpscaleChoiceGlitch>
   Widget build(BuildContext context, WidgetRef ref) {
     final ko = context.koGlitch;
     final setting = ref.watch(provider);
-    final current = setting.asData?.value ?? choices.first;
+    final saved = setting.asData?.value;
+    final current = choices.contains(saved) ? saved! : choices.first;
     return ShioriSettingRow(
       title: title(ko),
       trailing: Text(current.title(ko)),

@@ -14,13 +14,11 @@ class ExtensionUpscaleSettingGlitch<T extends Enum>
   ExtensionUpscaleSettingGlitch(
     this.fileName,
     this.values, {
-    this.aliases = const {},
     this.directory = getApplicationSupportDirectory,
   });
 
   final String fileName;
   final List<T> values;
-  final Map<String, T> aliases;
   final Future<Directory> Function() directory;
   final _writes = DbWriteQueue();
 
@@ -30,9 +28,7 @@ class ExtensionUpscaleSettingGlitch<T extends Enum>
   Future<Map<int, T>> build() async {
     try {
       final raw = jsonDecode(await (await _file()).readAsString());
-      return Map.unmodifiable(
-        decodeEnumMapGlitch(raw, values, aliases: aliases),
-      );
+      return Map.unmodifiable(decodeEnumMapGlitch(raw, values));
     } on FormatException {
       return {};
     } on FileSystemException catch (error) {

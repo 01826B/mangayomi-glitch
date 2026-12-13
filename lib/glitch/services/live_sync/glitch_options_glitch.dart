@@ -71,9 +71,6 @@ bool validLiveSyncGlitchOptionGlitch(String key, dynamic value) {
   bool integer(dynamic n, int min, int max) => n is int && n >= min && n <= max;
   bool named(dynamic v, List<Enum> values) =>
       v is String && values.any((e) => e.name == v);
-  bool video(dynamic v) =>
-      named(v, VideoUpscaleModeGlitch.values) ||
-      retiredVideoUpscaleGlitch.containsKey(v);
   switch (key) {
     case 'upscale_options':
       return value is Map &&
@@ -101,25 +98,22 @@ bool validLiveSyncGlitchOptionGlitch(String key, dynamic value) {
       return value is Map &&
           value.length == 2 + VideoEnhanceGlitch.values.length &&
           named(value['interpolation'], VideoInterpolationModeGlitch.values) &&
-          video(value['upscale']) &&
+          named(value['upscale'], VideoUpscaleModeGlitch.values) &&
           VideoEnhanceGlitch.values.every((o) => value[o.name] is bool);
     case 'extension_upscale':
-      bool modes(dynamic map, bool Function(dynamic) valid) =>
+      bool modes(dynamic map, List<Enum> choices) =>
           map is Map &&
           map.length <= 1000 &&
           map.entries.every(
             (e) =>
                 e.key is String &&
                 int.tryParse(e.key)?.toString() == e.key &&
-                valid(e.value),
+                named(e.value, choices),
           );
       return value is Map &&
           value.length == 2 &&
-          modes(
-            value['manga'],
-            (v) => named(v, MangaUpscaleModeGlitch.values),
-          ) &&
-          modes(value['video'], video);
+          modes(value['manga'], MangaUpscaleModeGlitch.values) &&
+          modes(value['video'], VideoUpscaleModeGlitch.values);
     case 'extension_reading':
       return value is Map &&
           value.length <= 1000 &&

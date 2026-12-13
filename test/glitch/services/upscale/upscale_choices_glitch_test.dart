@@ -64,6 +64,7 @@ void main() {
             'Anime4K_AutoDownscalePre_x2.glsl,Anime4K_AutoDownscalePre_x4.glsl,'
             'Anime4K_Upscale_CNN_x2_M.glsl',
         'fsr|FSR 1|FSR 1||FSR.glsl|FSR.glsl',
+        'artcnn|ArtCNN|ArtCNN||ArtCNN_C4F16_v1.1.0.glsl|',
       ],
     );
     expect(
@@ -71,10 +72,13 @@ void main() {
         for (final m in VideoUpscaleModeGlitch.values)
           if (m.planar) m,
       ],
-      [VideoUpscaleModeGlitch.fsr],
+      [VideoUpscaleModeGlitch.fsr, VideoUpscaleModeGlitch.artcnn],
     );
     expect(VideoUpscaleModeGlitch.choices(.android, true).map((m) => m.name), [
       'off',
+      'anime4k',
+      'fsr',
+      'artcnn',
     ]);
     String names(VideoPlatformGlitch p) =>
         VideoUpscaleModeGlitch.choices(p).map((m) => m.name).join(',');

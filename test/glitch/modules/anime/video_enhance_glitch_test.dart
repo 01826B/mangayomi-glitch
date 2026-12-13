@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +48,53 @@ void main() {
       isNull,
     );
   });
+
+  test(
+    'gpu-next shaders get function-like HOOKED and MAIN macros per pass',
+    () {
+      final out = placeboShaderGlitch(
+        '// c\n//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() {\n}\n'
+        '//!DESC b\n//!HOOK LUMA\nvec4 hook() {\n}\n',
+      ).split('\n');
+      expect(out.take(4), [
+        '// c',
+        '//!HOOK MAIN',
+        '//!BIND HOOKED',
+        '#undef HOOKED_tex',
+      ]);
+      expect(out.where((l) => l.startsWith('#define')).take(3), [
+        '#define HOOKED_tex(pos) (HOOKED_mul * vec4(textureLod(HOOKED_raw, pos, 0.0)))',
+        '#define HOOKED_texOff(off) (HOOKED_tex(HOOKED_pos + HOOKED_pt * vec2(off)))',
+        '#define HOOKED_gather(pos, c) (HOOKED_mul * vec4(textureGather(HOOKED_raw, pos, c)))',
+      ]);
+      expect(out.where((l) => l == '#undef MAIN_texOff').length, 2);
+      expect(out.where((l) => l.startsWith('vec4 hook')).length, 2);
+      expect(
+        out.indexOf('//!HOOK LUMA') + 1,
+        out.lastIndexOf('#undef HOOKED_tex'),
+      );
+    },
+  );
+
+  test(
+    'own shader files ship on every platform and need no compute support',
+    () {
+      expect(
+        File('pubspec.yaml').readAsLinesSync(),
+        contains('    - assets/video_shaders_glitch/'),
+      );
+      for (final name in ownShadersGlitch) {
+        final source = File('assets/video_shaders_glitch/$name')
+            .readAsStringSync();
+        expect(source, contains('//!HOOK'));
+        expect(source, isNot(contains('//!COMPUTE')));
+      }
+      expect(
+        ownShadersGlitch,
+        containsAll(VideoUpscaleModeGlitch.artcnn.shaders(mobile: true)),
+      );
+    },
+  );
 
   test('frame doubler filter doubles the source fps under our label', () {
     expect(frameDoublerFilterGlitch(23.976), '@glitchfi:framerate=fps=47.952');

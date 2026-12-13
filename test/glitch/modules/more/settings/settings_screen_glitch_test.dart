@@ -21,7 +21,7 @@ class _SavedVideo extends VideoModeSettingGlitch<VideoUpscaleModeGlitch> {
   _SavedVideo()
     : super(
         VideoUpscaleModeGlitch.file,
-        (_) => VideoUpscaleModeGlitch.choices(),
+        VideoUpscaleModeGlitch.values,
       );
 
   @override

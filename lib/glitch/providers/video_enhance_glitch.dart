@@ -82,7 +82,6 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   ),
   anime4k(
     'Anime4K',
-    onGpuNext: false,
     mobileShaders: [
       'Anime4K_Clamp_Highlights.glsl',
       'Anime4K_Upscale_CNN_x2_M.glsl',
@@ -100,10 +99,16 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   ),
   fsr(
     'FSR 1',
-    onGpuNext: false,
     planar: true,
     mobileShaders: ['FSR.glsl'],
     desktopShaders: ['FSR.glsl'],
+  ),
+  artcnn(
+    'ArtCNN',
+    platforms: [VideoPlatformGlitch.android],
+    planar: true,
+    gpuNext: true,
+    mobileShaders: ['ArtCNN_C4F16_v1.1.0.glsl'],
   );
 
   const VideoUpscaleModeGlitch(
@@ -112,7 +117,7 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
     this.platforms,
     this.mobileShaders = const [],
     this.desktopShaders = const [],
-    this.onGpuNext = true,
+    this.gpuNext,
     this.planar = false,
   });
   final String _title;
@@ -120,7 +125,7 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   final List<VideoPlatformGlitch>? platforms;
   final List<String> mobileShaders;
   final List<String> desktopShaders;
-  final bool onGpuNext;
+  final bool? gpuNext;
   final bool planar;
 
   static const file = 'glitch_video_upscale_mode';
@@ -137,8 +142,8 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   ];
 
   bool renders({required bool gpuNext, VideoPlatformGlitch? platform}) =>
-      onGpuNext ||
-      !gpuNext ||
+      this.gpuNext == null ||
+      this.gpuNext == gpuNext ||
       (platform ?? VideoPlatformGlitch.current) != VideoPlatformGlitch.android;
 
   List<String> shaders({required bool mobile}) =>
@@ -165,8 +170,6 @@ final videoUpscaleChoicesProviderGlitch = Provider(
   ),
 );
 
-const retiredVideoUpscaleGlitch = {'artcnn': VideoUpscaleModeGlitch.off};
-
 final videoEnhanceProviderGlitch =
     AsyncNotifierProvider.family<
       VideoEnhanceSettingGlitch,
@@ -181,7 +184,7 @@ final videoInterpolationModeProviderGlitch =
     >(
       () => VideoModeSettingGlitch(
         VideoInterpolationModeGlitch.file,
-        (_) => VideoInterpolationModeGlitch.choices(),
+        VideoInterpolationModeGlitch.choices(),
       ),
     );
 
@@ -192,7 +195,7 @@ final videoUpscaleModeProviderGlitch =
     >(
       () => VideoModeSettingGlitch(
         VideoUpscaleModeGlitch.file,
-        (ref) => ref.watch(videoUpscaleChoicesProviderGlitch),
+        VideoUpscaleModeGlitch.values,
       ),
     );
 
@@ -204,13 +207,15 @@ final extensionVideoUpscaleProviderGlitch =
       () => ExtensionUpscaleSettingGlitch(
         'glitch_extension_video_upscale.json',
         VideoUpscaleModeGlitch.values,
-        aliases: retiredVideoUpscaleGlitch,
       ),
     );
 
 final effectiveVideoUpscaleProviderGlitch =
     Provider.family<AsyncValue<VideoUpscaleModeGlitch>, int?>((ref, sourceId) {
-      final fallback = ref.watch(videoUpscaleModeProviderGlitch);
+      final choices = ref.watch(videoUpscaleChoicesProviderGlitch);
+      final fallback = ref
+          .watch(videoUpscaleModeProviderGlitch)
+          .whenData((mode) => choices.contains(mode) ? mode : choices.first);
       if (sourceId == null) return fallback;
       return ref
           .watch(extensionVideoUpscaleProviderGlitch)
@@ -219,7 +224,7 @@ final effectiveVideoUpscaleProviderGlitch =
               final mode = modes[sourceId];
               return mode == null
                   ? fallback
-                  : ref.watch(videoUpscaleChoicesProviderGlitch).contains(mode)
+                  : choices.contains(mode)
                   ? AsyncData(mode)
                   : fallback;
             },
@@ -285,13 +290,12 @@ class VideoEnhanceSettingGlitch extends AsyncNotifier<bool>
 
 class VideoModeSettingGlitch<T extends Enum> extends AsyncNotifier<T>
     with SerialWritesGlitch<T> {
-  VideoModeSettingGlitch(this.file, this.choices);
+  VideoModeSettingGlitch(this.file, this.options);
   final String file;
-  final List<T> Function(Ref ref) choices;
+  final List<T> options;
 
   @override
   Future<T> build() async {
-    final options = choices(ref);
     try {
       final name = await (await _settingFileGlitch(file)).readAsString();
       return options.firstWhere(

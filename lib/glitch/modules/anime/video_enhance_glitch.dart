@@ -4,6 +4,7 @@ import 'package:mangayomi/glitch/providers/video_enhance_glitch.dart';
 export 'package:mangayomi/glitch/providers/video_enhance_glitch.dart';
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -89,6 +90,36 @@ String videoDelayForGlitch(double fps, {required bool enabled}) =>
   return surface.width.toInt() == w && surface.height.toInt() == h
       ? null
       : (w, h);
+}
+
+const _placeboTexGlitch = [
+  '#undef HOOKED_tex',
+  '#define HOOKED_tex(pos) (HOOKED_mul * vec4(textureLod(HOOKED_raw, pos, 0.0)))',
+  '#undef HOOKED_texOff',
+  '#define HOOKED_texOff(off) (HOOKED_tex(HOOKED_pos + HOOKED_pt * vec2(off)))',
+  '#ifdef HOOKED_gather',
+  '#undef HOOKED_gather',
+  '#define HOOKED_gather(pos, c) (HOOKED_mul * vec4(textureGather(HOOKED_raw, pos, c)))',
+  '#endif',
+];
+
+const ownShadersGlitch = ['ArtCNN_C4F16_v1.1.0.glsl'];
+
+String placeboShaderGlitch(String source) {
+  final out = <String>[];
+  var hook = false;
+  for (final line in source.split('\n')) {
+    if (line.startsWith('//!')) {
+      hook = hook || line.startsWith('//!HOOK');
+    } else if (hook) {
+      hook = false;
+      for (final name in const ['HOOKED', 'MAIN']) {
+        out.addAll(_placeboTexGlitch.map((l) => l.replaceAll('HOOKED', name)));
+      }
+    }
+    out.add(line);
+  }
+  return out.join('\n');
 }
 
 bool sameShaderListGlitch(String a, String b) {
@@ -205,7 +236,6 @@ class VideoEnhanceRuntimeGlitch {
     final params = player.state.videoParams;
     final rect = platform.rect.value;
     final on =
-        platform.configuration.vo == 'gpu' &&
         shaderOutputSizeGlitch(params, on: _lockedShaders.isNotEmpty) != null;
     if (on &&
         (rect?.width ?? 0) > 1 &&
@@ -436,7 +466,7 @@ class VideoEnhanceRuntimeGlitch {
       _lockedShaders =
           mode.native.isNotEmpty || !_hardware || !renders || !decoded
           ? ''
-          : await _shaderChain(mode);
+          : await _shaderChain(mode, next);
       if (renders &&
           (mode.native.isNotEmpty
               ? _nativeUpscale.isEmpty
@@ -472,11 +502,11 @@ class VideoEnhanceRuntimeGlitch {
     await _syncSize();
   }
 
-  static Future<Directory>? _shaderDir;
+  static final _shaderDirs = <bool, Future<Directory>>{};
 
-  static Future<Directory> _extractShaders() async {
+  static Future<Directory> _extractShaders(bool placebo) async {
     final dir = Directory(
-      '${(await getApplicationSupportDirectory()).path}/glitch_shaders',
+      '${(await getApplicationSupportDirectory()).path}/glitch_shaders${placebo ? '_placebo' : ''}',
     );
     await dir.create(recursive: true);
     final bytes = await rootBundle.load('assets/mangayomi_mpv.zip');
@@ -488,19 +518,30 @@ class VideoEnhanceRuntimeGlitch {
         continue;
       }
       final target = File('${dir.path}/${file.name.substring(8)}');
-      if (!target.existsSync()) await target.writeAsBytes(file.content);
+      if (target.existsSync()) continue;
+      final bytes = file.content as List<int>;
+      await target.writeAsBytes(
+        placebo ? utf8.encode(placeboShaderGlitch(utf8.decode(bytes))) : bytes,
+      );
+    }
+    for (final name in ownShadersGlitch) {
+      final target = File('${dir.path}/$name');
+      if (target.existsSync()) continue;
+      await target.writeAsString(
+        await rootBundle.loadString('assets/video_shaders_glitch/$name'),
+      );
     }
     return dir;
   }
 
-  Future<String> _shaderChain(VideoUpscaleModeGlitch mode) async {
+  Future<String> _shaderChain(VideoUpscaleModeGlitch mode, bool placebo) async {
     final names = mode.shaders(mobile: _mobile);
     if (names.isEmpty) return '';
     final Directory dir;
     try {
-      dir = await (_shaderDir ??= _extractShaders());
+      dir = await (_shaderDirs[placebo] ??= _extractShaders(placebo));
     } catch (_) {
-      _shaderDir = null;
+      _shaderDirs.remove(placebo);
       return '';
     }
     final files = names.map((name) => File('${dir.path}/$name')).toList();
