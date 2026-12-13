@@ -12,6 +12,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+// ignore: implementation_imports
+import 'package:media_kit_video/src/video_controller/android_video_controller/android_video_controller.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 
@@ -75,6 +77,20 @@ String videoDelayForGlitch(double fps, {required bool enabled}) =>
   return on && w > 0 && h > 0 && w <= 2048 && h <= 2048 ? (w * 2, h * 2) : null;
 }
 
+(int, int)? androidSurfaceSizeGlitch(
+  VideoParams params,
+  Rect? surface, {
+  required bool on,
+}) {
+  final twice = shaderOutputSizeGlitch(params, on: true);
+  if (twice == null || surface == null || surface.width <= 1) return null;
+  final w = on ? twice.$1 : twice.$1 ~/ 2;
+  final h = on ? twice.$2 : twice.$2 ~/ 2;
+  return surface.width.toInt() == w && surface.height.toInt() == h
+      ? null
+      : (w, h);
+}
+
 bool sameShaderListGlitch(String a, String b) {
   List<String> items(String v) => v
       .split(RegExp(r'[:;,]'))
@@ -129,6 +145,7 @@ class VideoEnhanceRuntimeGlitch {
       }
     }, fireImmediately: true);
     _paramsSub = player.stream.videoParams.listen((_) => _syncSize());
+    if (Platform.isAndroid) controller?.rect.addListener(_syncSize);
   }
 
   static const channel = MethodChannel('com.alexmercerind/media_kit_video');
@@ -174,8 +191,42 @@ class VideoEnhanceRuntimeGlitch {
       on: _lockedShaders.isNotEmpty,
     );
     try {
+      if (Platform.isAndroid) return await _syncAndroidSize();
       await controller?.setSize(width: size?.$1, height: size?.$2);
     } catch (_) {}
+  }
+
+  AndroidVideoController? _android;
+
+  Future<void> _syncAndroidSize() async {
+    final platform = await controller?.platform.future;
+    if (platform is! AndroidVideoController || _closed) return;
+    _android = platform;
+    final params = player.state.videoParams;
+    final rect = platform.rect.value;
+    final on =
+        platform.configuration.vo == 'gpu' &&
+        shaderOutputSizeGlitch(params, on: _lockedShaders.isNotEmpty) != null;
+    if (on &&
+        (rect?.width ?? 0) > 1 &&
+        platform.videoParamsSubscription?.isPaused == false) {
+      platform.videoParamsSubscription?.pause();
+    }
+    final size = androidSurfaceSizeGlitch(params, rect, on: on);
+    if (size != null) {
+      final handle = '${await _native.handle}';
+      await platform.lock.synchronized(() async {
+        await platform.setProperty('vo', 'null');
+        await channel.invokeMethod('VideoOutputManager.SetSurfaceSize', {
+          'handle': handle,
+          'width': '${size.$1}',
+          'height': '${size.$2}',
+        });
+      });
+    }
+    if (!on && platform.videoParamsSubscription?.isPaused == true) {
+      platform.videoParamsSubscription?.resume();
+    }
   }
 
   Future<void> _warnInactiveUpscale(VideoUpscaleModeGlitch mode) async {
@@ -357,8 +408,12 @@ class VideoEnhanceRuntimeGlitch {
     final on = mode != VideoUpscaleModeGlitch.off;
     final output = (await controller?.platform.future)?.configuration;
     _hardware = output?.enableHardwareAcceleration ?? false;
-    final renders =
-        mode != VideoUpscaleModeGlitch.artcnn || output?.vo == 'gpu-next';
+    final next = output?.vo == 'gpu-next';
+    final renders = mode.renders(gpuNext: next);
+    final decoded =
+        !mode.planar ||
+        !Platform.isAndroid ||
+        output?.hwdec == planarHwdecGlitch;
     if (on && !_shaderLocked) {
       _savedShaders = await _native.getProperty('glsl-shaders');
       _shaderLocked = true;
@@ -378,17 +433,19 @@ class VideoEnhanceRuntimeGlitch {
       }
     }
     if (on) {
-      _lockedShaders = mode.native.isNotEmpty || !_hardware || !renders
+      _lockedShaders =
+          mode.native.isNotEmpty || !_hardware || !renders || !decoded
           ? ''
           : await _shaderChain(mode);
-      if (mode.native.isNotEmpty
-          ? _nativeUpscale.isEmpty
-          : _lockedShaders.isEmpty) {
-        if (mode.native.isNotEmpty || (_hardware && !renders)) {
+      if (renders &&
+          (mode.native.isNotEmpty
+              ? _nativeUpscale.isEmpty
+              : _lockedShaders.isEmpty)) {
+        if (mode.native.isNotEmpty) {
           _unavailable(mode.title(_ko));
-        } else if (!_hardware) {
+        } else if (!_hardware || !decoded) {
           botToast(
-            Platform.isAndroid || Platform.isWindows
+            !_hardware && (Platform.isAndroid || Platform.isWindows)
                 ? _ko
                       ? '${mode.title(_ko)}는 하드웨어 가속을 켜야 적용됩니다.'
                       : '${mode.title(_ko)} needs hardware acceleration.'
@@ -529,6 +586,10 @@ class VideoEnhanceRuntimeGlitch {
 
   void close() {
     _closed = true;
+    controller?.rect.removeListener(_syncSize);
+    if (_android?.videoParamsSubscription?.isPaused == true) {
+      unawaited(_android?.videoParamsSubscription?.cancel());
+    }
     _paramsSub?.cancel();
     for (final sub in _subs) {
       sub.close();

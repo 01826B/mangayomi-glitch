@@ -862,7 +862,7 @@ class _CastPanelGlitchState extends State<CastPanelGlitch> {
                                         ))
                                           ShioriChoice(
                                             option,
-                                            option.label(context.koGlitch),
+                                            option.title(context.koGlitch),
                                           ),
                                       ],
                                     );

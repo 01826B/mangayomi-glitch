@@ -249,11 +249,11 @@ void main() {
       VideoUpscaleModeGlitch.anime4k,
     );
     await obstruction.delete();
-    await notifier.setMode(43, VideoUpscaleModeGlitch.artcnn);
+    await notifier.setMode(43, VideoUpscaleModeGlitch.videoToolbox);
     container.invalidate(extensionVideoUpscaleProviderGlitch);
     expect(await container.read(extensionVideoUpscaleProviderGlitch.future), {
       42: VideoUpscaleModeGlitch.anime4k,
-      43: VideoUpscaleModeGlitch.artcnn,
+      43: VideoUpscaleModeGlitch.videoToolbox,
     });
   });
 
@@ -311,35 +311,110 @@ void main() {
     },
   );
 
-  test('saved ArtCNN is off where it is hidden, shader upscale asks for hardware output', () async {
+  test('gpu-next hides shader upscale and keeps the saved values', () async {
     final file = File('${directory.path}/${VideoUpscaleModeGlitch.file}');
-    await file.writeAsString('artcnn');
-    expect(
-      await container.read(videoUpscaleModeProviderGlitch.future),
-      VideoUpscaleModeGlitch.off,
+    final extensions = File(
+      '${directory.path}/glitch_extension_video_upscale.json',
     );
-    expect(await file.readAsString(), 'artcnn');
-    await container
-        .read(extensionVideoUpscaleProviderGlitch.notifier)
-        .replaceModes({42: VideoUpscaleModeGlitch.artcnn});
-    expect(
-      container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
-      VideoUpscaleModeGlitch.off,
+    await file.writeAsString('anime4k');
+    await extensions.writeAsString('{"42":"anime4k"}');
+    var next = true;
+    final android = ProviderContainer(
+      overrides: [
+        videoUpscaleChoicesProviderGlitch.overrideWith(
+          (ref) =>
+              VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.android, next),
+        ),
+      ],
     );
-    expect(shaderUpscaleWantedGlitch(container.read, 42), isFalse);
-    await container
-        .read(videoUpscaleModeProviderGlitch.notifier)
-        .set(VideoUpscaleModeGlitch.anime4k);
-    expect(shaderUpscaleWantedGlitch(container.read, 42), isFalse);
-    expect(shaderUpscaleWantedGlitch(container.read, null), isTrue);
+    addTearDown(android.dispose);
+    Future<List<VideoUpscaleModeGlitch>> applied() async {
+      await android.read(extensionVideoUpscaleProviderGlitch.future);
+      return [
+        await android.read(videoUpscaleModeProviderGlitch.future),
+        android.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
+      ];
+    }
+
+    expect(android.read(videoUpscaleChoicesProviderGlitch), [
+      VideoUpscaleModeGlitch.off,
+    ]);
+    expect(await applied(), [
+      VideoUpscaleModeGlitch.off,
+      VideoUpscaleModeGlitch.off,
+    ]);
+    next = false;
+    android.invalidate(videoUpscaleChoicesProviderGlitch);
+    expect(await applied(), [
+      VideoUpscaleModeGlitch.anime4k,
+      VideoUpscaleModeGlitch.anime4k,
+    ]);
+    expect(await file.readAsString(), 'anime4k');
+    expect(await extensions.readAsString(), '{"42":"anime4k"}');
     for (final platform in VideoPlatformGlitch.values) {
-      expect(
-        shaderUpscaleWantedGlitch(container.read, null, platform),
-        platform == VideoPlatformGlitch.apple ||
-            platform == VideoPlatformGlitch.linux,
-      );
+      if (platform != VideoPlatformGlitch.android) {
+        expect(
+          VideoUpscaleModeGlitch.choices(platform, true),
+          VideoUpscaleModeGlitch.choices(platform),
+        );
+      }
     }
   });
+
+  test(
+    'saved ArtCNN reads as off, shader upscale asks for hardware output',
+    () async {
+      final file = File('${directory.path}/${VideoUpscaleModeGlitch.file}');
+      await file.writeAsString('artcnn');
+      expect(
+        await container.read(videoUpscaleModeProviderGlitch.future),
+        VideoUpscaleModeGlitch.off,
+      );
+      expect(await file.readAsString(), 'artcnn');
+      await File('${directory.path}/glitch_extension_video_upscale.json')
+          .writeAsString('{"42":"artcnn","43":"anime4k"}');
+      container.invalidate(extensionVideoUpscaleProviderGlitch);
+      expect(await container.read(extensionVideoUpscaleProviderGlitch.future), {
+        42: VideoUpscaleModeGlitch.off,
+        43: VideoUpscaleModeGlitch.anime4k,
+      });
+      expect(
+        validLiveSyncGlitchOptionGlitch('extension_upscale', {
+          'manga': <String, dynamic>{},
+          'video': {'42': 'artcnn'},
+        }),
+        isTrue,
+      );
+      expect(
+        container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
+        VideoUpscaleModeGlitch.off,
+      );
+      expect(shaderUpscaleWantedGlitch(container.read, 42), isFalse);
+      await container
+          .read(videoUpscaleModeProviderGlitch.notifier)
+          .set(VideoUpscaleModeGlitch.anime4k);
+      expect(shaderUpscaleWantedGlitch(container.read, 42), isFalse);
+      expect(shaderUpscaleWantedGlitch(container.read, null), isTrue);
+      for (final platform in VideoPlatformGlitch.values) {
+        expect(
+          shaderUpscaleWantedGlitch(container.read, null, platform),
+          platform == VideoPlatformGlitch.apple ||
+              platform == VideoPlatformGlitch.linux,
+        );
+        expect(planarHwdecWantedGlitch(container.read, null, platform), isNull);
+      }
+      await container
+          .read(videoUpscaleModeProviderGlitch.notifier)
+          .set(VideoUpscaleModeGlitch.fsr);
+      for (final platform in VideoPlatformGlitch.values) {
+        expect(
+          planarHwdecWantedGlitch(container.read, null, platform),
+          platform == VideoPlatformGlitch.android ? 'mediacodec-copy' : null,
+        );
+      }
+      expect(planarHwdecWantedGlitch(container.read, 42, .android), isNull);
+    },
+  );
 
   test('video extension overrides global, resets and rejects unsupported modes at playback', () async {
     await container

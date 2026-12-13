@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/glitch/modules/anime/video_enhance_glitch.dart';
 import 'package:media_kit/media_kit.dart';
@@ -27,15 +29,30 @@ void main() {
     },
   );
 
+  test('android surface follows the shader state once the video is sized', () {
+    const params = VideoParams(dw: 640, dh: 360, rotate: 0);
+    const video = Rect.fromLTWH(0, 0, 640, 360);
+    const twice = Rect.fromLTWH(0, 0, 1280, 720);
+    expect(androidSurfaceSizeGlitch(params, video, on: true), (1280, 720));
+    expect(androidSurfaceSizeGlitch(params, twice, on: true), isNull);
+    expect(androidSurfaceSizeGlitch(params, twice, on: false), (640, 360));
+    expect(androidSurfaceSizeGlitch(params, video, on: false), isNull);
+    expect(androidSurfaceSizeGlitch(params, null, on: true), isNull);
+    expect(
+      androidSurfaceSizeGlitch(
+        params,
+        const Rect.fromLTWH(0, 0, 1, 1),
+        on: true,
+      ),
+      isNull,
+    );
+  });
+
   test('frame doubler filter doubles the source fps under our label', () {
     expect(frameDoublerFilterGlitch(23.976), '@glitchfi:framerate=fps=47.952');
   });
 
   test('upscale modes: chains per model and device class, VideoToolbox only on Apple', () {
-    expect(VideoUpscaleModeGlitch.artcnn.shaders(mobile: true), [
-      'ArtCNN_C4F16.glsl',
-      'CfL_Prediction_Lite.glsl',
-    ]);
     expect(
       VideoUpscaleModeGlitch.anime4k.shaders(mobile: false).first,
       'Anime4K_Clamp_Highlights.glsl',
@@ -44,15 +61,13 @@ void main() {
     expect(VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.windows), [
       VideoUpscaleModeGlitch.off,
       VideoUpscaleModeGlitch.anime4k,
+      VideoUpscaleModeGlitch.fsr,
     ]);
-    expect(
-      VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.apple),
-      isNot(contains(VideoUpscaleModeGlitch.artcnn)),
-    );
-    expect(
-      VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.android),
-      contains(VideoUpscaleModeGlitch.artcnn),
-    );
+    expect(VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.android), [
+      VideoUpscaleModeGlitch.off,
+      VideoUpscaleModeGlitch.anime4k,
+      VideoUpscaleModeGlitch.fsr,
+    ]);
     expect(VideoUpscaleModeGlitch.metalFx.native, 'metalfx');
     expect(VideoUpscaleModeGlitch.anime4k.native, '');
   });

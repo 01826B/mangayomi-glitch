@@ -654,7 +654,7 @@ void main() {
         if (Platform.isIOS || Platform.isMacOS) 7,
         8,
       ]);
-      expect(MangaUpscaleModeGlitch.parse('remote').label(true), '글리치 어시스턴트');
+      expect(MangaUpscaleModeGlitch.parse('remote').title(true), '글리치 어시스턴트');
       const server = RemoteUpscaleConfigGlitch(enabled: true, url: 'http://s');
       expect(
         resolveRemoteDownloadModeGlitch(
@@ -696,11 +696,11 @@ void main() {
         MangaUpscaleModeGlitch.off,
       );
       expect(
-        MangaUpscaleModeGlitch.parse('illustrationjanai').label(true),
+        MangaUpscaleModeGlitch.parse('illustrationjanai').title(true),
         'JaNai',
       );
       expect(
-        MangaUpscaleModeGlitch.parse('realesrgan').label(false),
+        MangaUpscaleModeGlitch.parse('realesrgan').title(false),
         'Real-ESRGAN',
       );
     },

@@ -7,6 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:path_provider/path_provider.dart';
 import 'package:mangayomi/glitch/services/extension_upscale_glitch.dart';
+import 'package:mangayomi/glitch/services/upscale/upscale_choice_glitch.dart';
+import 'package:mangayomi/modules/more/settings/player/providers/player_decoder_state_provider.dart';
+export 'package:mangayomi/glitch/services/upscale/upscale_choice_glitch.dart';
 
 enum VideoEnhanceGlitch {
   overlay('glitch_video_overlay');
@@ -34,86 +37,135 @@ enum VideoPlatformGlitch {
       : linux;
 }
 
-enum VideoInterpolationModeGlitch {
-  off,
-  vtFrameInterpolation,
-  framerate;
+enum VideoInterpolationModeGlitch implements UpscaleChoiceGlitch {
+  off(''),
+  vtFrameInterpolation(
+    'VTFrameInterpolation',
+    native: true,
+    platforms: [VideoPlatformGlitch.apple],
+  ),
+  framerate(
+    'FFmpeg framerate',
+    platforms: [VideoPlatformGlitch.windows, VideoPlatformGlitch.linux],
+  );
+
+  const VideoInterpolationModeGlitch(
+    this._title, {
+    this.native = false,
+    this.platforms,
+  });
+  final String _title;
+  final bool native;
+  final List<VideoPlatformGlitch>? platforms;
 
   static const file = 'glitch_frame_interpolation_mode';
 
-  String title(bool ko) => switch (this) {
-    off => ko ? '끄기' : 'Off',
-    vtFrameInterpolation => 'VTFrameInterpolation',
-    framerate => 'FFmpeg framerate',
-  };
-
-  bool get native => this == vtFrameInterpolation;
+  @override
+  String title(bool ko) => this == off ? upscaleOffTitleGlitch(ko) : _title;
 
   static List<VideoInterpolationModeGlitch> choices([
     VideoPlatformGlitch? platform,
-  ]) {
-    final p = platform ?? VideoPlatformGlitch.current;
-    return [
-      off,
-      if (p == VideoPlatformGlitch.apple) vtFrameInterpolation,
-      if (p == VideoPlatformGlitch.windows || p == VideoPlatformGlitch.linux)
-        framerate,
-    ];
-  }
+  ]) => _onPlatformGlitch(values, (mode) => mode.platforms, platform);
 }
 
-enum VideoUpscaleModeGlitch {
-  off,
-  videoToolbox,
-  metalFx,
-  anime4k,
-  artcnn;
+enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
+  off(''),
+  videoToolbox(
+    'VTSuperResolution',
+    native: 'vt',
+    platforms: [VideoPlatformGlitch.apple],
+  ),
+  metalFx(
+    'MTLFXSpatialScaler',
+    native: 'metalfx',
+    platforms: [VideoPlatformGlitch.apple],
+  ),
+  anime4k(
+    'Anime4K',
+    onGpuNext: false,
+    mobileShaders: [
+      'Anime4K_Clamp_Highlights.glsl',
+      'Anime4K_Upscale_CNN_x2_M.glsl',
+      'Anime4K_AutoDownscalePre_x2.glsl',
+      'Anime4K_AutoDownscalePre_x4.glsl',
+      'Anime4K_Upscale_CNN_x2_S.glsl',
+    ],
+    desktopShaders: [
+      'Anime4K_Clamp_Highlights.glsl',
+      'Anime4K_Upscale_CNN_x2_VL.glsl',
+      'Anime4K_AutoDownscalePre_x2.glsl',
+      'Anime4K_AutoDownscalePre_x4.glsl',
+      'Anime4K_Upscale_CNN_x2_M.glsl',
+    ],
+  ),
+  fsr(
+    'FSR 1',
+    onGpuNext: false,
+    planar: true,
+    mobileShaders: ['FSR.glsl'],
+    desktopShaders: ['FSR.glsl'],
+  );
+
+  const VideoUpscaleModeGlitch(
+    this._title, {
+    this.native = '',
+    this.platforms,
+    this.mobileShaders = const [],
+    this.desktopShaders = const [],
+    this.onGpuNext = true,
+    this.planar = false,
+  });
+  final String _title;
+  final String native;
+  final List<VideoPlatformGlitch>? platforms;
+  final List<String> mobileShaders;
+  final List<String> desktopShaders;
+  final bool onGpuNext;
+  final bool planar;
 
   static const file = 'glitch_video_upscale_mode';
 
-  String title(bool ko) => switch (this) {
-    off => ko ? '끄기' : 'Off',
-    videoToolbox => 'VTSuperResolution',
-    metalFx => 'MTLFXSpatialScaler',
-    anime4k => 'Anime4K',
-    artcnn => 'ArtCNN',
-  };
+  @override
+  String title(bool ko) => this == off ? upscaleOffTitleGlitch(ko) : _title;
 
-  String get native => switch (this) {
-    videoToolbox => 'vt',
-    metalFx => 'metalfx',
-    _ => '',
-  };
+  static List<VideoUpscaleModeGlitch> choices([
+    VideoPlatformGlitch? platform,
+    bool gpuNext = false,
+  ]) => [
+    for (final mode in _onPlatformGlitch(values, (m) => m.platforms, platform))
+      if (mode.renders(gpuNext: gpuNext, platform: platform)) mode,
+  ];
 
-  static List<VideoUpscaleModeGlitch> choices([VideoPlatformGlitch? platform]) {
-    final p = platform ?? VideoPlatformGlitch.current;
-    return [
-      off,
-      if (p == VideoPlatformGlitch.apple) ...[videoToolbox, metalFx],
-      anime4k,
-      if (p == VideoPlatformGlitch.android) artcnn,
-    ];
-  }
+  bool renders({required bool gpuNext, VideoPlatformGlitch? platform}) =>
+      onGpuNext ||
+      !gpuNext ||
+      (platform ?? VideoPlatformGlitch.current) != VideoPlatformGlitch.android;
 
-  List<String> shaders({required bool mobile}) => switch (this) {
-    anime4k => [
-      'Anime4K_Clamp_Highlights.glsl',
-      mobile
-          ? 'Anime4K_Upscale_CNN_x2_M.glsl'
-          : 'Anime4K_Upscale_CNN_x2_VL.glsl',
-      'Anime4K_AutoDownscalePre_x2.glsl',
-      'Anime4K_AutoDownscalePre_x4.glsl',
-      mobile
-          ? 'Anime4K_Upscale_CNN_x2_S.glsl'
-          : 'Anime4K_Upscale_CNN_x2_M.glsl',
-    ],
-    artcnn => [
-      mobile ? 'ArtCNN_C4F16.glsl' : 'ArtCNN_C4F32.glsl',
-      mobile ? 'CfL_Prediction_Lite.glsl' : 'CfL_Prediction.glsl',
-    ],
-    _ => const [],
-  };
+  List<String> shaders({required bool mobile}) =>
+      mobile ? mobileShaders : desktopShaders;
 }
+
+List<T> _onPlatformGlitch<T>(
+  List<T> values,
+  List<VideoPlatformGlitch>? Function(T mode) platforms,
+  VideoPlatformGlitch? platform,
+) {
+  final p = platform ?? VideoPlatformGlitch.current;
+  return [
+    for (final mode in values)
+      if (platforms(mode)?.contains(p) ?? true) mode,
+  ];
+}
+
+final videoUpscaleChoicesProviderGlitch = Provider(
+  (ref) => VideoUpscaleModeGlitch.choices(
+    null,
+    VideoPlatformGlitch.current == VideoPlatformGlitch.android &&
+        ref.watch(useGpuNextStateProvider),
+  ),
+);
+
+const retiredVideoUpscaleGlitch = {'artcnn': VideoUpscaleModeGlitch.off};
 
 final videoEnhanceProviderGlitch =
     AsyncNotifierProvider.family<
@@ -129,7 +181,7 @@ final videoInterpolationModeProviderGlitch =
     >(
       () => VideoModeSettingGlitch(
         VideoInterpolationModeGlitch.file,
-        VideoInterpolationModeGlitch.choices,
+        (_) => VideoInterpolationModeGlitch.choices(),
       ),
     );
 
@@ -140,7 +192,7 @@ final videoUpscaleModeProviderGlitch =
     >(
       () => VideoModeSettingGlitch(
         VideoUpscaleModeGlitch.file,
-        VideoUpscaleModeGlitch.choices,
+        (ref) => ref.watch(videoUpscaleChoicesProviderGlitch),
       ),
     );
 
@@ -152,6 +204,7 @@ final extensionVideoUpscaleProviderGlitch =
       () => ExtensionUpscaleSettingGlitch(
         'glitch_extension_video_upscale.json',
         VideoUpscaleModeGlitch.values,
+        aliases: retiredVideoUpscaleGlitch,
       ),
     );
 
@@ -166,10 +219,8 @@ final effectiveVideoUpscaleProviderGlitch =
               final mode = modes[sourceId];
               return mode == null
                   ? fallback
-                  : VideoUpscaleModeGlitch.choices().contains(mode)
+                  : ref.watch(videoUpscaleChoicesProviderGlitch).contains(mode)
                   ? AsyncData(mode)
-                  : mode == VideoUpscaleModeGlitch.artcnn
-                  ? const AsyncData(VideoUpscaleModeGlitch.off)
                   : fallback;
             },
             loading: () => const AsyncLoading(),
@@ -191,6 +242,22 @@ bool shaderUpscaleWantedGlitch(
       mode != VideoUpscaleModeGlitch.off &&
       mode.native.isEmpty;
 }
+
+const planarHwdecGlitch = 'mediacodec-copy';
+
+String? planarHwdecWantedGlitch(
+  T Function<T>(ProviderListenable<T>) read,
+  int? sourceId, [
+  VideoPlatformGlitch? platform,
+]) =>
+    (platform ?? VideoPlatformGlitch.current) == VideoPlatformGlitch.android &&
+        (read(effectiveVideoUpscaleProviderGlitch(sourceId))
+                .asData
+                ?.value
+                .planar ??
+            false)
+    ? planarHwdecGlitch
+    : null;
 
 Future<File> _settingFileGlitch(String name) async =>
     File('${(await getApplicationSupportDirectory()).path}/$name');
@@ -220,11 +287,11 @@ class VideoModeSettingGlitch<T extends Enum> extends AsyncNotifier<T>
     with SerialWritesGlitch<T> {
   VideoModeSettingGlitch(this.file, this.choices);
   final String file;
-  final List<T> Function() choices;
+  final List<T> Function(Ref ref) choices;
 
   @override
   Future<T> build() async {
-    final options = choices();
+    final options = choices(ref);
     try {
       final name = await (await _settingFileGlitch(file)).readAsString();
       return options.firstWhere(

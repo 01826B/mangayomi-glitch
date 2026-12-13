@@ -467,7 +467,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       eventHandler: handleMpvEvents,
     ),
   );
-  late final hwdecMode = ref.read(hwdecModeStateProvider());
+  late final hwdecMode = planarHwdecWantedGlitch(ref.read, widget.episode.manga.value?.sourceId) ?? ref.read(hwdecModeStateProvider()); // GLITCH
   late final enableHardwareAccel = ref.read(enableHardwareAccelStateProvider) || shaderUpscaleWantedGlitch(ref.read, widget.episode.manga.value?.sourceId); // GLITCH
   late final softwareVideoOutput = isSoftwareVideoOutput(
     isAndroid: Platform.isAndroid,

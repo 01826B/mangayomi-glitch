@@ -56,6 +56,10 @@ const architectureImportsGlitch = <(String, String)>{
     'package:mangayomi/modules/more/settings/downloads/providers/downloads_state_provider.dart',
   ),
   (
+    'lib/glitch/providers/video_enhance_glitch.dart',
+    'package:mangayomi/modules/more/settings/player/providers/player_decoder_state_provider.dart',
+  ),
+  (
     'lib/glitch/services/live_sync/extended_app_settings_glitch.dart',
     'package:mangayomi/modules/anime/providers/state_provider.dart',
   ),

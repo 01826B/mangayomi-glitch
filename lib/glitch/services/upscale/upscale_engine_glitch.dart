@@ -133,7 +133,7 @@ class UpscaleEngineGlitch {
   String _revision(int mode, RemoteUpscaleConfigGlitch config, int limit) {
     if (mode == 7) return 'metalfx1-$limit';
     if (!config.activeFor(mode)) {
-      final base = mode == 3 ? '3-se5' : '$mode';
+      final base = MangaUpscaleModeGlitch.fromNative(mode).revision ?? '$mode';
       return neuralEngineAppliesGlitch(mode) ? '$base-ne1' : base;
     }
     final effective = normalizeJaNaiModeGlitch(config.modelFor(mode));
@@ -425,7 +425,7 @@ class UpscaleEngineGlitch {
       final remote = MangaUpscaleModeGlitch.fromNative(mode).localOnly
           ? const RemoteUpscaleConfigGlitch()
           : await remoteConfig();
-      useRemote = mode != 7 && remote.activeFor(mode);
+      useRemote = remote.activeFor(mode);
       if (!useRemote && MangaUpscaleModeGlitch.fromNative(mode).remoteOnly) {
         job.failure = 'remote_only';
         return null;
