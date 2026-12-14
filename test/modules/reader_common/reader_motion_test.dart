@@ -1,6 +1,6 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangayomi/modules/manga/reader/utils/reader_motion.dart';
+import 'package:mangayomi/modules/reader_common/utils/reader_motion.dart';
 
 void main() {
   group('a page settles', () {

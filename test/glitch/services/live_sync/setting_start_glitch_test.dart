@@ -70,6 +70,7 @@ void main() {
         db.settings.putSync(Settings());
         journal.records.putAllSync([
           journal.row('control', 'initialized', true),
+          journal.row('control', 'twin_rule', 1),
           journal.row('control', 'sync_protocol', 3),
           journal.row('control', 'cursor', 'cursor'),
           journal.row('control', 'conflict_policy', 'server'),

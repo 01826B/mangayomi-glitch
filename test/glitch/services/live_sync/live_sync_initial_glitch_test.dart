@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/reader_motion_glitch.dart';
+import 'package:mangayomi/glitch/modules/reader_common/reader_motion_glitch.dart';
 import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/main.dart' as app;

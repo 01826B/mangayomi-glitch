@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-class NovelPageControllerGlitch extends PageController {
+/// Pages count from the first page of the chapter being read; the list also holds its neighbours.
+class ReaderPageController extends PageController {
   int lead = 0;
 
   @override

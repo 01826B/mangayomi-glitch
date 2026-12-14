@@ -190,6 +190,7 @@ class _Device {
       );
       journal.records.putAllSync([
         journal.row('control', 'initialized', true),
+        journal.row('control', 'twin_rule', 1),
         journal.row('control', 'sync_protocol', 3),
         journal.row('control', 'cursor', '0'),
         journal.row('control', 'conflict_policy', 'server'),

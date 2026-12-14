@@ -25,7 +25,7 @@ import '../../u_chap_data_preload.dart';
 
 import 'package:mangayomi/utils/error_toast.dart';
 
-import '../../utils/reader_motion.dart';
+import 'package:mangayomi/modules/reader_common/utils/reader_motion.dart';
 
 export 'subsampling_types.dart';
 

@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/page_curl_glitch.dart';
+import 'package:mangayomi/glitch/modules/reader_common/page_curl_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/page_physics_glitch.dart';
 import 'package:shiori/shiori.dart';
 
@@ -21,8 +21,11 @@ Widget _reader(
   List<ui.Image>? images,
   bool overlay = false,
   Color background = Colors.black,
+  Color? paper,
 }) {
-  Widget page(int index) => images == null
+  Widget page(int index) => paper != null
+      ? const SizedBox.expand()
+      : images == null
       ? ColoredBox(
           color: Colors.primaries[index % Colors.primaries.length],
           child: Center(child: Text('page $index')),
@@ -46,6 +49,7 @@ Widget _reader(
             index: index,
             on: on,
             spread: spread,
+            paper: paper,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -244,6 +248,49 @@ void main() {
       );
     }
   }
+
+  testWidgets('a page of text turns on the colour the reader gives it', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(_size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(PageCurlGlitch.load);
+    for (final spread in [false, true]) {
+      const paper = Color(0xFF292832);
+      final controller = PageController();
+      await tester.pumpWidget(
+        _reader(controller, spread: spread, background: paper, paper: paper),
+      );
+      PageCurlGlitch.of(controller)
+          .down(const PointerDownEvent(position: Offset(780, 300)));
+      controller.jumpTo(_size.width * 0.5);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(PageCurlGlitch.of(controller).composited, 0);
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('capture')),
+      );
+      final bytes = (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        image.dispose();
+        return data!.buffer.asUint8List();
+      }))!;
+      for (var y = 0; y < 600; y += 20) {
+        for (var x = 0; x < 800; x += 20) {
+          final at = (y * 800 + x) * 4;
+          expect(
+            bytes.sublist(at, at + 3).every((v) => v <= 0x40),
+            isTrue,
+            reason: 'spread=$spread $x,$y ${bytes.sublist(at, at + 4)}',
+          );
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    }
+  });
 
   testWidgets('single sheet back stays light across reader backgrounds', (
     tester,
@@ -701,6 +748,18 @@ void main() {
       );
     }
   }
+
+  test('the reverse print shows only while a spread sheet lands', () {
+    for (final p in [0.1, 0.5, 0.9, 1.0]) {
+      expect(curlFoldGlitch(_size, false, p, 0, 300).reverse, 0);
+    }
+    expect(curlFoldGlitch(_size, true, 0.5, 0, 300).reverse, 0);
+    expect(
+      curlFoldGlitch(_size, true, 0.85, 0, 300).reverse,
+      closeTo(0.5, 1e-9),
+    );
+    expect(curlFoldGlitch(_size, true, 1, 0, 300).reverse, 1);
+  });
 
   test('the fold starts at the free edge and ends at the spine', () {
     final start = curlFoldGlitch(_size, true, 0, 0.4, 300);

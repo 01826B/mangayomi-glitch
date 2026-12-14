@@ -113,6 +113,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   bool _restorePaused = false;
   Timer? _timer, _poll, _socketRetry, _socketGrace;
   Completer<void>? _pumpDone;
+  String? _adoptError;
   bool _pumping = false,
       _initializing = false,
       _foreground = true,
@@ -178,13 +179,14 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
               .countSync() ??
           0,
       lastSync: synced ?? state.lastSync,
-      error: error,
+      error: error ?? _adoptError,
       backup: backup ?? state.backup,
     );
   }
 
   void _stop({bool disposing = true}) {
     _epoch++;
+    _adoptError = null;
     _titleSettings = {};
     _timer?.cancel();
     _timer = null;
@@ -539,15 +541,19 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       }
       await _configureReaderSettings(j);
       if (epoch != _epoch) return;
+      final lenientPending =
+          j.getSync('control', 'lenient_identity_pending')?.data == '1';
       if (!background &&
-          j.getSync('control', 'lenient_identity_pending')?.data == '1') {
+          (lenientPending || j.getSync('control', 'twin_rule') == null)) {
         await _snapshot(j, epoch);
         if (epoch != _epoch) return;
         await dbWriteQueue.run(
           () => j.db.writeTxnSync(
-            () => j.records.putSync(
-              j.row('control', 'lenient_identity_pending', 2),
-            ),
+            () => j.records.putAllSync([
+              if (lenientPending)
+                j.row('control', 'lenient_identity_pending', 2),
+              j.row('control', 'twin_rule', 1),
+            ]),
           ),
         );
       }
@@ -795,7 +801,8 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     account,
     e2eeServerFieldsGlitch(journal),
     reset: reset,
-    adopt: preferServer ? ref : null,
+    adopt: ref,
+    preferServer: preferServer,
   );
 
   final settingStartsGlitch = ValueNotifier<Map<String, bool>>(const {});
@@ -871,9 +878,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       ...settingStartsGlitch.value,
       group: preferServer,
     });
-    while (_pumpDone != null) {
-      await _pumpDone!.future;
-    }
+    await _pumpIdle();
     if (_pumping || _initializing || !identical(j, journal)) return;
     final epoch = _epoch;
     _pumping = true;
@@ -1090,7 +1095,14 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
 
   bool get initializing => _initializing;
 
+  Future<void> _pumpIdle() async {
+    while (_pumpDone != null) {
+      await _pumpDone!.future;
+    }
+  }
+
   Future<Map<String, int>?> preview() async {
+    await _pumpIdle();
     final session = ref.read(liveSyncAccountProviderGlitch).session;
     if (session == null || _initializing || _pumping) return null;
     _status(busy: true);
@@ -1372,9 +1384,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   }
 
   Future<void> resolveAll({Set<int>? only}) async {
-    while (only != null && _pumpDone != null) {
-      await _pumpDone!.future;
-    }
+    if (only != null) await _pumpIdle();
     final j = journal;
     if (j == null || _pumping || _initializing || conflictPolicy == null) {
       return;
@@ -1600,10 +1610,12 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       await adoptLocal();
       return;
     }
-    if (_initializing || _pumping) return;
+    await _pumpIdle();
     final session = ref.read(liveSyncAccountProviderGlitch).session;
-    if (session == null) {
-      _status(error: 'unauthorized');
+    if (_initializing || _pumping || session == null) {
+      _status(
+        error: _adoptError = session == null ? 'unauthorized' : 'sync_running',
+      );
       return;
     }
     _initializing = true;
@@ -1675,6 +1687,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
             ),
           );
           j.records.putSync(j.row('control', 'initialized', true));
+          j.records.putSync(j.row('control', 'twin_rule', 1));
           if (!preferLocal) {
             j.captureSync(_settingsValue(), force: true);
           }
@@ -1691,14 +1704,14 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         try {
           await _receiveReplacement(j, epoch);
         } catch (_) {
-          _status(busy: false, error: 'sync_failed');
+          _status(busy: false, error: _adoptError = 'sync_failed');
         }
       } else {
-        _status(busy: false, error: error.code);
+        _status(busy: false, error: _adoptError = error.code);
       }
     } catch (e, st) {
       recordError(e, stack: st, source: 'live_sync initial');
-      _status(busy: false, error: 'initial_sync_failed');
+      _status(busy: false, error: _adoptError = 'initial_sync_failed');
     } finally {
       _initializing = false;
       if (j.getSync('control', 'initialized') != null) wake(immediate: true);

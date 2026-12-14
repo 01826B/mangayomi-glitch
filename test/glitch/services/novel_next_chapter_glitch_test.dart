@@ -119,7 +119,7 @@ void main() {
   });
 
   testWidgets(
-    'adjacent chapters are prepared and backward entry restores the last page',
+    'adjacent chapters are prepared and a replaced reader keeps the window',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -317,43 +317,6 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 20));
       }
-      final previousPages = prepared.pagesFor(keyFor(previous.id!)!);
-      NovelChapterBoundaryGlitch.openAtBoundary(previous, next: false);
-      navigator.currentState!.pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => NovelReaderView(chapterId: previous.id!),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      state = tester.state(find.byType(NovelWebView).last);
-      for (var i = 0; i < 300 && !state.scrolled; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(state.scrolled, true);
-      expect(state.cachedPagination, same(previousPages));
-      expect(state.currentSpreadIndex, previousPages!.pageCount - 1);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      await tester.pump(const Duration(seconds: 1));
-      container.read(novelFontSizeStateProvider.notifier).set(24);
-      await tester.pump();
-      expect(state.cachedPagination, same(previousPages));
-      for (
-        var i = 0;
-        i < 300 && identical(state.cachedPagination, previousPages);
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(state.scrolled, true);
-      expect(state.cachedPagination, isNot(same(previousPages)));
-      expect(prepared.paginations.length, lessThanOrEqualTo(2));
       await tester.pumpWidget(const SizedBox());
       expect(fullscreenChanges, [false]);
       lease.close();

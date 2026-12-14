@@ -11,7 +11,7 @@ import 'package:mangayomi/glitch/services/download_manager/upscaled_image_glitch
 
 import 'dart:async';
 
-import 'page_curl_glitch.dart';
+import 'package:mangayomi/glitch/modules/reader_common/page_curl_glitch.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,8 +116,6 @@ UChapDataPreload upscaledPageGlitch(
     data.index,
     data.chapterUrlModel,
     data.pageIndex,
-    mangaName: data.mangaName,
-    isLastChapter: data.isLastChapter,
     srcRect: rect == null
         ? null
         : Rect.fromLTRB(

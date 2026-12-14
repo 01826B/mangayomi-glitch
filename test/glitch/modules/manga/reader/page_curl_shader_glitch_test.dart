@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/page_curl_glitch.dart';
+import 'package:mangayomi/glitch/modules/reader_common/page_curl_glitch.dart';
 import 'package:shiori/shiori.dart';
 
 const _size = Size(80, 60);
@@ -90,6 +90,7 @@ void main() {
                 bounds.top,
                 bounds.right,
                 bounds.bottom,
+                fold.reverse,
               ];
               for (var i = 0; i < values.length; i++) {
                 shader.setFloat(i, values[i]);
@@ -266,6 +267,69 @@ void main() {
           expect(at(12, 10)[1], lessThan(at(28, 10)[1]));
           expect(at(12, 10)[1], lessThan(at(2, 10)[1]));
         }
+      } finally {
+        shader.dispose();
+        a.dispose();
+        b.dispose();
+      }
+    });
+  });
+
+  testWidgets('one back rule: blank paper in the air, visible on black', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await PageCurlGlitch.load();
+      final a = await _page(false, true, Colors.red);
+      final b = await _page(true, true, Colors.blue);
+      final shader = PageCurlGlitch.program!.fragmentShader();
+      try {
+        Future<List<int>> back(bool spread, Color paper, double reverse) async {
+          final values = [
+            80.0,
+            60.0,
+            60.0,
+            30.0,
+            1.0,
+            0.0,
+            4.0,
+            spread ? 40.0 : 0.0,
+            spread ? 40.0 : 80.0,
+            0.0,
+            spread ? 1.0 : 0.0,
+            1.0,
+            paper.r,
+            paper.g,
+            paper.b,
+            paper.r,
+            paper.g,
+            paper.b,
+            spread ? 40.0 : 0.0,
+            0.0,
+            80.0,
+            60.0,
+            reverse,
+          ];
+          for (var i = 0; i < values.length; i++) {
+            shader.setFloat(i, values[i]);
+          }
+          shader
+            ..setImageSampler(0, a)
+            ..setImageSampler(1, b);
+          final pixels = await _pixels(
+            (canvas) =>
+                canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
+          );
+          return pixels.sublist((2 * 80 + 58) * 4, (2 * 80 + 58) * 4 + 3);
+        }
+
+        final light = ShioriNeutrals.light.ground;
+        expect(await back(true, light, 0), await back(false, light, 0));
+        expect(await back(true, light, 1), isNot(await back(true, light, 0)));
+        expect(
+          (await back(false, Colors.black, 0)).every((v) => v > 8),
+          isTrue,
+        );
       } finally {
         shader.dispose();
         a.dispose();
@@ -463,6 +527,7 @@ void main() {
                       0.0,
                       80.0,
                       60.0,
+                      fold.reverse,
                     ];
                     for (var i = 0; i < values.length; i++) {
                       shader.setFloat(i, values[i]);

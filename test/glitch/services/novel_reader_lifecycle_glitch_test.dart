@@ -146,7 +146,7 @@ void main() {
           if (scenario.$1.isContinuous) {
             tester
                 .widget<NovelBottomBar>(find.byType(NovelBottomBar))
-                .onProgressGlitch!(fraction);
+                .onProgress(fraction);
             return fraction;
           }
           expect(state.cachedPagination.pageCount, greaterThan(3));

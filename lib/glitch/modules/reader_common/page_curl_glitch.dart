@@ -8,7 +8,7 @@ import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/src/subsampling_image_painter.dart';
 import 'package:shiori/shiori.dart';
 
-import 'subsampling_scale_image_view/src/source_rect_image_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/subsampling_scale_image_view/src/source_rect_image_glitch.dart';
 
 Rect curlMirrorRectGlitch(Rect rect, double width) =>
     Rect.fromLTRB(width - rect.right, rect.top, width - rect.left, rect.bottom);
@@ -106,6 +106,7 @@ typedef CurlFoldGlitch = ({
   double spine,
   double sheet,
   double lift,
+  double reverse,
 });
 
 ({int sheet, int under, double progress, bool mirror}) curlTurnGlitch(
@@ -155,6 +156,7 @@ CurlFoldGlitch curlFoldGlitch(
     spine: spine,
     sheet: sheet,
     lift: rise * fall,
+    reverse: spread ? 1 - fall : 0,
   );
 }
 
@@ -255,7 +257,8 @@ class PageCurlGlitch {
     if (pair != null) return;
     if (controller.positions.length == 1 &&
         controller.position.hasContentDimensions) {
-      _from = controller.page?.round();
+      final position = controller.position;
+      _from = (position.pixels / position.viewportDimension).round();
     }
     composited = null;
     if (_pointer == null) _released = null;
@@ -292,6 +295,7 @@ class PageCurlItemGlitch extends StatefulWidget {
     required this.index,
     required this.on,
     this.spread = false,
+    this.paper,
     required this.child,
   });
 
@@ -299,6 +303,10 @@ class PageCurlItemGlitch extends StatefulWidget {
   final int index;
   final bool on;
   final bool spread;
+
+  /// The colour the reader draws its pages on, for pages that paint none of their own: a page of text.
+  /// It fills the page and the back of the sheet. Without it the back is paper white, as for a page that is an image.
+  final Color? paper;
   final Widget child;
 
   @override
@@ -418,9 +426,12 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
     final index = state.widget.index;
     final spread = state.widget.spread;
     if (!identical(curl.images[index], image)) {
-      state._bounds = curlImageBoundsGlitch(
-        state.context.findRenderObject()! as RenderBox,
-      );
+      // A page of text is a sheet edge to edge; a page that is an image is as large as the image.
+      state._bounds = state.widget.paper != null
+          ? const []
+          : curlImageBoundsGlitch(
+              state.context.findRenderObject()! as RenderBox,
+            );
       if (state._bounds.isEmpty) state._bounds = [Offset.zero & size];
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final pair = curl.pair;
@@ -476,8 +487,8 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
       mirror,
     );
     final fold = curlFoldGlitch(size, spread, p, tilt, pivot, paper: paperRect);
-    final background = state.context.shiori.color.ink0;
-    final paper = ShioriNeutrals.light.ground;
+    final background = state.widget.paper ?? state.context.shiori.color.ink0;
+    final paper = state.widget.paper ?? ShioriNeutrals.light.ground;
     final shader = (curl.shader ??= program.fragmentShader())
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
@@ -501,6 +512,7 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
       ..setFloat(19, paperRect.top)
       ..setFloat(20, paperRect.right)
       ..setFloat(21, paperRect.bottom)
+      ..setFloat(22, fold.reverse)
       ..setImageSampler(0, curl.images[frame.sheet]!)
       ..setImageSampler(1, curl.images[frame.under]!);
     canvas

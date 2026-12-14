@@ -15,12 +15,20 @@ uniform float uLift;
 uniform vec3 uBackground;
 uniform vec3 uPaper;
 uniform vec4 uBounds;
+uniform float uReverse;
 uniform sampler2D uA;
 uniform sampler2D uB;
 
 out vec4 fragColor;
 
 const float PI = 3.14159265;
+const float SHOW_THROUGH = 0.10;
+const float CURVE_SHADE = 0.38;
+const float BACK_SHADE = 0.08;
+const float SPINE_SHADE = 0.12;
+const float SHADOW = 0.36;
+const float SHADOW_EDGE = 0.04;
+const float SHEEN = 0.07;
 
 vec2 uvOf(vec2 q) {
   vec2 uv = q / uSize;
@@ -42,7 +50,7 @@ void main() {
   if (uMirror > 0.5) p.x = uSize.x - p.x;
   float r = max(uRadius, 1e-4);
   float d = dot(p - uFold, uNormal);
-  float edge = max(uSize.x * 0.02, 1.0);
+  float edge = max(uSheet * SHADOW_EDGE, 1.0);
 
   float turn = clamp(d / r, 0.0, 1.0);
   float rise = r * (asin(turn) - turn);
@@ -55,32 +63,35 @@ void main() {
 
   vec4 c;
   float light = 1.0;
+  float sheen = 0.0;
   if (sheet) {
-    light -= uLift * 0.38 * height;
-    if (back) light -= uLift * 0.08 * (d > 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.0 * r, -d));
-    if (!back) {
-      c = texture(uA, uvOf(lower));
-      if (uSpread > 0.5) light *= 1.0 - uLift * 0.12 * exp(-abs(lower.x - uSpine) / (uSheet * 0.035));
-    } else if (uSpread > 0.5) {
-      c = texture(uB, uvOf(vec2(uSize.x - upper.x, upper.y)));
-    } else {
+    float facing = back ? (d > 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.0 * r, -d)) : height;
+    sheen = uLift * SHEEN * facing;
+    light -= uLift * CURVE_SHADE * height;
+    if (back) {
+      light -= uLift * BACK_SHADE * facing;
       vec4 ink = texture(uA, uvOf(upper));
-      c = vec4(uPaper * (1.0 - 0.10 * (ink.a - ink.rgb)), 1.0);
+      vec4 blank = vec4(uPaper * (1.0 - SHOW_THROUGH * (ink.a - ink.rgb)), 1.0);
+      c = mix(blank, texture(uB, uvOf(vec2(uSize.x - upper.x, upper.y))), uReverse);
+    } else {
+      c = texture(uA, uvOf(lower));
+      if (uSpread > 0.5) light *= 1.0 - uLift * SPINE_SHADE * exp(-abs(lower.x - uSpine) / (uSheet * 0.035));
     }
   } else {
     c = uSpread > 0.5 && p.x < uSpine ? texture(uA, uvOf(p)) : texture(uB, uvOf(p));
   }
 
   if (!back) {
-    float shadow = 0.34 * (1.0 - smoothstep(0.0, edge * 1.6, over));
+    float shadow = SHADOW * (1.0 - smoothstep(0.0, edge, over));
     if (d > r) {
       vec2 foot = p - uNormal * (d - r);
       float fade = max(1.0 - (d - r) / (r * 2.5), 0.0);
-      shadow = 0.36 * (1.0 - smoothstep(0.0, edge, sheetDistance(foot))) * fade * fade;
+      shadow = SHADOW * (1.0 - smoothstep(0.0, edge, sheetDistance(foot))) * fade * fade;
     } else if (!sheet) {
-      shadow = max(shadow, 0.36 * (1.0 - smoothstep(0.0, edge, sheetDistance(p))) * height);
+      shadow = max(shadow, SHADOW * (1.0 - smoothstep(0.0, edge, sheetDistance(p))) * height);
     }
     light *= 1.0 - uLift * shadow;
   }
-  fragColor = vec4(c.rgb * light + uBackground * (1.0 - c.a), 1.0);
+  vec3 lit = c.rgb * light + uBackground * (1.0 - c.a);
+  fragColor = vec4(lit + sheen * (1.0 - lit), 1.0);
 }
