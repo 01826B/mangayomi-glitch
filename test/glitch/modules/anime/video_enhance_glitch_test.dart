@@ -50,33 +50,6 @@ void main() {
   });
 
   test(
-    'gpu-next shaders get function-like HOOKED and MAIN macros per pass',
-    () {
-      final out = placeboShaderGlitch(
-        '// c\n//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() {\n}\n'
-        '//!DESC b\n//!HOOK LUMA\nvec4 hook() {\n}\n',
-      ).split('\n');
-      expect(out.take(4), [
-        '// c',
-        '//!HOOK MAIN',
-        '//!BIND HOOKED',
-        '#undef HOOKED_tex',
-      ]);
-      expect(out.where((l) => l.startsWith('#define')).take(3), [
-        '#define HOOKED_tex(pos) (HOOKED_mul * vec4(textureLod(HOOKED_raw, pos, 0.0)))',
-        '#define HOOKED_texOff(off) (HOOKED_tex(HOOKED_pos + HOOKED_pt * vec2(off)))',
-        '#define HOOKED_gather(pos, c) (HOOKED_mul * vec4(textureGather(HOOKED_raw, pos, c)))',
-      ]);
-      expect(out.where((l) => l == '#undef MAIN_texOff').length, 2);
-      expect(out.where((l) => l.startsWith('vec4 hook')).length, 2);
-      expect(
-        out.indexOf('//!HOOK LUMA') + 1,
-        out.lastIndexOf('#undef HOOKED_tex'),
-      );
-    },
-  );
-
-  test(
     'own shader files ship on every platform and need no compute support',
     () {
       expect(
@@ -89,15 +62,42 @@ void main() {
         expect(source, contains('//!HOOK'));
         expect(source, isNot(contains('//!COMPUTE')));
       }
-      expect(
-        ownShadersGlitch,
-        containsAll(VideoUpscaleModeGlitch.artcnn.shaders(mobile: true)),
-      );
+      for (final mobile in [true, false]) {
+        expect(
+          ownShadersGlitch,
+          containsAll(VideoUpscaleModeGlitch.artcnn.shaders(mobile: mobile)),
+        );
+      }
     },
   );
 
+  test('a luma shader ends in one component outside gpu-next, earlier passes keep theirs', () {
+    const pass = '//!HOOK LUMA\n//!COMPONENTS 4\nvec4 hook() {}\n';
+    expect(
+      lumaShaderGlitch('$pass$pass'),
+      '$pass${pass.replaceFirst('4', '1')}',
+    );
+    expect(lumaShaderGlitch('//!HOOK MAIN\n'), '//!HOOK MAIN\n');
+    final own = lumaShaderGlitch(
+      File('assets/video_shaders_glitch/${ownShadersGlitch.single}')
+          .readAsStringSync(),
+    ).split('//!DESC').last;
+    expect(own, contains('//!HOOK LUMA'));
+    expect(own, contains('//!COMPONENTS 1'));
+  });
+
   test('frame doubler filter doubles the source fps under our label', () {
-    expect(frameDoublerFilterGlitch(23.976), '@glitchfi:framerate=fps=47.952');
+    expect(
+      frameDoublerFilterGlitch(VideoInterpolationModeGlitch.framerate, 23.976),
+      '@glitchfi:framerate=fps=47.952',
+    );
+    expect(
+      frameDoublerFilterGlitch(
+        VideoInterpolationModeGlitch.vtFrameInterpolation,
+        30,
+      ),
+      '@glitchfi:vt_interpolate',
+    );
   });
 
   test('upscale modes: chains per model and device class, VideoToolbox only on Apple', () {
@@ -110,15 +110,32 @@ void main() {
       VideoUpscaleModeGlitch.off,
       VideoUpscaleModeGlitch.anime4k,
       VideoUpscaleModeGlitch.fsr,
+      VideoUpscaleModeGlitch.artcnn,
     ]);
     expect(VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.android), [
       VideoUpscaleModeGlitch.off,
       VideoUpscaleModeGlitch.anime4k,
       VideoUpscaleModeGlitch.fsr,
+      VideoUpscaleModeGlitch.artcnn,
     ]);
     expect(VideoUpscaleModeGlitch.metalFx.native, 'metalfx');
     expect(VideoUpscaleModeGlitch.anime4k.native, '');
   });
+
+  test('the frame doubler goes when as many frames drop as it adds', () {
+    expect(frameDoublerOverloadedGlitch(119, 30), isFalse);
+    expect(frameDoublerOverloadedGlitch(120, 30), isTrue);
+    expect(frameDoublerOverloadedGlitch(500, 0), isFalse);
+  });
+
+  test(
+    'every interpolation runs as an mpv filter, ahead of any enlargement',
+    () {
+      for (final mode in VideoInterpolationModeGlitch.values) {
+        expect(mode.filter == null, mode == VideoInterpolationModeGlitch.off);
+      }
+    },
+  );
 
   test('interpolation choices per platform', () {
     expect(VideoInterpolationModeGlitch.choices(VideoPlatformGlitch.apple), [
@@ -171,11 +188,5 @@ void main() {
       'upscale off',
       'interp off',
     ]);
-  });
-
-  test('video delay compensates half a source interval', () {
-    expect(videoDelayForGlitch(24, enabled: true), '-0.0208');
-    expect(videoDelayForGlitch(0, enabled: true), '0');
-    expect(videoDelayForGlitch(24, enabled: false), '0');
   });
 }

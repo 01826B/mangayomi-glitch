@@ -51,7 +51,6 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
             ref.read(pageTranslateProviderGlitch.future),
             ref.read(aiApiProviderGlitch.future),
             ref.read(liveSyncSettingsProviderGlitch.future),
-            ref.read(liveSyncIntervalProviderGlitch.future),
           ])
             required.then<void>((_) {}, onError: (Object _) {}),
         ]).then((_) {
@@ -71,8 +70,7 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
 
   bool get _settingsFailed =>
       ref.read(pageTranslateProviderGlitch).hasError ||
-      ref.read(liveSyncSettingsProviderGlitch).hasError ||
-      ref.read(liveSyncIntervalProviderGlitch).hasError;
+      ref.read(liveSyncSettingsProviderGlitch).hasError;
 
   LiveSyncSettingsGlitch _settingsValue() {
     final selected =
@@ -162,15 +160,10 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
             .read(pageTranslateProviderGlitch)
             .requireValue
             .toJson(),
-      if (account.supportsSettingsGroups) ...{
-        'sync_interval': {
-          'enabled': _interval!.enabled,
-          'minutes': _interval!.minutes,
-        },
+      if (account.supportsSettingsGroups)
         ...liveSyncAppSettingsGlitch(
           journal?.db.settings.getSync(227) ?? Settings(),
         ),
-      },
     };
     final sent = {
       for (final entry in values.entries)
@@ -548,17 +541,6 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
             );
       }
       if (account.supportsSettingsGroups) {
-        final interval = value('sync_interval');
-        if (interval != null &&
-            (interval['enabled'] != _interval?.enabled ||
-                interval['minutes'] != _interval?.minutes)) {
-          await ref
-              .read(liveSyncIntervalProviderGlitch.notifier)
-              .save(
-                enabled: interval['enabled'] as bool,
-                minutes: interval['minutes'] as int,
-              );
-        }
         final changedSources = <int>{};
         final changed = await dbWriteQueue.run(
           () => j.db.writeTxnSync(() {

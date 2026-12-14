@@ -10,7 +10,6 @@ import 'package:isar_community/isar.dart';
 import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/interval_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart';
 import 'package:mangayomi/glitch/services/reader/reading_session_glitch.dart';
 import 'package:mangayomi/main.dart' as app;
@@ -55,8 +54,6 @@ class _Harness {
     addTearDown(() => HttpOverrides.global = overrides);
     await Isar.initializeIsarCore(download: true);
     directory = Directory.systemTemp.createTempSync('live_traffic_$name');
-    final file = File('${directory.path}/interval.json')
-      ..writeAsStringSync('{"enabled":false,"minutes":5}');
     db = await Isar.open(
       [
         LiveSyncRecordGlitchSchema,
@@ -201,9 +198,6 @@ class _Harness {
     );
     container = ProviderContainer(
       overrides: [
-        liveSyncIntervalFileProviderGlitch.overrideWith(
-          (ref) => Future.value(file),
-        ),
         liveSyncStoreProviderGlitch.overrideWithValue(
           LiveSyncStoreGlitch(
             read: () async => jsonEncode({'server': server, 'session': data}),
@@ -228,7 +222,6 @@ class _Harness {
       directory.deleteSync(recursive: true);
     });
     await container.read(liveSyncAccountProviderGlitch.notifier).ready;
-    await container.read(liveSyncIntervalProviderGlitch.future);
     container.read(liveSyncRuntimeProviderGlitch);
     await waitFor(() => pulls > 0 && status.connected);
     await settle();

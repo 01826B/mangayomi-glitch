@@ -29,7 +29,6 @@ import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/remote_progress_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/codec_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/outbox_glitch.dart';
@@ -2031,41 +2030,6 @@ void main() {
         true,
       );
       expect(db.categorys.where().findAllSync().length, 2);
-    });
-  });
-
-  test('disabled item types are neither captured nor offered as progress', () {
-    db.writeTxnSync(() {
-      journal.records.putSync(
-        journal.row('control', 'disabled_item_types', [ItemType.novel.index]),
-      );
-      final novel = work()..itemType = ItemType.novel;
-      novel.id = db.mangas.putSync(novel);
-      final manga = work()..link = '/work/2';
-      manga.id = db.mangas.putSync(manga);
-      journal.captureSync(novel);
-      journal.captureSync(manga);
-      expect(journal.getSync('local', 'work/${novel.id}'), isNull);
-      expect(journal.getSync('local', 'work/${manga.id}'), isNotNull);
-      final chapter = Chapter(mangaId: novel.id, name: 'c', url: '/n/1')
-        ..manga.value = novel;
-      chapter.id = db.chapters.putSync(chapter);
-      expect(journal.itemTypeDisabled(chapter), isTrue);
-      journal.records.putSync(
-        journal.row('apply', 'chapter/${chapter.id}', {
-          'fields': {
-            'read_state': {
-              'value': {'read': true},
-            },
-          },
-        }),
-      );
-      expect(pendingChapterProgressGlitch(journal, chapter.id!), isNull);
-      journal.records.putSync(
-        journal.row('control', 'disabled_item_types', <int>[]),
-      );
-      expect(journal.itemTypeDisabled(chapter), isFalse);
-      expect(pendingChapterProgressGlitch(journal, chapter.id!)?.read, isTrue);
     });
   });
 }

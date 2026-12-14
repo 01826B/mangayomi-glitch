@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/codec_glitch.dart';
-import 'package:mangayomi/models/chapter.dart';
 
 class RemoteChapterProgressGlitch {
   const RemoteChapterProgressGlitch({required this.read, this.page});
@@ -39,8 +38,6 @@ RemoteChapterProgressGlitch? pendingChapterProgressGlitch(
 ) {
   final row = journal.getSync('apply', 'chapter/$chapterId');
   if (row == null) return null;
-  final chapter = journal.db.chapters.getSync(chapterId);
-  if (chapter != null && journal.itemTypeDisabled(chapter)) return null;
   return RemoteChapterProgressGlitch.fromState(
     liveSyncMapGlitch(jsonDecode(row.data)),
   );

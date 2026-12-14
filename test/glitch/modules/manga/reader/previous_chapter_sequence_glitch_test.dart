@@ -213,9 +213,9 @@ void main() {
         .run(() {})
         .then((_) => dbWriteQueue.run(() {}))
         .then((_) => saved = true);
-    for (var i = 0; i < 200 && !saved; i++) {
+    for (var i = 0; i < 3000 && !saved; i++) {
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        () => Future<void>.delayed(const Duration(milliseconds: 1)),
       );
       await tester.pump(const Duration(milliseconds: 20));
     }

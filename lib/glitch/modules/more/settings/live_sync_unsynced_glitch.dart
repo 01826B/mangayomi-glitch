@@ -69,10 +69,6 @@ class LiveSyncUnsyncedScreenGlitch extends ConsumerWidget {
     Future<void> run(Set<int> rows) async {
       await (retry ??
           (rows) async {
-            if (ref.read(liveSyncRuntimeProviderGlitch).busy) {
-              botToast(_liveSyncErrorTextGlitch('sync_running', ko));
-              return;
-            }
             await ref
                 .read(liveSyncRuntimeProviderGlitch.notifier)
                 .resolveAll(only: rows);

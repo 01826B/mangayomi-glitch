@@ -311,7 +311,7 @@ void main() {
     },
   );
 
-  test('gpu-next keeps shader upscale and adds ArtCNN on Android', () async {
+  test('choices that drop the saved value read as off at once, the saved value comes back with the choice', () async {
     final file = File('${directory.path}/${VideoUpscaleModeGlitch.file}');
     final extensions = File(
       '${directory.path}/glitch_extension_video_upscale.json',
@@ -322,8 +322,10 @@ void main() {
     final android = ProviderContainer(
       overrides: [
         videoUpscaleChoicesProviderGlitch.overrideWith(
-          (ref) =>
-              VideoUpscaleModeGlitch.choices(VideoPlatformGlitch.android, next),
+          (ref) => [
+            for (final mode in VideoUpscaleModeGlitch.choices(.android))
+              if (next || mode != VideoUpscaleModeGlitch.artcnn) mode,
+          ],
         ),
       ],
     );
@@ -381,17 +383,19 @@ void main() {
     ]);
     expect(await file.readAsString(), 'artcnn');
     expect(await extensions.readAsString(), '{"42":"artcnn"}');
-    for (final platform in VideoPlatformGlitch.values) {
-      if (platform != VideoPlatformGlitch.android) {
-        expect(
-          VideoUpscaleModeGlitch.choices(platform, true),
-          VideoUpscaleModeGlitch.choices(platform),
-        );
-      }
-    }
   });
 
   test('saved ArtCNN follows the default where it is not offered, shader upscale asks for hardware output', () async {
+    final container = ProviderContainer(
+      overrides: [
+        videoUpscaleChoicesProviderGlitch.overrideWithValue(const [
+          VideoUpscaleModeGlitch.off,
+          VideoUpscaleModeGlitch.anime4k,
+          VideoUpscaleModeGlitch.fsr,
+        ]),
+      ],
+    );
+    addTearDown(container.dispose);
     final file = File('${directory.path}/${VideoUpscaleModeGlitch.file}');
     await file.writeAsString('artcnn');
     expect(

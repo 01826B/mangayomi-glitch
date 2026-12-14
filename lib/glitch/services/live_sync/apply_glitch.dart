@@ -275,9 +275,6 @@ class LiveSyncApplyGlitch {
     switch (kind) {
       case 'category':
         var category = localId == null ? null : db.categorys.getSync(localId);
-        if (_typeDisabled(meta['item_type'], category?.forItemType)) {
-          return defer('disabled_type');
-        }
         if (deleted) {
           if (category != null) {
             for (final work
@@ -308,9 +305,6 @@ class LiveSyncApplyGlitch {
         }
       case 'work':
         var work = localId == null ? null : db.mangas.getSync(localId);
-        if (_typeDisabled(meta['item_type'], work?.itemType)) {
-          return defer('disabled_type');
-        }
         if (deleted) {
           if (work != null) {
             final chapters = db.chapters
@@ -442,7 +436,6 @@ class LiveSyncApplyGlitch {
         if (workKey.startsWith('tombstone/')) return true;
         final work = db.mangas.getSync(int.parse(workKey.split('/').last));
         if (work == null) return defer('missing_work');
-        if (_typeDisabled(null, work.itemType)) return defer('disabled_type');
         final parent = journal.getSync('server', workKey);
         if (parent != null) {
           final stateParent = liveSyncMapGlitch(jsonDecode(parent.data));
@@ -730,13 +723,6 @@ class LiveSyncApplyGlitch {
           (row) =>
               jsonDecode(row.data)['reason'] == 'protocol_migration_review',
         );
-  }
-
-  bool _typeDisabled(Object? metaType, ItemType? local) {
-    final disabled = journal.disabledItemTypes;
-    if (disabled.isEmpty) return false;
-    final type = metaType == null ? local : _itemType(metaType);
-    return type != null && disabled.contains(type.index);
   }
 
   ItemType _itemType(Object? name) => switch (name) {

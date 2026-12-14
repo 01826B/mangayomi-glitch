@@ -9,8 +9,8 @@ import 'package:http/testing.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/interval_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
 import 'package:mangayomi/main.dart' as app;
 import 'package:mangayomi/models/category.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -65,10 +65,9 @@ void main() {
   });
 
   Future<LiveSyncRuntimeGlitch> runtime({
-    required String intervalJson,
+    bool brokenSettings = false,
     required String supportPath,
   }) async {
-    File('${root.path}/interval.json').writeAsStringSync(intervalJson);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),
@@ -103,9 +102,6 @@ void main() {
     );
     final container = ProviderContainer(
       overrides: [
-        liveSyncIntervalFileProviderGlitch.overrideWith(
-          (_) async => File('${root.path}/interval.json'),
-        ),
         liveSyncStoreProviderGlitch.overrideWithValue(
           LiveSyncStoreGlitch(
             read: () async => jsonEncode({
@@ -118,13 +114,12 @@ void main() {
           ),
         ),
         liveSyncApiProviderGlitch.overrideWithValue(api),
+        if (brokenSettings)
+          liveSyncSettingsProviderGlitch.overrideWith(_BrokenSelection.new),
       ],
     );
     addTearDown(container.dispose);
     await container.read(liveSyncAccountProviderGlitch.notifier).ready;
-    try {
-      await container.read(liveSyncIntervalProviderGlitch.future);
-    } catch (_) {}
     final runtime = container.read(liveSyncRuntimeProviderGlitch.notifier);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     return runtime;
@@ -142,7 +137,7 @@ void main() {
   test(
     'unreadable settings keep settings_unavailable on both start paths',
     () async {
-      final r = await runtime(intervalJson: 'not json', supportPath: root.path);
+      final r = await runtime(brokenSettings: true, supportPath: root.path);
       await r.adoptLocal();
       expect((await settled(r)).error, 'settings_unavailable');
       await r.start(replace: false, preferLocal: false);
@@ -156,10 +151,7 @@ void main() {
     'a failure while preparing the replacement stays visible and is logged',
     () async {
       final blocker = File('${root.path}/blocker')..writeAsStringSync('');
-      final r = await runtime(
-        intervalJson: '{"enabled":false,"minutes":5}',
-        supportPath: blocker.path,
-      );
+      final r = await runtime(supportPath: blocker.path);
       await r.adoptLocal();
       expect((await settled(r)).error, 'sync_failed');
       expect(
@@ -171,4 +163,9 @@ void main() {
       expect(paths, isNot(contains('replace-library')));
     },
   );
+}
+
+class _BrokenSelection extends LiveSyncSettingsControllerGlitch {
+  @override
+  Future<Set<String>> build() => Future.error(const FormatException());
 }

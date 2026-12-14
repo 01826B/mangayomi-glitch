@@ -64,7 +64,8 @@ void main() {
             'Anime4K_AutoDownscalePre_x2.glsl,Anime4K_AutoDownscalePre_x4.glsl,'
             'Anime4K_Upscale_CNN_x2_M.glsl',
         'fsr|FSR 1|FSR 1||FSR.glsl|FSR.glsl',
-        'artcnn|ArtCNN|ArtCNN||ArtCNN_C4F16_v1.1.0.glsl|',
+        'artcnn|ArtCNN|ArtCNN||ArtCNN_C4F16_v1.1.0.glsl|'
+            'ArtCNN_C4F16_v1.1.0.glsl',
       ],
     );
     expect(
@@ -74,18 +75,12 @@ void main() {
       ],
       [VideoUpscaleModeGlitch.fsr, VideoUpscaleModeGlitch.artcnn],
     );
-    expect(VideoUpscaleModeGlitch.choices(.android, true).map((m) => m.name), [
-      'off',
-      'anime4k',
-      'fsr',
-      'artcnn',
-    ]);
     String names(VideoPlatformGlitch p) =>
         VideoUpscaleModeGlitch.choices(p).map((m) => m.name).join(',');
-    expect(names(.apple), 'off,videoToolbox,metalFx,anime4k,fsr');
-    expect(names(.windows), 'off,anime4k,fsr');
-    expect(names(.linux), 'off,anime4k,fsr');
-    expect(names(.android), 'off,anime4k,fsr');
+    expect(names(.apple), 'off,videoToolbox,metalFx,anime4k,fsr,artcnn');
+    expect(names(.windows), 'off,anime4k,fsr,artcnn');
+    expect(names(.linux), 'off,anime4k,fsr,artcnn');
+    expect(names(.android), 'off,anime4k,fsr,artcnn');
     expect(
       [
         for (final m in MangaUpscaleModeGlitch.values)

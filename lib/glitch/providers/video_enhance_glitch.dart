@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:path_provider/path_provider.dart';
 import 'package:mangayomi/glitch/services/extension_upscale_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/upscale_choice_glitch.dart';
-import 'package:mangayomi/modules/more/settings/player/providers/player_decoder_state_provider.dart';
 export 'package:mangayomi/glitch/services/upscale/upscale_choice_glitch.dart';
 
 enum VideoEnhanceGlitch {
@@ -37,25 +36,30 @@ enum VideoPlatformGlitch {
       : linux;
 }
 
+String _vtInterpolateFilterGlitch(double sourceFps) => 'vt_interpolate';
+String _framerateFilterGlitch(double sourceFps) =>
+    'framerate=fps=${(sourceFps * 2).toStringAsFixed(3)}';
+
 enum VideoInterpolationModeGlitch implements UpscaleChoiceGlitch {
   off(''),
   vtFrameInterpolation(
     'VTFrameInterpolation',
-    native: true,
+    filter: _vtInterpolateFilterGlitch,
     platforms: [VideoPlatformGlitch.apple],
   ),
   framerate(
     'FFmpeg framerate',
+    filter: _framerateFilterGlitch,
     platforms: [VideoPlatformGlitch.windows, VideoPlatformGlitch.linux],
   );
 
   const VideoInterpolationModeGlitch(
     this._title, {
-    this.native = false,
+    this.filter,
     this.platforms,
   });
   final String _title;
-  final bool native;
+  final String Function(double sourceFps)? filter;
   final List<VideoPlatformGlitch>? platforms;
 
   static const file = 'glitch_frame_interpolation_mode';
@@ -105,10 +109,9 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   ),
   artcnn(
     'ArtCNN',
-    platforms: [VideoPlatformGlitch.android],
     planar: true,
-    gpuNext: true,
     mobileShaders: ['ArtCNN_C4F16_v1.1.0.glsl'],
+    desktopShaders: ['ArtCNN_C4F16_v1.1.0.glsl'],
   );
 
   const VideoUpscaleModeGlitch(
@@ -117,7 +120,6 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
     this.platforms,
     this.mobileShaders = const [],
     this.desktopShaders = const [],
-    this.gpuNext,
     this.planar = false,
   });
   final String _title;
@@ -125,7 +127,6 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   final List<VideoPlatformGlitch>? platforms;
   final List<String> mobileShaders;
   final List<String> desktopShaders;
-  final bool? gpuNext;
   final bool planar;
 
   static const file = 'glitch_video_upscale_mode';
@@ -135,16 +136,7 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
 
   static List<VideoUpscaleModeGlitch> choices([
     VideoPlatformGlitch? platform,
-    bool gpuNext = false,
-  ]) => [
-    for (final mode in _onPlatformGlitch(values, (m) => m.platforms, platform))
-      if (mode.renders(gpuNext: gpuNext, platform: platform)) mode,
-  ];
-
-  bool renders({required bool gpuNext, VideoPlatformGlitch? platform}) =>
-      this.gpuNext == null ||
-      this.gpuNext == gpuNext ||
-      (platform ?? VideoPlatformGlitch.current) != VideoPlatformGlitch.android;
+  ]) => _onPlatformGlitch(values, (mode) => mode.platforms, platform);
 
   List<String> shaders({required bool mobile}) =>
       mobile ? mobileShaders : desktopShaders;
@@ -163,11 +155,7 @@ List<T> _onPlatformGlitch<T>(
 }
 
 final videoUpscaleChoicesProviderGlitch = Provider(
-  (ref) => VideoUpscaleModeGlitch.choices(
-    null,
-    VideoPlatformGlitch.current == VideoPlatformGlitch.android &&
-        ref.watch(useGpuNextStateProvider),
-  ),
+  (ref) => VideoUpscaleModeGlitch.choices(),
 );
 
 final videoEnhanceProviderGlitch =

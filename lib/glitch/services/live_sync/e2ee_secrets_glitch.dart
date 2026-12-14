@@ -366,6 +366,20 @@ class E2eeSecretsGlitch {
         next[entry.key] = _seal(current, entry.key, entry.value, base);
       }
     }
+    if (reseal) {
+      for (final setting in {
+        ...next.keys,
+        for (final (setting, _) in _envelopesOf(server)) setting,
+      }) {
+        if (plain.containsKey(setting)) continue;
+        next[setting] = _seal(
+          current,
+          setting,
+          '',
+          _opens(current, setting, next[setting]),
+        );
+      }
+    }
     await _store(next);
   }
 
@@ -470,7 +484,7 @@ class E2eeSecretsGlitch {
     try {
       await _refresh(
         reseal: reset,
-        server: reset ? const {} : fields,
+        server: fields,
         adopt: reset ? null : adopt,
       );
     } catch (_) {

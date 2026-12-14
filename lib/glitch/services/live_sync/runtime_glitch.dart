@@ -43,7 +43,6 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/interval_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
 import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart';
@@ -123,9 +122,6 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   LiveSyncAccountGlitch get account =>
       ref.read(liveSyncAccountProviderGlitch.notifier);
 
-  LiveSyncIntervalGlitch? get _interval =>
-      ref.read(liveSyncIntervalProviderGlitch).value;
-
   @override
   LiveSyncStatusGlitch build() {
     WidgetsBinding.instance.addObserver(this);
@@ -134,7 +130,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       _timer?.cancel();
       _timer = null;
       _retryAt = null;
-      wake(force: true);
+      wake();
     }
 
     readingSessionGlitch.addListener(readingChanged);
@@ -144,21 +140,6 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         if (!_initializing) _reconcile();
       }
     });
-    ref.listen(liveSyncIntervalProviderGlitch, (before, after) {
-      final previous = before?.value, next = after.value;
-      if (next == null ||
-          previous == null ||
-          (previous.enabled == next.enabled &&
-              previous.minutes == next.minutes)) {
-        return;
-      }
-      _timer?.cancel();
-      _timer = null;
-      _clearInterval();
-      _startPolling();
-      _settingsChanged();
-      wake(immediate: true);
-    });
     _listenSettings();
     ref.onDispose(() {
       WidgetsBinding.instance.removeObserver(this);
@@ -167,12 +148,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     });
     Future.microtask(() async {
       await account.ready;
-      try {
-        await ref.read(liveSyncIntervalProviderGlitch.future);
-        if (ref.mounted) _reconcile();
-      } catch (_) {
-        _status(error: 'settings_unavailable');
-      }
+      if (ref.mounted) _reconcile();
     });
     return const LiveSyncStatusGlitch();
   }
@@ -229,6 +205,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     }
     journal = null;
     _outbox = null;
+    settingStartsGlitch.value = const {};
     final worker = _worker;
     _worker = null;
     if (worker != null) {
@@ -261,7 +238,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   }
 
   void _reconcile() {
-    if (_initializing || _restorePaused || _interval == null) return;
+    if (_initializing || _restorePaused) return;
     final auth = ref.read(liveSyncAccountProviderGlitch);
     if (!auth.loaded) return;
     final session = auth.session;
@@ -333,9 +310,16 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     LiveSyncJournalGlitch.active[j.db] = j;
     _worker = LiveSyncWorkerGlitch(j);
     _outbox = _sender(j);
+    settingStartsGlitch.value = switch (j.getSync(
+      'control',
+      'setting_starts',
+    )) {
+      final row? => Map<String, bool>.from(jsonDecode(row.data) as Map),
+      null => const {},
+    };
     _settingsWatch = j.db.settings.watchObjectLazy(227).listen((_) {
       if (!_pumping && !_incognito && _outbox?.pending(1).isNotEmpty == true) {
-        wake(immediate: true, force: true);
+        wake(immediate: true);
       }
       final selected = ref.read(liveSyncSettingsProviderGlitch).value;
       if (selected?.any(liveSyncSettingGroupsGlitch.contains) == true) {
@@ -404,34 +388,18 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   void _startPolling() {
     _poll?.cancel();
     _poll = _foreground && journal != null
-        ? Timer.periodic(
-            _interval?.enabled == true
-                ? Duration(minutes: _interval!.minutes)
-                : const Duration(seconds: 15),
-            (_) {
-              final stale =
-                  state.lastSync == null ||
-                  _now().difference(state.lastSync!) >=
-                      const Duration(minutes: 5);
-              if (!state.connected || (_interval?.enabled != true && stale)) {
-                wake(immediate: true, force: true);
-              }
-            },
-          )
+        ? Timer.periodic(const Duration(seconds: 15), (_) {
+            final stale =
+                state.lastSync == null ||
+                _now().difference(state.lastSync!) >=
+                    const Duration(minutes: 5);
+            if (!state.connected || stale) wake(immediate: true);
+          })
         : null;
   }
 
-  void _clearInterval() {
-    final j = journal;
-    if (j == null || j.getSync('control', 'interval_due') == null) return;
-    j.db.writeTxnSync(
-      () => j.records.deleteByKeySync(j.recordKey('control', 'interval_due')),
-    );
-  }
-
-  void wake({bool immediate = false, bool force = false}) {
+  void wake({bool immediate = false}) {
     if (journal == null ||
-        _interval == null ||
         _initializing ||
         !_foreground ||
         conflictPolicy == null ||
@@ -440,8 +408,6 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         'wake.skipped',
         reason: journal == null
             ? 'no_session'
-            : _interval == null
-            ? 'settings_loading'
             : _initializing
             ? 'initializing'
             : !_foreground
@@ -463,44 +429,6 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       return;
     }
     _status(error: state.error);
-    force =
-        force ||
-        (_interval!.enabled &&
-            (!readingSessionActiveGlitch ||
-                journal!.getSync('control', 'flush_requested') != null));
-    if (force && journal!.getSync('control', 'interval_due') != null) {
-      _timer?.cancel();
-      _timer = null;
-      _clearInterval();
-    }
-    if (_interval!.enabled && !force) {
-      final j = journal!;
-      final saved = j.getSync('control', 'interval_due');
-      final due = saved == null
-          ? _now().add(Duration(minutes: _interval!.minutes))
-          : DateTime.fromMillisecondsSinceEpoch(jsonDecode(saved.data) as int);
-      if (saved == null) {
-        j.db.writeTxnSync(
-          () => j.records.putSync(
-            j.row('control', 'interval_due', due.millisecondsSinceEpoch),
-          ),
-        );
-      }
-      if (due.isAfter(_now())) {
-        LiveSyncDiagnosticsGlitch.event(
-          'wake.deferred',
-          reason: 'interval',
-          counts: {'wait_ms': due.difference(_now()).inMilliseconds},
-          repeated: true,
-        );
-        _timer ??= Timer(due.difference(_now()), () {
-          _timer = null;
-          wake(immediate: true);
-        });
-        return;
-      }
-      immediate = true;
-    }
     if (_retryAt != null && _retryAt!.isAfter(_now())) {
       LiveSyncDiagnosticsGlitch.event(
         'wake.deferred',
@@ -510,7 +438,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       );
       _timer ??= Timer(_retryAt!.difference(_now()), () {
         _timer = null;
-        wake(immediate: true, force: force);
+        wake(immediate: true);
       });
       return;
     }
@@ -583,14 +511,6 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       counts: {'background': background ? 1 : 0},
     );
     _pumping = true;
-    _clearInterval();
-    if (j.getSync('control', 'flush_requested') != null) {
-      j.db.writeTxnSync(
-        () => j.records.deleteByKeySync(
-          j.recordKey('control', 'flush_requested'),
-        ),
-      );
-    }
     final done = _pumpDone = Completer<void>();
     _again = false;
     _status(busy: true);
@@ -634,6 +554,8 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       if (outbox.protocol != account.syncProtocol) {
         outbox = _outbox = _sender(j);
       }
+      if (!background) await _startSettings(j, epoch);
+      if (epoch != _epoch) return;
       if (_settingsDirty) await _captureSettings();
       await _prepareV3(j, epoch);
       if (epoch != _epoch) return;
@@ -799,10 +721,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
                 j.getSync('control', 'catalog_repaired')?.data != '2')) {
           unawaited(resolveAll());
         } else if (_again || pending || _retryAt != null) {
-          wake(
-            immediate: pending && _retryAt == null,
-            force: pending || _retryAt != null,
-          );
+          wake(immediate: pending && _retryAt == null);
         }
       }
     }
@@ -879,20 +798,31 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     adopt: preferServer ? ref : null,
   );
 
-  Future<void> enableSetting(String group, {required bool preferServer}) async {
-    while (_pumpDone != null) {
-      await _pumpDone!.future;
-    }
-    if (_pumping || _initializing || readingSessionActiveGlitch) {
-      throw const LiveSyncErrorGlitch('sync_running');
-    }
+  final settingStartsGlitch = ValueNotifier<Map<String, bool>>(const {});
+
+  Future<void> _saveSettingStarts(
+    LiveSyncJournalGlitch j,
+    Map<String, bool> starts,
+  ) {
+    settingStartsGlitch.value = starts;
+    return dbWriteQueue.run(
+      () => j.db.writeTxnSync(
+        () => j.records.putSync(j.row('control', 'setting_starts', starts)),
+      ),
+    );
+  }
+
+  Future<void> cancelSettingStart(String group) async {
     final j = journal;
-    final epoch = _epoch;
-    if (j == null) throw const LiveSyncErrorGlitch('initial_sync_required');
-    _pumping = true;
-    final done = _pumpDone = Completer<void>();
-    _status(busy: true);
-    try {
+    if (j == null || !settingStartsGlitch.value.containsKey(group)) return;
+    await _saveSettingStarts(j, {...settingStartsGlitch.value}..remove(group));
+  }
+
+  Future<void> _startSettings(LiveSyncJournalGlitch j, int epoch) async {
+    if (readingSessionActiveGlitch) return;
+    while (settingStartsGlitch.value.isNotEmpty) {
+      final MapEntry(key: group, value: preferServer) =
+          settingStartsGlitch.value.entries.first;
       await _settingsReady;
       if (preferServer) {
         final server = await fetchLiveSyncSettingsGlitch(
@@ -911,6 +841,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         await _applySettings(j, epoch, only: {group}, server: server);
       }
       if (epoch != _epoch) throw const LiveSyncErrorGlitch('session_changed');
+      if (settingStartsGlitch.value[group] != preferServer) continue;
       await dbWriteQueue.run(
         () => j.db.writeTxnSync(() {
           if (!preferServer && group == 'extension_preferences') {
@@ -923,7 +854,35 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       await ref
           .read(liveSyncSettingsProviderGlitch.notifier)
           .select(group, true);
+      if (epoch != _epoch) throw const LiveSyncErrorGlitch('session_changed');
+      if (settingStartsGlitch.value[group] == preferServer) {
+        await _saveSettingStarts(
+          j,
+          {...settingStartsGlitch.value}..remove(group),
+        );
+      }
+    }
+  }
+
+  Future<void> enableSetting(String group, {required bool preferServer}) async {
+    final j = journal;
+    if (j == null) throw const LiveSyncErrorGlitch('initial_sync_required');
+    await _saveSettingStarts(j, {
+      ...settingStartsGlitch.value,
+      group: preferServer,
+    });
+    while (_pumpDone != null) {
+      await _pumpDone!.future;
+    }
+    if (_pumping || _initializing || !identical(j, journal)) return;
+    final epoch = _epoch;
+    _pumping = true;
+    final done = _pumpDone = Completer<void>();
+    _status(busy: true);
+    try {
+      await _startSettings(j, epoch);
       await _captureSettings();
+    } catch (_) {
     } finally {
       _pumping = false;
       done.complete();
@@ -934,7 +893,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       }
       if (epoch == _epoch) {
         _status(busy: false);
-        wake(immediate: true, force: true);
+        wake(immediate: true);
       }
     }
   }
@@ -1000,7 +959,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
                 reason: body['type'] as String,
                 repeated: true,
               );
-              wake(immediate: true, force: true);
+              wake(immediate: true);
             } else {
               LiveSyncDiagnosticsGlitch.event(
                 'events.ignored',
@@ -1075,7 +1034,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   ) async {
     final j = journal;
     if (j == null) return null;
-    wake(immediate: true, force: true);
+    wake(immediate: true);
     try {
       await _pumpDone?.future.timeout(const Duration(seconds: 20));
     } catch (_) {}
@@ -1413,6 +1372,9 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
   }
 
   Future<void> resolveAll({Set<int>? only}) async {
+    while (only != null && _pumpDone != null) {
+      await _pumpDone!.future;
+    }
     final j = journal;
     if (j == null || _pumping || _initializing || conflictPolicy == null) {
       return;
@@ -1741,28 +1703,6 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       _initializing = false;
       if (j.getSync('control', 'initialized') != null) wake(immediate: true);
     }
-  }
-
-  Set<int> get disabledItemTypesGlitch =>
-      journal?.disabledItemTypes ?? const {};
-
-  Future<void> setItemTypeEnabledGlitch(ItemType type, bool enabled) async {
-    final j = journal;
-    if (j == null) return;
-    final next = {...j.disabledItemTypes};
-    if (enabled) {
-      next.remove(type.index);
-    } else {
-      next.add(type.index);
-    }
-    await dbWriteQueue.run(
-      () => j.db.writeTxnSync(() {
-        j.records.putSync(
-          j.row('control', 'disabled_item_types', next.toList()..sort()),
-        );
-      }),
-    );
-    if (enabled) wake(immediate: true, force: true);
   }
 
   Future<void> _configureReaderSettings(LiveSyncJournalGlitch j) async {

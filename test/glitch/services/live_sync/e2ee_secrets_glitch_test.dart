@@ -767,6 +767,63 @@ void main() {
   });
 
   test(
+    'a new password replaces every server envelope, held here or not',
+    () async {
+      final server = _Server();
+      final a = _Device('na', root, server), b = _Device('nb', root, server);
+      addTearDown(() async {
+        await a.close();
+        await b.close();
+      });
+      await a.use();
+      await AiApiKeysGlitch.write('openai', _secretA);
+      await AiApiKeysGlitch.write('claude', _secretB);
+      await a.enable(_password);
+      await a.push();
+      await AiApiKeysGlitch.write('claude', '');
+      await E2eeSecretsGlitch.forget(_claude);
+      await a.push();
+
+      await b.use();
+      await b.enable('new horse battery', reset: true);
+      await b.push();
+      for (final setting in [_openai, _claude]) {
+        expect(
+          openE2eeGlitch(
+            E2eeSecretsGlitch.key!,
+            setting,
+            server.value(setting) as Map,
+          ).value,
+          '',
+        );
+      }
+      var notices = 0;
+      await b.pull(unreadable: () => notices++);
+      expect(notices, 0);
+      await E2eeSecretsGlitch.disable();
+      await b.enable('new horse battery');
+      await expectLater(
+        b.enable(_password),
+        throwsA(isA<E2eeUnreadableGlitch>()),
+      );
+
+      await a.use();
+      await a.pull(unreadable: () => notices++);
+      expect(notices, 2);
+      expect(await AiApiKeysGlitch.read('openai'), _secretA);
+      await a.enable('new horse battery');
+      await a.pull();
+      expect(await AiApiKeysGlitch.read('openai'), _secretA);
+      await a.push();
+      await b.use();
+      await b.enable('new horse battery');
+      await b.pull();
+      expect(await AiApiKeysGlitch.read('openai'), _secretA);
+      expect(await AiApiKeysGlitch.read('claude'), '');
+    },
+  );
+
+  test(
     'a bundle switch gates its envelopes both ways and never deletes',
     () async {
       final server = _Server();

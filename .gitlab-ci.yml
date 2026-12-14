@@ -584,6 +584,21 @@ build-windows:
       - mangayomi-glitch-*-windows-x64.zip
     expire_in: 30 days
 
+windows-libmpv-smoke: # GLITCH
+  stage: build
+  tags: [windows]
+  needs: [build-windows]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "api" && $BUILD_JOB == "build-windows"'
+      allow_failure: true
+  script:
+    - $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
+    - Expand-Archive -Path (Get-ChildItem mangayomi-glitch-*-windows-x64.zip).FullName -DestinationPath smoke-app -Force
+    - Invoke-WebRequest -Uri "https://codeflation.com/api/v4/projects/335/packages/generic/libmpv-smoke-media/1/media.zip" -OutFile smoke-media.zip
+    - if ((Get-FileHash smoke-media.zip -Algorithm SHA256).Hash -ne "dd7388c2e8a1809dca855bb2c9541bf1156ea3fbd57c9096d0f87c96204d8f8a") { throw "smoke media checksum mismatch" }
+    - Expand-Archive -Path smoke-media.zip -DestinationPath smoke-media -Force
+    - '& "C:\flutter-ci\python-3.13.7\python.exe" tool/libmpv_smoke_glitch.py smoke-app\libmpv-2.dll smoke-app\libEGL.dll smoke-app\libGLESv2.dll smoke-media'
+
 windows-update-check:
   stage: test
   variables:

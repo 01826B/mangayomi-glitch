@@ -9,7 +9,6 @@ import 'package:isar_community/isar.dart';
 import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/interval_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart';
 import 'package:mangayomi/main.dart' as app;
 import 'package:mangayomi/models/category.dart';
@@ -28,8 +27,6 @@ void main() {
     addTearDown(() => HttpOverrides.global = overrides);
     await Isar.initializeIsarCore(download: true);
     final directory = Directory.systemTemp.createTempSync('live_pull');
-    final file = File('${directory.path}/interval.json')
-      ..writeAsStringSync('{"enabled":false,"minutes":5}');
     final db = await Isar.open(
       [
         LiveSyncRecordGlitchSchema,
@@ -178,9 +175,6 @@ void main() {
     );
     final container = ProviderContainer(
       overrides: [
-        liveSyncIntervalFileProviderGlitch.overrideWith(
-          (ref) => Future.value(file),
-        ),
         liveSyncStoreProviderGlitch.overrideWithValue(
           LiveSyncStoreGlitch(
             read: () async => jsonEncode({'server': server, 'session': data}),
@@ -236,7 +230,6 @@ void main() {
     }
 
     await container.read(liveSyncAccountProviderGlitch.notifier).ready;
-    await container.read(liveSyncIntervalProviderGlitch.future);
     final runtime = container.read(liveSyncRuntimeProviderGlitch.notifier);
     await waitFor(
       () =>
@@ -271,7 +264,7 @@ void main() {
       remoteName = 'changed during pull';
       await event();
     };
-    runtime.wake(immediate: true, force: true);
+    runtime.wake(immediate: true);
     await settle();
     expect(
       pulls - before,
@@ -292,7 +285,7 @@ void main() {
 
     before = pulls;
     pages = 11;
-    runtime.wake(immediate: true, force: true);
+    runtime.wake(immediate: true);
     await settle();
     expect(
       pulls - before,
@@ -307,7 +300,7 @@ void main() {
       edit();
       await Future<void>.delayed(Duration.zero);
     };
-    runtime.wake(immediate: true, force: true);
+    runtime.wake(immediate: true);
     await settle();
     expect(
       pushes - before,
@@ -338,7 +331,7 @@ void main() {
     );
     await settle();
     before = pulls;
-    runtime.wake(immediate: true, force: true);
+    runtime.wake(immediate: true);
     await settle();
     expect(
       pulls - before,

@@ -8,6 +8,10 @@ if [ -z "${MACOS_SIGN_P12_BASE64:-}" ] || [ -z "${MACOS_SIGN_P12_PASSWORD:-}" ];
   echo "macOS signing: certificate variables not set, the app stays ad-hoc signed"
   exit 0
 fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+grep -q "let leaf = \"$leaf\"" "$root/macos/SecretsHelperGlitch/main.swift"
+helper="$(cd "$app/Contents/MacOS" && pwd)/Mangayomi Glitch Secrets"
+(cd "$root/macos" && xcrun swiftc -O -target arm64-apple-macos12.0 Runner/KeychainSecretStoreGlitch.swift SecretsHelperGlitch/main.swift -o "$helper")
 work=$(mktemp -d)
 keychain="$work/sign.keychain-db"
 trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -rf "$work"' EXIT HUP INT TERM

@@ -253,7 +253,7 @@ extension LiveSyncLibraryReplacementGlitch on LiveSyncRuntimeGlitch {
       if (epoch == _epoch) {
         // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
         _status(busy: false, phase: '', error: state.error);
-        wake(immediate: true, force: true);
+        wake(immediate: true);
       }
     }
   }
@@ -270,14 +270,11 @@ extension LiveSyncLibraryReplacementGlitch on LiveSyncRuntimeGlitch {
     final report = replacementFailure;
     _status(busy: true, phase: 'reset_library');
     j.applying = true;
-    final disabledTypes = j.disabledItemTypes.toList()..sort();
     try {
       await dbWriteQueue.run(
         () => j.db.writeTxnSync(() {
           j.records.where().filter().scopeEqualTo(j.scope).deleteAllSync();
           j.records.putAllSync([
-            if (disabledTypes.isNotEmpty)
-              j.row('control', 'disabled_item_types', disabledTypes),
             if (report?['skipped'] == true)
               j.row('control', 'library_replace_failure', report!),
             j.row('control', 'library_replacement_pending', backup),

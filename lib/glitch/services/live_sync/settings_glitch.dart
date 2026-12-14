@@ -43,7 +43,6 @@ const liveSyncListFormatKeysGlitch = {
   'novel_defaults',
   'installed_extensions',
   'extension_preferences',
-  'sync_interval',
   'general_settings',
   'browse_settings',
 };

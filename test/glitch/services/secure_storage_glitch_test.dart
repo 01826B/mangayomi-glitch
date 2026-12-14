@@ -62,6 +62,7 @@ void main() {
     try {
       final binary = '${directory.path}/check';
       final compile = await Process.run('swiftc', [
+        'macos/Runner/KeychainSecretStoreGlitch.swift',
         'macos/Runner/SecretBundleGlitch.swift',
         'test/glitch/services/secure_storage_glitch_test.swift',
         '-o',
@@ -75,6 +76,39 @@ void main() {
       final check = await Process.run(binary, []);
       expect(check.exitCode, 0, reason: '${check.stdout}\n${check.stderr}');
       expect(check.stdout, contains('PASS: migration'));
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  }, skip: !Platform.isMacOS);
+
+  test('keychain helper refuses a parent that is not the signed app', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'glitch-secrets-helper-test-',
+    );
+    try {
+      final binary = '${directory.path}/helper';
+      final compile = await Process.run('swiftc', [
+        'macos/Runner/KeychainSecretStoreGlitch.swift',
+        'macos/SecretsHelperGlitch/main.swift',
+        '-o',
+        binary,
+      ]);
+      expect(
+        compile.exitCode,
+        0,
+        reason: '${compile.stdout}\n${compile.stderr}',
+      );
+      final refused = await Process.run(binary, ['check']);
+      expect(refused.exitCode, 1);
+      expect(refused.stdout, '-25293');
+      expect(
+        File('tool/sign_macos_glitch.sh').readAsStringSync(),
+        contains(
+          RegExp(r'let leaf = "([0-9a-f]{40})"').firstMatch(
+            File('macos/SecretsHelperGlitch/main.swift').readAsStringSync(),
+          )![1]!,
+        ),
+      );
     } finally {
       await directory.delete(recursive: true);
     }
