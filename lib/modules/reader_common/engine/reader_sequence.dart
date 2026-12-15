@@ -9,6 +9,8 @@ import 'package:mangayomi/modules/reader_common/engine/reader_page_controller.da
 import 'package:shiori/shiori.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
+part '../../../glitch/modules/reader_common/reader_sequence_glitch.dart'; // GLITCH
+
 enum ReaderItemKind { page, boundary, loading, blocked, end }
 
 /// One thing the reader shows: a page of a chapter, or a page standing in for it.
@@ -235,11 +237,11 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   /// Reaches a neighbour once what stands at that end of the chapter being read is on screen: the page between the
   /// two, or the neighbour's loading page. With no page between them, the chapter after is reached a page early,
   /// from the last page.
-  void _approach() {
+  void _approach([_ScrollGeometryGlitch<E>? geometry]) { // GLITCH
     if (!initialized || restoring || entries.values.every((e) => e.reached)) {
       return;
     }
-    final own = _own(active);
+    final own = geometry?.own(active) ?? _own(active); // GLITCH
     final first = own.indexWhere((i) => i.kind == ReaderItemKind.page);
     if (first < 0) return;
     final end =
@@ -247,7 +249,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
         (skipBoundary ? 0 : 1);
     double before, after;
     if (continuous) {
-      final tops = scroll.hasClients ? _tops(active) : null;
+      final tops = scroll.hasClients ? geometry?.tops(active) ?? _tops(active) : null; // GLITCH
       if (tops == null) return;
       before = scroll.offset - tops[first];
       after = tops[end] - scroll.offset - extent;
@@ -268,8 +270,8 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   }
 
   /// Extents of a chapter's items as its list has them; a list that is new or changed starts from estimates.
-  List<double> _extents(E entry) {
-    final own = _own(entry.chapter.id!);
+  List<double> _extents(E entry, [List<ReaderItem>? items]) { // GLITCH
+    final own = items ?? _own(entry.chapter.id!); // GLITCH
     final list = _strips[entry.chapter.id]?.list;
     final known =
         list != null && list.isAttached && list.numberOfItems == own.length;
@@ -284,10 +286,11 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   }
 
   /// Scroll pixels of the top of each item of a chapter, and of its end, counted from the origin.
-  List<double>? _tops(int id) {
+  List<double>? _tops(int id, [_ScrollGeometryGlitch<E>? geometry]) { // GLITCH
     final entry = entries[id];
     if (entry == null) return null;
-    double length(E e) => _extents(e).fold(0.0, (a, b) => a + b);
+    List<double> sizes(E e) => geometry?.extents(e) ?? _extents(e); // GLITCH
+    double length(E e) => sizes(e).fold(0.0, (a, b) => a + b); // GLITCH
     final at = order(id);
     var top = 0.0;
     for (final other in entries.values) {
@@ -298,7 +301,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     }
     if (entry.up) top = -(top + length(entry));
     return [
-      for (final extent in [..._extents(entry), 0.0]) (top += extent) - extent,
+      for (final extent in [...sizes(entry), 0.0]) (top += extent) - extent, // GLITCH
     ];
   }
 
@@ -351,13 +354,13 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   }
 
   /// The item at the leading edge of the scrolling view.
-  ReaderAnchor? _under() {
+  ReaderAnchor? _under([_ScrollGeometryGlitch<E>? geometry]) { // GLITCH
     if (!scroll.hasClients) return null;
     ReaderAnchor? anchor;
     final offset = scroll.offset;
     for (final entry in _ordered) {
-      final own = _own(entry.chapter.id!);
-      final tops = own.isEmpty ? null : _tops(entry.chapter.id!);
+      final own = geometry?.own(entry.chapter.id!) ?? _own(entry.chapter.id!); // GLITCH
+      final tops = own.isEmpty ? null : geometry?.tops(entry.chapter.id!) ?? _tops(entry.chapter.id!); // GLITCH
       if (tops == null) continue;
       ReaderAnchor inside(int at) => ReaderAnchor(
         own[at],
@@ -380,8 +383,8 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   /// How far the offset was already moved for what changed since.
   double _made = 0;
 
-  void _stand() {
-    final under = _under();
+  void _stand([_ScrollGeometryGlitch<E>? geometry]) { // GLITCH
+    final under = _under(geometry); // GLITCH
     _stood = under == null ? null : (under.item, scroll.offset - under.pixel);
     _made = 0;
   }
@@ -989,8 +992,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
           };
           if (was && !_held) positionChanged();
           if (notification is ScrollUpdateNotification) {
-            _stand();
-            _approach();
+            _scrollUpdatedGlitch(); // GLITCH
           }
           return false;
         },

@@ -158,13 +158,16 @@ class PageTranslationCacheGlitch extends ChangeNotifier {
     File file,
     String? owner,
     int expected,
-    Future<void> Function() write,
-  ) => _writes.run(() async {
+    Future<void> Function() write, {
+    Iterable<File> related = const [],
+  }) => _writes.run(() async {
     if (version(owner) != expected) throw const GlitchRequestCancelled();
     final root = await _root();
-    final path = _relative(root, file.path);
-    await _safe(root, path);
-    await _record(root, path, owner, legacy: await file.exists());
+    for (final target in [file, ...related]) {
+      final path = _relative(root, target.path);
+      await _safe(root, path);
+      await _record(root, path, owner, legacy: await target.exists());
+    }
     await write();
     if (version(owner) != expected) throw const GlitchRequestCancelled();
   });

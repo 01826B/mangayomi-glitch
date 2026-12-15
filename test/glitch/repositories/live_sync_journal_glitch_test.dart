@@ -1018,6 +1018,65 @@ void main() {
   });
 
   test(
+    'catalog repair remaps each scope and skips groups with pending writes',
+    () {
+      final manga = work();
+      final other = LiveSyncJournalGlitch(db, 'other');
+      final pairs = <(String, String)>[];
+      db.writeTxnSync(() {
+        db.mangas.putSync(manga);
+        for (var i = 0; i < 3; i++) {
+          final keep = Chapter(
+            mangaId: manga.id,
+            name: '$i',
+            url: '/$i',
+            updatedAt: 20,
+          )..manga.value = manga;
+          final drop = Chapter(
+            mangaId: manga.id,
+            name: '$i',
+            url: '/$i',
+            updatedAt: 10,
+          );
+          db.chapters.putAllSync([keep, drop]);
+          keep.manga.saveSync();
+          final from = 'chapter/${drop.id}', to = 'chapter/${keep.id}';
+          pairs.add((from, to));
+          for (final scope in [journal, other]) {
+            scope.records.putAllSync([
+              scope.row('mapping', 'id$i', from),
+              scope.row('server', from, {'revision': '20'}),
+              scope.row('server', to, {
+                'revision': scope == journal ? '10' : '30',
+              }),
+            ]);
+          }
+          if (i == 2) other.records.putSync(other.row('outbox', from, {}));
+        }
+        repairLiveSyncCatalogGlitch(journal);
+      });
+      expect(db.chapters.countSync(), 4);
+      for (final (i, (from, to)) in pairs.indexed) {
+        for (final scope in [journal, other]) {
+          expect(
+            jsonDecode(scope.getSync('mapping', 'id$i')!.data),
+            i == 2 ? from : to,
+          );
+          expect(
+            jsonDecode(scope.getSync('server', to)!.data)['revision'],
+            scope == other
+                ? '30'
+                : i == 2
+                ? '10'
+                : '20',
+          );
+        }
+      }
+      expect(other.getSync('outbox', pairs.last.$1), isNotNull);
+    },
+  );
+
+  test(
     'catalog repair retains bookmark, reading state and stale cleanup counts',
     () {
       final manga = work();

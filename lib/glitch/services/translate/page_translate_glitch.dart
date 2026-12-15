@@ -689,6 +689,20 @@ String _ocrText(String text) {
   });
 }
 
+Future<String> pageOcrEngineGlitch(String ocr) async =>
+    ocr == PageTranslateSettingGlitch.ocrDevice && !await deviceOcrReadyGlitch()
+    ? PageTranslateSettingGlitch.ocrPlatform
+    : ocr;
+
+String cloudPageContextGlitch(
+  AiApiSettingGlitch ai,
+  String provider,
+  String key,
+) => jsonEncode([
+  aiApiTranslateContextGlitch(ai, provider, ai.mangaInstructions),
+  sha256.convert(utf8.encode(key)).toString(),
+]);
+
 final _summaryTranslations = <String, Future<void>>{};
 
 Future<List<TranslatedBlockGlitch>> translatePageGlitch(
@@ -732,6 +746,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
     cacheOwner,
     chapter,
     page,
+    pageCount,
     compatible,
     consistencySummary,
     if (cloud)
@@ -792,22 +807,17 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
                   series,
                 )
               : cloud
-              ? jsonEncode([
-                  aiApiTranslateContextGlitch(
-                    ai,
-                    provider,
-                    ai.mangaInstructions,
-                  ),
-                  sha256.convert(utf8.encode(aiKey)).toString(),
-                ])
+              ? cloudPageContextGlitch(ai, provider, aiKey)
               : compatible
               ? 'plain-device-v1'
               : '';
-          if (assistantTranslate) {
+          final digest = await compute(_fileDigestGlitch, path);
+          if (assistantTranslate && assistantOcr) {
             final delegated = await delegatedPageGlitch(
               contextChapter,
               PageTranslateSettingGlitch(
                 translator: provider,
+                ocr: ocr,
                 compatible: compatible,
                 consistencySummary: summary,
               ),
@@ -820,15 +830,12 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
               health,
               work.cancellation,
               cacheOnly: cacheOnly,
+              pageCount: pageCount,
+              digest: digest,
             );
             if (delegated != null) return delegated;
           }
-          final digest = await compute(_fileDigestGlitch, path);
-          final engine = ocr == PageTranslateSettingGlitch.ocrDevice
-              ? (await deviceOcrReadyGlitch()
-                    ? ocr
-                    : PageTranslateSettingGlitch.ocrPlatform)
-              : ocr;
+          final engine = await pageOcrEngineGlitch(ocr);
           Future<File> keyed(List<Object?> chain) => _cacheFile(
             digest,
             source,

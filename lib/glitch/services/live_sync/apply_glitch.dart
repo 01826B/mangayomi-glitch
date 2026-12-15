@@ -20,7 +20,11 @@ void liveSyncReaderPageIndexGlitch(Isar db, Chapter chapter) {
   });
 }
 
-void liveSyncReaderPageIndexesGlitch(Isar db, Map<int, int> updates) {
+void liveSyncReaderPageIndexesGlitch(
+  Isar db,
+  Map<int, int> updates, {
+  bool markUpdated = true,
+}) {
   if (updates.isEmpty) return;
   final settings = db.settings.getSync(227) ?? Settings();
   final pages = settings.chapterPageIndexList ?? [];
@@ -45,7 +49,7 @@ void liveSyncReaderPageIndexesGlitch(Isar db, Map<int, int> updates) {
       if (entry.value > 0)
         ChapterPageIndex(chapterId: entry.key, index: entry.value),
   ];
-  settings.updatedAt = DateTime.now().millisecondsSinceEpoch;
+  if (markUpdated) settings.updatedAt = DateTime.now().millisecondsSinceEpoch;
   db.settings.putSync(settings);
 }
 

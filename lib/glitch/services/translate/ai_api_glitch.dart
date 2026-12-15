@@ -239,6 +239,7 @@ class AiApiKeysGlitch {
   AiApiKeysGlitch._();
   static var storage = secureStorage;
   static final _cache = <String, String>{};
+  static final changed = ValueNotifier<int>(0);
 
   static Future<String> read(String provider) async =>
       (provider == appleIntelligenceGlitch ||
@@ -255,6 +256,7 @@ class AiApiKeysGlitch {
       await storage.write(key: name, value: key);
     }
     _cache[provider] = key;
+    changed.value++;
     unawaited(
       key.isEmpty
           ? E2eeSecretsGlitch.forget(e2eeApiKeyGlitch(provider))

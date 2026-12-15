@@ -826,10 +826,9 @@ void main() {
             snapshots[page]['snapshot']['past_story'],
             'event-${page + 1}',
           );
-          expect(
-            snapshots[page]['evidence'],
-            List.generate(page + 1, (i) => i),
-          );
+          expect(snapshots[page]['evidence'], [
+            [0, page],
+          ]);
         }
         await aiApiSettingGlitch.save(
           const AiApiSettingGlitch(mangaInstructions: 'changed rule'),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/glitch/repositories/page_translation_cache_glitch.dart';
 import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
@@ -62,6 +63,44 @@ void main() {
     PathProviderPlatform.instance = old;
     await directory.delete(recursive: true);
   });
+
+  test(
+    'legacy evidence hashes survive gaps, resume and a middle edit',
+    () async {
+      await record(0);
+      await record(2);
+      final file = Directory('${directory.path}/glitch_translate')
+          .listSync()
+          .whereType<File>()
+          .single;
+      final state = jsonDecode(await file.readAsString()) as Map;
+      final snapshots = state['snapshots'] as List;
+      snapshots.first['evidence'] = [0];
+      snapshots.last['evidence'] = [0, 2];
+      final hash = sha256
+          .convert(utf8.encode(jsonEncode(snapshots.last)))
+          .toString();
+      await file.writeAsString(jsonEncode(state));
+      expect(await context.evidenceBefore(3), hash);
+      await record(3);
+      final saved = jsonDecode(await file.readAsString())['snapshots'] as List;
+      expect(saved.last['basedOn'], hash);
+      expect(saved.last['evidence'], [
+        [0, 0],
+        [2, 3],
+      ]);
+      expect(await context.evidenceBefore(3), hash);
+      await context.prepare(2, ['changed'], cancellation);
+      expect(await context.before(4), await context.before(1));
+      await record(1);
+      expect(
+        jsonDecode(await file.readAsString())['snapshots'].last['evidence'],
+        [
+          [0, 1],
+        ],
+      );
+    },
+  );
 
   test('non-object cache roots are discarded and regenerated', () async {
     await record(0);

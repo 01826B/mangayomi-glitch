@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mangayomi/glitch/services/atomic_json_glitch.dart';
@@ -9,6 +10,7 @@ import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/assistant_client_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_context_glitch.dart';
 
+final assistantModelChangedGlitch = ValueNotifier<int>(0);
 (String, String, DateTime, Future<Map<String, dynamic>>)? _health;
 (String, String, Map<String, dynamic>)? _lastHealth;
 Map<String, dynamic> cachedAssistantContextHealthGlitch(
@@ -68,7 +70,15 @@ Future<Map<String, dynamic>> _readHealth(String url, String token) async {
       timeout: const Duration(seconds: 3),
     );
     if (body['ok'] != true) return {};
+    final previous = cachedAssistantContextHealthGlitch(url, token);
     _lastHealth = (url, token, body);
+    if (previous['translate_model'] != body['translate_model'] ||
+        assistantExplicitContextGlitch(previous) !=
+            assistantExplicitContextGlitch(body) ||
+        assistantSummaryModelGlitch(previous) !=
+            assistantSummaryModelGlitch(body)) {
+      assistantModelChangedGlitch.value++;
+    }
     try {
       await writeJsonFileGlitch(await _identityFile(url, token), {
         for (final field in const [
