@@ -618,9 +618,21 @@ Future<File> _cacheFile(
   );
 }
 
-Future<File> ocrCacheFileGlitch(String digest, String ocr) async {
+Future<File> ocrCacheFileGlitch(
+  String digest,
+  String ocr,
+  String source,
+) async {
   final key = sha256.convert(
-    utf8.encode(jsonEncode(['ocr-v1', digest, ocr, deviceOcrRevisionGlitch])),
+    utf8.encode(
+      jsonEncode([
+        'ocr-v1',
+        digest,
+        ocr,
+        deviceOcrRevisionGlitch,
+        if (ocr == PageTranslateSettingGlitch.ocrPlatform) source,
+      ]),
+    ),
   );
   return File(
     '${(await getApplicationSupportDirectory()).path}/glitch_translate/ocr-v1/$key.json',
@@ -753,17 +765,22 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
     Future<List<TranslatedBlockGlitch>> run() async {
       work.cancellation.throwIfCancelled();
       var waited = preceding == null;
+      var triedSavedModel = false;
       for (var attempt = 0; ;) {
         try {
           if (cloud) await aiApiSettingGlitch.load();
           final ai = aiApiSettingGlitch.current;
           final aiKey = cloud ? await AiApiKeysGlitch.read(provider) : '';
-          final health = assistantTranslate
+          final live = assistantTranslate
               ? await assistantContextHealthGlitch(
                   assistant.url,
                   assistant.token,
                 )
               : <String, dynamic>{};
+          final health = assistantTranslate && live.isEmpty && !triedSavedModel
+              ? await assistantCacheHealthGlitch(assistant.url, assistant.token)
+              : live;
+          final cacheOnly = live.isEmpty && health.isNotEmpty;
           final explicit = assistantExplicitContextGlitch(health);
           final summaryModel = assistantSummaryModelGlitch(health);
           final summary = consistencySummary && (cloud || summaryModel != null);
@@ -786,28 +803,6 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
               : compatible
               ? 'plain-device-v1'
               : '';
-          final pageContext = summary && cacheOwner != null && page != null
-              ? contextChapter != null
-                    ? PageContextGlitch.forChapter(contextChapter, [
-                        source,
-                        target,
-                        providerContext,
-                        compatible,
-                      ], pageCount: pageCount)
-                    : PageContextGlitch(
-                        jsonEncode([
-                          cacheOwner,
-                          series,
-                          chapter,
-                          source,
-                          target,
-                          providerContext,
-                          compatible,
-                        ]),
-                        cacheOwner,
-                        cacheVersion,
-                      )
-              : null;
           if (assistantTranslate) {
             final delegated = await delegatedPageGlitch(
               contextChapter,
@@ -824,16 +819,9 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
               assistant,
               health,
               work.cancellation,
+              cacheOnly: cacheOnly,
             );
             if (delegated != null) return delegated;
-          }
-          Map<String, String>? snapshot;
-          ({String source, String target})? previous;
-          try {
-            snapshot = await pageContext?.before(page!);
-            previous = await pageContext?.previous(page!);
-          } catch (_) {
-            snapshot = null;
           }
           final digest = await compute(_fileDigestGlitch, path);
           final engine = ocr == PageTranslateSettingGlitch.ocrDevice
@@ -880,6 +868,36 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
           }
 
           if (await stored(cache) case final cached?) return cached;
+          final pageContext = summary && cacheOwner != null && page != null
+              ? contextChapter != null
+                    ? PageContextGlitch.forChapter(contextChapter, [
+                        source,
+                        target,
+                        providerContext,
+                        compatible,
+                      ], pageCount: pageCount)
+                    : PageContextGlitch(
+                        jsonEncode([
+                          cacheOwner,
+                          series,
+                          chapter,
+                          source,
+                          target,
+                          providerContext,
+                          compatible,
+                        ]),
+                        cacheOwner,
+                        cacheVersion,
+                      )
+              : null;
+          Map<String, String>? snapshot;
+          ({String source, String target})? previous;
+          try {
+            snapshot = await pageContext?.before(page!);
+            previous = await pageContext?.previous(page!);
+          } catch (_) {
+            snapshot = null;
+          }
           final chained = await keyed([
             snapshot,
             await pageContext?.evidenceBefore(page!),
@@ -891,6 +909,10 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
               await store(cached);
               return cached;
             }
+          }
+          if (cacheOnly) {
+            triedSavedModel = true;
+            continue;
           }
           if (!waited) {
             await preceding;
@@ -908,7 +930,7 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
           String? pageHash;
           final ocrCache = assistantOcr
               ? null
-              : await ocrCacheFileGlitch(digest, engine);
+              : await ocrCacheFileGlitch(digest, engine, source);
           final cachedOcr = ocrCache == null
               ? null
               : await pageTranslationCacheGlitch.read(

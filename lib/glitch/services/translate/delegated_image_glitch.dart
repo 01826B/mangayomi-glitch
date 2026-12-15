@@ -453,8 +453,9 @@ Future<List<TranslatedBlockGlitch>?> delegatedPageGlitch(
   int? page,
   RemoteUpscaleConfigGlitch config,
   Map<String, dynamic> health,
-  GlitchRequestCancellation cancellation,
-) async {
+  GlitchRequestCancellation cancellation, {
+  bool cacheOnly = false,
+}) async {
   if (chapter == null ||
       page == null ||
       pageCacheOwnerGlitch(chapter) == null) {
@@ -473,7 +474,8 @@ Future<List<TranslatedBlockGlitch>?> delegatedPageGlitch(
   final state = await job.read();
   if (state == null ||
       (state['descriptor'] as Map)['scope'] != job.scope ||
-      (state['expired'] == true && page >= (state['pages'] as List).length)) {
+      ((cacheOnly || state['expired'] == true) &&
+          page >= (state['pages'] as List).length)) {
     return null;
   }
   final descriptor = state['descriptor'] as Map;
@@ -489,7 +491,8 @@ Future<List<TranslatedBlockGlitch>?> delegatedPageGlitch(
   final expected = job.version;
   try {
     final result = await job.importPage(state, page, cancellation);
-    if (state['expired'] != true &&
+    if (!cacheOnly &&
+        state['expired'] != true &&
         (state['pages'] as List).length < (descriptor['urls'] as List).length) {
       unawaited(job.importAll(state));
     }

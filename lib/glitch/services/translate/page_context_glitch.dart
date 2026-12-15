@@ -80,11 +80,19 @@ class PageContextGlitch {
     this.owner,
     this.version, {
     PageContextGlitch? priorChapter,
-    PageContextGlitch? Function()? prior,
+    Stream<PageContextGlitch> Function()? prior,
     this.pageCount,
-  }) : _prior = prior ?? (() => priorChapter);
-  final PageContextGlitch? Function() _prior;
-  late final PageContextGlitch? priorChapter = _prior();
+  }) : _prior =
+           prior ??
+           (priorChapter == null
+               ? null
+               : () async* {
+                   yield priorChapter;
+                   if (priorChapter._prior != null) {
+                     yield* priorChapter._prior();
+                   }
+                 });
+  final Stream<PageContextGlitch> Function()? _prior;
   final int? pageCount;
 
   static PageContextGlitch? forChapter(
@@ -98,32 +106,36 @@ class PageContextGlitch {
     final manga = chapter!.manga.value;
     final ordered = manga?.getFilteredChapters(Settings()) ?? <Chapter>[];
     final index = ordered.indexWhere((value) => value.id == chapter.id);
-    String identity(Chapter value) {
-      final position = ordered.indexWhere((entry) => entry.id == value.id);
-      return jsonEncode([
-        ...scope,
-        pageCacheOwnerGlitch(value),
-        if (revision != null) revision(value),
-        if (position >= 0)
-          ordered.take(position + 1).map((entry) => entry.id).toList(),
-      ]);
-    }
+    String identity(Chapter value, int position) => jsonEncode([
+      ...scope,
+      pageCacheOwnerGlitch(value),
+      if (revision != null) revision(value),
+      if (position >= 0)
+        ordered.take(position + 1).map((entry) => entry.id).toList(),
+    ]);
 
-    PageContextGlitch create(int at) {
-      final key = pageCacheOwnerGlitch(ordered[at])!;
-      return PageContextGlitch(
-        identity(ordered[at]),
-        key,
-        pageTranslationCacheGlitch.version(key),
-        prior: at > 0 ? () => create(at - 1) : null,
-      );
+    Stream<PageContextGlitch> prior() async* {
+      Set<String>? owners;
+      for (var at = index - 1; at >= 0; at--) {
+        if (index - at == 2 && at > 1) {
+          owners = await pageTranslationCacheGlitch.indexedOwners(at);
+        }
+        final value = ordered[at];
+        final key = pageCacheOwnerGlitch(value)!;
+        if (owners != null && !owners.contains(key)) continue;
+        yield PageContextGlitch(
+          identity(value, at),
+          key,
+          pageTranslationCacheGlitch.version(key),
+        );
+      }
     }
 
     return PageContextGlitch(
-      identity(chapter),
+      identity(chapter, index),
       owner,
       pageTranslationCacheGlitch.version(owner),
-      prior: index > 0 ? () => create(index - 1) : null,
+      prior: index > 0 ? prior : null,
       pageCount: pageCount,
     );
   }
@@ -151,7 +163,7 @@ class PageContextGlitch {
 
   Future<Map<String, dynamic>> _read(File file) async {
     final state = await _stored(file);
-    if (priorChapter != null &&
+    if (_prior != null &&
         state.isNotEmpty &&
         state['priorEvidence'] != await _priorEvidence()) {
       return {};
@@ -160,7 +172,8 @@ class PageContextGlitch {
   }
 
   Future<dynamic> _tail() async {
-    for (var prior = priorChapter; prior != null; prior = prior.priorChapter) {
+    if (_prior == null) return null;
+    await for (final prior in _prior()) {
       final state = await prior._stored(await prior._file());
       final snapshots = state['snapshots'] as List? ?? const [];
       if (snapshots.isNotEmpty) return snapshots.last;

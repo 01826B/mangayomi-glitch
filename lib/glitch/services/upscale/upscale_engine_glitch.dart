@@ -30,6 +30,7 @@ export 'package:mangayomi/glitch/services/upscale/upscale_native_glitch.dart'
 typedef UpscaleCacheEntryGlitch = ({
   String? path,
   String? failure,
+  int? failedLimit,
   int size,
   DateTime modified,
   String hash,
@@ -170,7 +171,9 @@ class UpscaleEngineGlitch {
     final entry = _ready[key];
     if (entry == null) return null;
     final stat = await File(source).stat();
-    if (stat.type != FileSystemEntityType.file ||
+    if ((entry.failedLimit != null &&
+            entry.failedLimit != UpscaleLimitGlitch.current) ||
+        stat.type != FileSystemEntityType.file ||
         stat.size != entry.size ||
         (entry.path != null && !await File(entry.path!).exists())) {
       _ready.remove(key);
@@ -184,6 +187,7 @@ class UpscaleEngineGlitch {
       _ready[key] = (
         path: entry.path,
         failure: entry.failure,
+        failedLimit: entry.failedLimit,
         size: stat.size,
         modified: stat.modified,
         hash: entry.hash,
@@ -406,6 +410,7 @@ class UpscaleEngineGlitch {
     if (job.cancelled) return null;
     var useRemote = false;
     var effective = mode;
+    int? failedLimit;
     String? revision;
     String? hash;
     try {
@@ -499,6 +504,7 @@ class UpscaleEngineGlitch {
               );
         if (status != 1) {
           if (!job.cancelled && status < 0) {
+            if (status == -2) failedLimit = limit;
             job.failure = switch (status) {
               -5 => 'model_missing',
               -2 => 'size_limit',
@@ -562,6 +568,7 @@ class UpscaleEngineGlitch {
             stat,
             hash: hash ?? '',
             failure: job.failure,
+            failedLimit: failedLimit,
           );
         }
       }
@@ -580,10 +587,12 @@ class UpscaleEngineGlitch {
     required String hash,
     String? path,
     String? failure,
+    int? failedLimit,
   }) {
     _ready[(source, revision)] = (
       path: path,
       failure: failure,
+      failedLimit: failedLimit,
       size: stat.size,
       modified: stat.modified,
       hash: hash,

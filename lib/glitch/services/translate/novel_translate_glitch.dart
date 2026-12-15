@@ -27,17 +27,19 @@ Future<({String key, PageContextGlitch? context})> novelContextGlitch(
   String token,
   bool enabled, {
   bool network = true,
+  Map<String, dynamic>? liveHealth,
 }) async {
   final cloud =
       provider != PageTranslateSettingGlitch.translatorAssistant &&
       provider != PageTranslateSettingGlitch.translatorPlatform;
   if (cloud) await aiApiSettingGlitch.load();
   final ai = aiApiSettingGlitch.current;
+  if (!cloud && network && liveHealth == null) {
+    await assistantContextHealthGlitch(url, token);
+  }
   final health = cloud
       ? <String, dynamic>{}
-      : network
-      ? await assistantContextHealthGlitch(url, token)
-      : cachedAssistantContextHealthGlitch(url, token);
+      : liveHealth ?? await assistantCacheHealthGlitch(url, token);
   final scope = <Object?>[
     'novel',
     source,
@@ -151,6 +153,7 @@ Future<String> translateNovelHtmlGlitch(
       url,
       token,
       consistencySummary,
+      liveHealth: health,
     );
     onContext?.call(translationContext.key);
     final context = translationContext.context;

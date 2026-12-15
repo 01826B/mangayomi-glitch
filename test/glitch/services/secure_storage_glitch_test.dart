@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,6 +81,26 @@ void main() {
       await directory.delete(recursive: true);
     }
   }, skip: !Platform.isMacOS);
+
+  test('stored keychain helper matches its sources', () {
+    final sources = [
+      'macos/Runner/KeychainSecretStoreGlitch.swift',
+      'macos/SecretsHelperGlitch/main.swift',
+    ].expand((path) => File(path).readAsBytesSync()).toList();
+    final script = File('tool/sign_macos_glitch.sh').readAsStringSync();
+    expect(
+      script,
+      contains('helper_sources=${sha256.convert(sources)}\n'),
+      reason: 'sh tool/build_macos_secrets_helper_glitch.sh',
+    );
+    expect(
+      script,
+      contains(
+        'cp "\$root/macos/SecretsHelperGlitch/Mangayomi Glitch Secrets" "\$helper"',
+      ),
+    );
+    expect(script, isNot(contains('swiftc')));
+  });
 
   test('keychain helper refuses a parent that is not the signed app', () async {
     final directory = await Directory.systemTemp.createTemp(

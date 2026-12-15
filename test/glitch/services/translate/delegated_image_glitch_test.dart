@@ -116,6 +116,7 @@ void main() {
           late Map<String, dynamic> health;
           final gets = <int>[];
           var deletes = 0;
+          var offline = false;
           final deleted = Completer<void>();
           final snapshots = [
             for (var i = 0; i < 3; i++)
@@ -133,7 +134,7 @@ void main() {
           final server = await serveGlitch((request) async {
             expect(request.headers.value('authorization'), 'Bearer fixture');
             if (request.uri.path == '/v1/health') {
-              request.response.write(jsonEncode({'ok': true, ...health}));
+              request.response.write(jsonEncode({'ok': !offline, ...health}));
               await request.response.close();
               return;
             }
@@ -266,6 +267,8 @@ void main() {
           expect(replay!.map((b) => b.source), ['A', 'B', 'A']);
           final oldConfig = RemoteUpscaleConfigStoreGlitch.current;
           RemoteUpscaleConfigStoreGlitch.current = config;
+          await assistantContextHealthGlitch(config.url, config.token);
+          offline = true;
           resetAssistantContextHealthGlitch();
           final file = File('${dir.path}/reencoded-image')
             ..writeAsBytesSync([1, 2, 3]);

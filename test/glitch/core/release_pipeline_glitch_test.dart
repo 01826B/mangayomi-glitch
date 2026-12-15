@@ -43,7 +43,15 @@ void main() {
       'sh tool/sign_macos_glitch.sh "build/macos/Build/Products/Release/Mangayomi Glitch.app"',
     );
     expect(sign, greaterThan(0));
-    expect(macos[sign - 1], contains('flutter build macos --release'));
+    expect(
+      macos[sign - 1],
+      startsWith('python3 rust_builder/exported_symbols_glitch.py '),
+    );
+    expect(
+      macos[sign - 2],
+      'sh tool/strip_apple_glitch.sh "build/macos/Build/Products/Release/Mangayomi Glitch.app"',
+    );
+    expect(macos[sign - 3], contains('flutter build macos --release'));
     expect(macos[sign + 1], startsWith('ditto -c -k'));
     final signScript = File('tool/sign_macos_glitch.sh').readAsStringSync();
     expect(

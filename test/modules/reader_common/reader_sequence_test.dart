@@ -4,6 +4,8 @@ import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/modules/reader_common/engine/reader_page_controller.dart';
 import 'package:mangayomi/modules/reader_common/engine/reader_sequence.dart';
 
+part '../../glitch/modules/reader_common/reader_sequence_glitch.dart'; // GLITCH
+
 class _Entry extends ReaderEntry {
   _Entry(super.chapter);
   int? pages;
@@ -146,6 +148,8 @@ void main() {
     await tester.pumpAndSettle();
     return sequence;
   }
+
+  _singlePageGlitch((tester) => open(tester, paged: true, skip: true)); // GLITCH
 
   Offset where(WidgetTester tester, String text) =>
       tester.getTopLeft(find.text(text));

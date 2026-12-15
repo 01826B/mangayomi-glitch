@@ -343,6 +343,8 @@ build-macos:
     - !reference [.cargo-target-cache, script]
     - lipo macos/Frameworks/libmtorrentserver.dylib -thin arm64 -output macos/Frameworks/libmtorrentserver.dylib
     - FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release
+    - sh tool/strip_apple_glitch.sh "build/macos/Build/Products/Release/Mangayomi Glitch.app"
+    - python3 rust_builder/exported_symbols_glitch.py build/macos/Build/Products/Release/rust_lib_mangayomi/librust_lib_mangayomi.a --check "build/macos/Build/Products/Release/Mangayomi Glitch.app/Contents/Frameworks/rust_lib_mangayomi.framework/rust_lib_mangayomi"
     - sh tool/sign_macos_glitch.sh "build/macos/Build/Products/Release/Mangayomi Glitch.app"
     - ditto -c -k --keepParent "build/macos/Build/Products/Release/Mangayomi Glitch.app" "mangayomi-glitch-$REF-macos.zip"
     - sh tool/package_macos_glitch.sh "build/macos/Build/Products/Release/Mangayomi Glitch.app" "mangayomi-glitch-$REF-macos.dmg"
@@ -372,6 +374,8 @@ build-ios:
     - !reference [.cargo-target-cache, script]
     - rm -rf "$RUSTUP_HOME/downloads" && rustup target add aarch64-apple-ios
     - flutter build ios --release --no-codesign --build-name="$DISPLAY_VERSION" --build-number="$BUILD_NUMBER"
+    - sh tool/strip_apple_glitch.sh build/ios/iphoneos/Runner.app
+    - python3 rust_builder/exported_symbols_glitch.py build/ios/Release-iphoneos/rust_lib_mangayomi/librust_lib_mangayomi.a --check build/ios/iphoneos/Runner.app/Frameworks/rust_lib_mangayomi.framework/rust_lib_mangayomi
     - |
       (
         cd build/ios/iphoneos

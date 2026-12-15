@@ -792,6 +792,11 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   /// reader has reached are queued for loading.
   void _hold() {
     if (_orderedFor != active) {
+      if (_orderedFor != null && !continuous && skipBoundary) { // GLITCH
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!disposed && mounted) _approach();
+        });
+      }
       _orderedFor = active;
       chapters = readingList();
       _order

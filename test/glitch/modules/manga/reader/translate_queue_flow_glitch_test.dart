@@ -18,6 +18,8 @@ import 'package:mangayomi/glitch/modules/manga/reader/translate_status_glitch.da
 import 'package:mangayomi/glitch/services/translate/ai_api_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/assistant_client_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/assistant_context_glitch.dart';
+import 'package:mangayomi/glitch/providers/ocr_compute_units_glitch.dart';
+import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/subsampling_scale_image_view.dart';
@@ -1212,12 +1214,32 @@ void main() {
     await tick();
   });
 
+  testWidgets('a transient load failure retries with the original units', (
+    t,
+  ) async {
+    tester = t;
+    await prepare();
+    device.loadError = 'temporary';
+    final warmUp = deviceOcrWarmUpGlitch();
+    await until(() => device.loads.isNotEmpty);
+    device.loadError = null;
+    addTearDown(() => OcrComputeUnitsGlitch.store.current = 'auto');
+    OcrComputeUnitsGlitch.store.current = 'cpu';
+    await t.pump(const Duration(seconds: 5));
+    await warmUp;
+    expect(device.units, ['auto', 'auto']);
+    final next = deviceOcrWarmUpGlitch();
+    await until(() => device.loads.length == 3);
+    await next;
+    expect(device.units, ['auto', 'auto', 'cpu']);
+  });
+
   testWidgets('a device model that fails to load shows a short toast', (
     t,
   ) async {
     tester = t;
     await prepare();
-    device.loadError = 'Failed to build the model execution plan';
+    device.loadError = 'first load failed';
     await pumpOverlay(
       const PageTranslateSettingGlitch(
         enabled: true,
@@ -1233,6 +1255,12 @@ void main() {
         controller: _Controller(),
       ),
     );
+    await until(() => device.loads.isNotEmpty);
+    await t.pump(const Duration(milliseconds: 4999));
+    device.loadError = 'Failed to build the model execution plan';
+    expect(device.loads, hasLength(1));
+    await t.pump(const Duration(milliseconds: 1));
+    expect(device.loads, hasLength(2));
     await until(
       () => find
           .textContaining('text recognition model could not be loaded')
@@ -1240,6 +1268,21 @@ void main() {
           .isNotEmpty,
     );
     expect(find.textContaining('execution plan'), findsNothing);
+    await t.pump(const Duration(minutes: 1));
+    device.loadError = null;
+    final retained = expectLater(
+      deviceRecognizePageGlitch('${directory.path}/p1.png'),
+      throwsA(
+        isA<PlatformException>().having(
+          (e) => e.message,
+          'diagnosis',
+          'Failed to build the model execution plan',
+        ),
+      ),
+    );
+    await tick();
+    await retained;
+    expect(device.loads, hasLength(2));
     await tester.pumpWidget(const SizedBox());
     await tick();
   });
