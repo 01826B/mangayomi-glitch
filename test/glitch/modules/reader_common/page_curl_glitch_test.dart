@@ -819,6 +819,60 @@ void main() {
     expect(curl.composited, isNull);
   });
 
+  testWidgets('a page that takes the place of another still turns', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(_size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(PageCurlGlitch.load);
+    final controller = PageController();
+    final curl = PageCurlGlitch.of(controller);
+    var pages = ['a', 'loading', 'c', 'd'];
+    Widget reader() => MaterialApp(
+      home: PageView.builder(
+        controller: controller,
+        pageSnapping: false,
+        allowImplicitScrolling: true,
+        physics: const GlitchSmoothPagePhysics(curl: true),
+        itemCount: pages.length,
+        findChildIndexCallback: (key) {
+          final index = pages.indexOf((key as ValueKey<String>).value);
+          return index < 0 ? null : index;
+        },
+        itemBuilder: (context, index) => PageCurlItemGlitch(
+          key: ValueKey(pages[index]),
+          controller: controller,
+          index: index,
+          on: true,
+          child: ColoredBox(
+            color: Colors.primaries[index],
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    Future<void> turns(int to) async {
+      expect(PageCurlGlitch.turn(controller, to), true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(curl.composited, to - 1);
+      await tester.pumpAndSettle();
+      expect(controller.page, to);
+    }
+
+    await tester.pumpWidget(reader());
+    pages = ['a', 'b', 'c', 'd'];
+    await tester.pumpWidget(reader());
+    await turns(1);
+
+    pages = ['before', 'a', 'b', 'c', 'd'];
+    await tester.pumpWidget(reader());
+    await tester.pump();
+    await turns(controller.page!.round() + 1);
+  });
+
   testWidgets('a tap turn runs for the curl duration', (tester) async {
     await tester.binding.setSurfaceSize(_size);
     addTearDown(() => tester.binding.setSurfaceSize(null));

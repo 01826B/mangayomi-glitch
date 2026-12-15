@@ -30,8 +30,8 @@ mixin ReaderZoomControl<T extends ConsumerStatefulWidget>
       doublePageControllers[currentZoomPage];
   ssiv.SubsamplingScaleImageViewController? get currentPageController =>
       pageControllers[currentZoomPage];
-  bool get isReverseHorizontalForZoom;
-  bool get isDoublePageActiveForZoom;
+  bool get isReverseHorizontal;
+  bool get isDoublePageActive;
   void handlePageNavigationFromZoom({required bool forward});
 
   void disposeZoomControl() {
@@ -54,7 +54,7 @@ mixin ReaderZoomControl<T extends ConsumerStatefulWidget>
       dx: controller.position.dx,
       maxX: maxX,
       step: screenWidth * 0.4,
-      isReverseHorizontal: isReverseHorizontalForZoom,
+      isReverseHorizontal: isReverseHorizontal,
     );
     if (targetDx == null) {
       handlePageNavigationFromZoom(forward: true);
@@ -78,7 +78,7 @@ mixin ReaderZoomControl<T extends ConsumerStatefulWidget>
       dx: controller.position.dx,
       maxX: maxX,
       step: screenWidth * 0.4,
-      isReverseHorizontal: isReverseHorizontalForZoom,
+      isReverseHorizontal: isReverseHorizontal,
     );
     if (targetDx == null) {
       handlePageNavigationFromZoom(forward: false);
@@ -96,7 +96,7 @@ mixin ReaderZoomControl<T extends ConsumerStatefulWidget>
   void zoomBy(double factor) {
     final index = currentZoomPage;
     final spread = currentSpreadController;
-    if (isDoublePageActiveForZoom && index != null && spread != null) {
+    if (isDoublePageActive && index != null && spread != null) {
       final current = spread.scale ?? 1.0;
       final base = _doublePageBaseScale[index] ??= current;
       final next = (current * factor).clamp(base, base * 8);
@@ -120,7 +120,7 @@ mixin ReaderZoomControl<T extends ConsumerStatefulWidget>
   /// Fits the page on show again, as it opened.
   void zoomReset() {
     final spread = currentSpreadController;
-    if (isDoublePageActiveForZoom && spread != null) {
+    if (isDoublePageActive && spread != null) {
       _doublePageBaseScale.remove(currentZoomPage);
       spread.reset();
       return;

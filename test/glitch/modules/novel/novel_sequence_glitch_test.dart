@@ -385,7 +385,9 @@ void main() {
       await settle();
       expect(state.scrolled, true);
       final viewport = tester.element(find.byType(Scrollable).first);
-      final preparedPages = mode.isContinuous
+      // Opened on its first page: no neighbour is asked for until the page between the two is on show.
+      expect(requests, [chapter.id]);
+      Object? preparedPages() => mode.isContinuous
           ? null
           : ProviderScope.containerOf(tester.element(find.byType(NovelWebView)))
                 .read(novelPreparedChapterProviderGlitch)
@@ -448,7 +450,7 @@ void main() {
       }
       expect(state.chapter.id, chapters[1].id);
       if (!mode.isContinuous) {
-        expect(state.cachedPagination, same(preparedPages));
+        expect(state.cachedPagination, same(preparedPages()));
       }
       expect(tester.element(find.byType(Scrollable).first), same(viewport));
       expect(requests.where((id) => id == chapters[1].id).length, 1);

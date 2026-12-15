@@ -71,7 +71,7 @@ void main() {
     if (back) {
       light -= uLift * BACK_SHADE * facing;
       vec4 ink = texture(uA, uvOf(upper));
-      vec4 blank = vec4(uPaper * (1.0 - SHOW_THROUGH * (ink.a - ink.rgb)), 1.0);
+      vec4 blank = vec4(mix(uPaper, ink.rgb + uPaper * (1.0 - ink.a), SHOW_THROUGH), 1.0);
       c = mix(blank, texture(uB, uvOf(vec2(uSize.x - upper.x, upper.y))), uReverse);
     } else {
       c = texture(uA, uvOf(lower));
@@ -90,8 +90,10 @@ void main() {
     } else if (!sheet) {
       shadow = max(shadow, SHADOW * (1.0 - smoothstep(0.0, edge, sheetDistance(p))) * height);
     }
+    vec2 under = vec2(uSpread > 0.5 ? uSpine + abs(p.x - uSpine) : p.x, p.y);
+    if (!sheet && sheetDistance(under) > 0.0) shadow = 0.0;
     light *= 1.0 - uLift * shadow;
   }
-  vec3 lit = c.rgb * light + uBackground * (1.0 - c.a);
+  vec3 lit = (c.rgb + uBackground * (1.0 - c.a)) * light;
   fragColor = vec4(lit + sheen * (1.0 - lit), 1.0);
 }

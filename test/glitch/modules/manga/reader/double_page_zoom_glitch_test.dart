@@ -37,9 +37,9 @@ class _ReaderState extends ConsumerState<_Reader>
     0,
   );
   @override
-  bool get isReverseHorizontalForZoom => false;
+  bool get isReverseHorizontal => false;
   @override
-  bool get isDoublePageActiveForZoom => true;
+  bool get isDoublePageActive => true;
   @override
   void handlePageNavigationFromZoom({required bool forward}) {}
 

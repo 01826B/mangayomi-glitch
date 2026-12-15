@@ -1,6 +1,8 @@
 import 'dart:collection';
 
 import 'package:mangayomi/glitch/modules/manga/reader/decoded_page_cache_glitch.dart';
+import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/subsampling_scale_image_view.dart'
+    show ffiImageDecoder;
 import 'package:mangayomi/modules/manga/reader/u_chap_data_preload.dart';
 
 /// How many readers hold a page: its bytes go when the last one lets go.
@@ -78,5 +80,6 @@ class ReaderPages {
   void dispose() {
     _owned.toList().forEach(_release);
     _pages.clear();
+    ffiImageDecoder.release();
   }
 }

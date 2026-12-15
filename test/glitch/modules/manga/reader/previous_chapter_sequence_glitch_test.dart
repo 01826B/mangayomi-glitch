@@ -263,10 +263,32 @@ void main() {
       await settle(tester);
     }
 
-    // Opened on the saved page while both neighbours are on their way.
     final opened = place();
     expect(state.chapter.id, 2);
     expect(opened, mode.isContinuous ? greaterThan(0) : 1.0);
+    if (!mode.isContinuous) {
+      // A neighbour is asked for once the page between the two is on show.
+      expect(requests, 0);
+      await show(0);
+      await show(2);
+      expect(requests, 0);
+      await show(-1);
+      expect(requests, 1);
+      await show(3);
+      await show(1);
+    } else {
+      // With the chapter pages left out, the last page on screen already asks for the chapter after.
+      expect(requests, SkipChapterPageGlitch.current ? 1 : 0);
+      expect(state.isChapterLoaded(chapters[0]), isFalse);
+      for (final at in [
+        scroll.position.minScrollExtent,
+        scroll.position.maxScrollExtent,
+        opened,
+      ]) {
+        scroll.jumpTo(at);
+        await settle(tester);
+      }
+    }
     delayed!.complete();
     delayed = null;
     await settle(tester);
@@ -379,6 +401,9 @@ void main() {
     }
 
     await wait();
+    expect(requests, 0);
+    (tester.widget<PageView>(find.byType(PageView)).controller!).jumpToPage(3);
+    await wait();
     expect(requests, 1);
     delayed = null;
     tester
@@ -391,7 +416,10 @@ void main() {
       initial.uChapDataPreload.every((page) => page.archiveImage == null),
       true,
     );
-    expect(state.isChapterLoaded(chapters.last), true);
+    // Opened on its first page: neither neighbour is asked for.
+    expect(requests, 2);
+    expect(state.isChapterLoaded(chapters[3]), false);
+    expect(state.isChapterLoaded(chapters.last), false);
     old.complete();
     await wait();
     expect(state.chapter.id, 5);
@@ -486,10 +514,9 @@ void main() {
         );
         expect(controller.hasNextChapter, isFalse);
         expect(controller.hasPreviousChapter, ending == 'last');
-        // The chapter before is joined already: its pages lead.
-        final joined = ending == 'last';
-        expect(requests, joined ? 1 : 0);
-        expect(content().pages.length, joined ? 6 : 3);
+        // Opened on its first page, the chapter before is not asked for.
+        expect(requests, 0);
+        expect(content().pages.length, 3);
 
         Future<void> reveal(int index) async {
           final reader = content();
@@ -534,8 +561,8 @@ void main() {
         await reveal(3);
         expect(controller.getPageIndex(), 2);
         expect(content().chapter.id, current.id);
-        expect(content().pages.length, joined ? 6 : 3);
-        expect(requests, joined ? 1 : 0);
+        expect(content().pages.length, 3);
+        expect(requests, 0);
         await tester.pumpWidget(const SizedBox());
         await settle(tester);
       }

@@ -263,17 +263,7 @@ class _MangaChapterPageGalleryState
   ScrollController get inputContinuousScrollController =>
       _continuousScrollController;
   @override
-  bool get isReverseHorizontalForInput => _isReverseHorizontal;
-
-  @override
   int? get currentPrefetchPageViewIndex => _currentIndex;
-  @override
-  bool get isReverseHorizontalForPrefetch => _isReverseHorizontal;
-  @override
-  bool get isDoublePageActiveForPrefetch => isDoublePageActive;
-  @override
-  int pageViewToActualIndexSyncForPrefetch(int pageViewIndex) =>
-      pageViewToActualIndexSync(pageViewIndex);
 
   @override
   void onPagesInsertedBeforeCurrent(int count) => _sequence.relist();
@@ -281,10 +271,6 @@ class _MangaChapterPageGalleryState
   @override
   UChapDataPreload? get currentZoomPage =>
       pages.elementAtOrNull(pageViewToActualIndex(_currentIndex ?? 0));
-  @override
-  bool get isReverseHorizontalForZoom => _isReverseHorizontal;
-  @override
-  bool get isDoublePageActiveForZoom => isDoublePageActive;
   @override
   void handlePageNavigationFromZoom({required bool forward}) =>
       handlePageNavigation(forward: forward);
@@ -309,6 +295,7 @@ class _MangaChapterPageGalleryState
   @override
   void didHaveMemoryPressure() {
     DecodedImageBudget.instance.clear();
+    ssiv.ffiImageDecoder.release();
     super.didHaveMemoryPressure();
   }
 
@@ -447,7 +434,8 @@ class _MangaChapterPageGalleryState
   late Axis _scrollDirection = _cachedReaderMode == ReaderMode.vertical
       ? Axis.vertical
       : Axis.horizontal;
-  late bool _isReverseHorizontal = _cachedReaderMode.isRTL;
+  @override
+  late bool isReverseHorizontal = _cachedReaderMode.isRTL;
 
   Color _backgroundColor(BuildContext context) =>
       readerChromeColorGlitch(context); // GLITCH
@@ -571,7 +559,7 @@ class _MangaChapterPageGalleryState
     ref.read(_currentReaderMode.notifier).state = value;
     if (!mounted) return;
     setState(() {
-      _isReverseHorizontal = value.isRTL;
+      isReverseHorizontal = value.isRTL;
 
       if (value == ReaderMode.vertical) {
         _scrollDirection = Axis.vertical;

@@ -9,15 +9,11 @@ void main() {
       totalBlocks: 0,
     );
     expect(res.spreadCount, 3);
-    expect(res.pageForIndex(0), '<p>0</p>');
-    expect(res.pageForIndex(-1), isEmpty);
-    expect(res.pageForIndex(15), isEmpty);
     expect(res.pageLabelForIndex(0), '1 / 5');
     expect(res.spreadLabelForSpread(0), startsWith('1-2'));
     expect(res.pageForProgress(0), 0);
     expect(res.pageForProgress(1), 4);
     expect(res.progressForPage(0), 0);
     expect(res.progressForPage(4), 1);
-    expect(res.spreadForProgress(1), 2);
   });
 }

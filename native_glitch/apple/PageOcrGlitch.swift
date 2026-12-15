@@ -44,7 +44,8 @@ final class PageOcrChannelGlitch: @unchecked Sendable {
           let value = try self.handle(call.method, args)
           DispatchQueue.main.async { result(value) }
         } catch {
-          DispatchQueue.main.async { result(FlutterError(code: call.method, message: "\(error)", details: nil)) }
+          let text = call.method == "load" || self.diagnosis.isEmpty ? "\(error)" : "\(error)\n\(self.diagnosis)\ngap now=\(Self.vmSnapshot("failure").gap) MiB"
+          DispatchQueue.main.async { result(FlutterError(code: call.method, message: text, details: nil)) }
         }
       }
     }
@@ -122,6 +123,7 @@ final class PageOcrChannelGlitch: @unchecked Sendable {
   }
 
   private var startup = ""
+  private var diagnosis = ""
   private var state = "coreml"
 
   static func vmSnapshot(_ label: String) -> (line: String, jumbo: Bool, gap: UInt64) {
@@ -220,6 +222,7 @@ final class PageOcrChannelGlitch: @unchecked Sendable {
     directory = dir
     let units = loaded.map { $0.2 }
     state = "coreml units=\(Set(units).count == 1 ? units[0] : zip(loaded.map { $0.0 }, units).map { "\($0):\($1)" }.joined(separator: ","))"
+    diagnosis = ([report[0], state] + report.dropFirst().filter { !$0.contains(": ok ") }).joined(separator: "\n")
     report.append("loaded \(Int(Date().timeIntervalSince(started) * 1000)) ms, \(Self.vmSnapshot("after load").line)")
     pending = report
     return state

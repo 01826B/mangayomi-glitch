@@ -333,9 +333,8 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
       _attach();
     } else {
       if (old.index != widget.index) {
-        _curl.images.remove(old.index);
-        _curl._items.remove(old.index);
-        _curl._items[widget.index] = this;
+        _leave(old.index);
+        _take();
       }
       _curl.on = widget.on;
       _sync();
@@ -352,7 +351,7 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
 
   void _attach() {
     _curl = PageCurlGlitch.of(widget.controller)..on = widget.on;
-    _curl._items[widget.index] = this;
+    _take();
     widget.controller.addListener(_sync);
     _curl.moved.addListener(_sync);
     _sync();
@@ -361,8 +360,20 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
   void _detach(PageController controller, int index) {
     controller.removeListener(_sync);
     _curl.moved.removeListener(_sync);
-    _curl.images.remove(index);
+    _leave(index);
+  }
+
+  void _take() {
+    if (!identical(_curl._items[widget.index], this)) {
+      _curl.images.remove(widget.index);
+    }
+    _curl._items[widget.index] = this;
+  }
+
+  void _leave(int index) {
+    if (!identical(_curl._items[index], this)) return;
     _curl._items.remove(index);
+    _curl.images.remove(index);
   }
 
   void _sync() {

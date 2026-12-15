@@ -191,7 +191,9 @@ void main() {
           );
           List<int> at(int x) =>
               pixels.sublist((45 * 80 + x) * 4, (45 * 80 + x + 1) * 4);
-          expect(at(2), at(20));
+          for (var i = 0; i < 4; i++) {
+            expect(at(20)[i], closeTo(at(2)[i], 1));
+          }
           expect(at(2), [246, 246, 249, 255]);
         } finally {
           shader.dispose();
@@ -284,7 +286,12 @@ void main() {
       final b = await _page(true, true, Colors.blue);
       final shader = PageCurlGlitch.program!.fragmentShader();
       try {
-        Future<List<int>> back(bool spread, Color paper, double reverse) async {
+        Future<List<int>> back(
+          bool spread,
+          Color paper,
+          double reverse, [
+          ui.Image? front,
+        ]) async {
           final values = [
             80.0,
             60.0,
@@ -314,13 +321,13 @@ void main() {
             shader.setFloat(i, values[i]);
           }
           shader
-            ..setImageSampler(0, a)
+            ..setImageSampler(0, front ?? a)
             ..setImageSampler(1, b);
           final pixels = await _pixels(
             (canvas) =>
                 canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
           );
-          return pixels.sublist((2 * 80 + 58) * 4, (2 * 80 + 58) * 4 + 3);
+          return pixels.sublist((30 * 80 + 58) * 4, (30 * 80 + 58) * 4 + 3);
         }
 
         final light = ShioriNeutrals.light.ground;
@@ -330,6 +337,28 @@ void main() {
           (await back(false, Colors.black, 0)).every((v) => v > 8),
           isTrue,
         );
+        const dark = Color(0xFF292832);
+        final filled = await _page(true, true, dark);
+        final onFilled = await back(false, dark, 0, filled);
+        filled.dispose();
+        expect(onFilled, await back(false, dark, 0));
+        final values = [
+          80.0, 60.0, 66.0, 30.0, 1.0, 0.0, 4.0, 10.0, 60.0, 0.0, 0.0, 1.0, //
+          0.5, 0.5, 0.5, light.r, light.g, light.b, 10.0, 10.0, 70.0, 50.0, 0.0,
+        ];
+        for (var i = 0; i < values.length; i++) {
+          shader.setFloat(i, values[i]);
+        }
+        shader.setImageSampler(1, a);
+        final pixels = await _pixels(
+          (canvas) =>
+              canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
+        );
+        expect(pixels.sublist((30 * 80 + 72) * 4, (30 * 80 + 72) * 4 + 3), [
+          128,
+          128,
+          128,
+        ]);
       } finally {
         shader.dispose();
         a.dispose();

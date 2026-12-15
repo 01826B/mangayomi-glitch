@@ -26,7 +26,6 @@ mixin ReaderInputAndModeMixin<T extends ConsumerStatefulWidget>
   bool showNavigationOverlay = false;
 
   ScrollController get inputContinuousScrollController;
-  bool get isReverseHorizontalForInput;
 
   /// When the wheel last turned a page, so one flick of it turns one page
   /// rather than every notch of a trackpad's inertia.
@@ -108,7 +107,7 @@ mixin ReaderInputAndModeMixin<T extends ConsumerStatefulWidget>
     final controller = currentPageController;
     if (navigateToPan && controller != null && controller.isReady) {
       if (forward) {
-        if (isReverseHorizontalForInput) {
+        if (isReverseHorizontal) {
           if (controller.canPanLeft()) {
             controller.panLeft();
             return;
@@ -120,7 +119,7 @@ mixin ReaderInputAndModeMixin<T extends ConsumerStatefulWidget>
           }
         }
       } else {
-        if (isReverseHorizontalForInput) {
+        if (isReverseHorizontal) {
           if (controller.canPanRight()) {
             controller.panRight();
             return;
@@ -135,10 +134,7 @@ mixin ReaderInputAndModeMixin<T extends ConsumerStatefulWidget>
       // At the end of a row, the row below (or above) before the page turns,
       // so the part of a tall page under the screen is not skipped.
       if (forward ? controller.canPanDown() : controller.canPanUp()) {
-        controller.panToRow(
-          down: forward,
-          rightToLeft: isReverseHorizontalForInput,
-        );
+        controller.panToRow(down: forward, rightToLeft: isReverseHorizontal);
         return;
       }
     }

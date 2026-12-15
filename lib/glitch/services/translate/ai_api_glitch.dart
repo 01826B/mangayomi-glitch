@@ -83,6 +83,8 @@ String? aiApiErrorTextGlitch(
         : (ko
               ? '응답이 출력 한도($limit 토큰)에서 끊겼습니다. AI API 설정의 출력 한도를 확인하세요.'
               : 'The reply reached its output limit ($limit tokens). Check the output limit in AI API settings.'),
+  HttpException(message: 'timeout') =>
+    ko ? '번역 시간이 초과되었습니다.' : 'Translation timed out.',
   HttpException(message: 'ai_api_incomplete') =>
     ko ? '응답 생성이 완료되지 않았습니다.' : 'The reply did not complete.',
   HttpException(message: 'ai_api_http_400') =>
@@ -804,17 +806,14 @@ Future<(int, HttpHeaders, dynamic)> aiApiRequestGlitch(
   cancellation?.throwIfCancelled();
   diagnostic.credential = key;
   final client = aiApiClientGlitch();
-  HttpClientRequest? pending;
-  final detach = cancellation?.listen(
-    () => pending?.abort(const GlitchRequestCancelled()),
-  );
+  final detach = cancellation?.listen(() => client.close(force: true));
   try {
     base ??= aiApiEndpointsGlitch[provider]!;
     final request = await client.openUrl(
       method,
       base.resolve(path).replace(queryParameters: query.isEmpty ? null : query),
     );
-    pending = request;
+    cancellation?.throwIfCancelled();
     request.headers.set('X-Request-ID', diagnostic.requestId);
     if (provider == 'claude') {
       request.headers.set('x-api-key', key);
@@ -862,10 +861,12 @@ Future<(int, HttpHeaders, dynamic)> aiApiRequestGlitch(
     diagnostic.fail('receive', 'timeout');
     throw const HttpException('timeout');
   } on HttpException catch (error) {
+    cancellation?.throwIfCancelled();
     diagnostic.fail('receive', 'interrupted');
     if (error.message == 'ai_api_bad_reply' && error.uri == null) rethrow;
     throw const HttpException('ai_api_transport');
   } on SocketException {
+    cancellation?.throwIfCancelled();
     diagnostic.fail('transport', 'socket');
     throw const SocketException('ai_api_transport');
   } on HandshakeException {

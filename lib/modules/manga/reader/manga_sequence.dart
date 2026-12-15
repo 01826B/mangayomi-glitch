@@ -35,7 +35,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
   bool get skipEnd => false;
   @override
   bool get reverse =>
-      !reader._cachedReaderMode.isContinuous && reader._isReverseHorizontal;
+      !reader._cachedReaderMode.isContinuous && reader.isReverseHorizontal;
   @override
   Axis get axis => !reader._cachedReaderMode.isContinuous
       ? reader._scrollDirection
@@ -132,13 +132,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
   }
 
   @override
-  ReaderEntry create(Chapter chapter) {
-    final entry = ReaderEntry(chapter);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!disposed && entries[chapter.id] == entry) prepare(entry);
-    });
-    return entry;
-  }
+  ReaderEntry create(Chapter chapter) => ReaderEntry(chapter);
 
   @override
   void prepare(ReaderEntry entry) {
@@ -276,7 +270,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
 
   @override
   ReaderAnchor pin(ReaderAnchor anchor) =>
-      ReaderAnchor(anchor.item, anchor.pixel, shown);
+      ReaderAnchor(anchor.item, anchor.pixel, shown, anchor.extent);
   @override
   int? partFor(ReaderAnchor anchor) {
     if (anchor.item.kind != ReaderItemKind.page) return null;

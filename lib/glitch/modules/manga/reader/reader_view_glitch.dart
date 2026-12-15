@@ -184,13 +184,13 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
           onZoomReset: zoomReset,
           onShowShortcuts: () => showReaderShortcuts(
             context,
-            isReverseHorizontal: _isReverseHorizontal,
+            isReverseHorizontal: isReverseHorizontal,
             bindings: ref.read(keyBindingsStateProvider),
           ),
           bindings: ref.watch(keyBindingsStateProvider),
         )
         .wrapWithKeyboardListener(
-          isReverseHorizontal: _isReverseHorizontal,
+          isReverseHorizontal: isReverseHorizontal,
           focusNode: _keyboardFocusNode,
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
@@ -271,7 +271,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                             scrollControllerGlitch: readerMode.isContinuous
                                 ? _continuousScrollController
                                 : null, // GLITCH
-                            isReverseHorizontal: _isReverseHorizontal,
+                            isReverseHorizontal: isReverseHorizontal,
                             hasCurrentPageImageError: hasCurrentError,
                             isContinuousMode: readerMode.isContinuous,
                             onToggleUI: _isViewFunction,
@@ -521,7 +521,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                         currentReaderModeProvider: _currentReaderMode,
                         currentPageListenable: _currentPageDisplayIndex,
                         currentPageMode: currentEffectivePageMode,
-                        isReverseHorizontal: _isReverseHorizontal,
+                        isReverseHorizontal: isReverseHorizontal,
                         totalPages: _readerController.getCachedPageLength(
                           _chapterUrlModel.pageUrls,
                         ),
@@ -537,7 +537,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                         totalPages: _readerController.getCachedPageLength(
                           _chapterUrlModel.pageUrls,
                         ),
-                        isReverseHorizontal: _isReverseHorizontal,
+                        isReverseHorizontal: isReverseHorizontal,
                         actualIndexOfChapterPage: actualIndexOfChapterPage,
                         currentIndexLabel: currentIndexLabel,
                       ),

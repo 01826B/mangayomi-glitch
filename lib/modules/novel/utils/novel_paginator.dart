@@ -35,22 +35,9 @@ class NovelPaginationResult {
     return '$p1';
   }
 
-  int spreadForProgress(double progress) {
-    if (spreadCount <= 1) return 0;
-    final targetSpread = ((progress * pageCount) / 2).floor();
-    return targetSpread.clamp(0, spreadCount - 1);
-  }
-
   double progressForSpread(int spreadIndex) {
     if (pageCount <= 1) return 0.0;
     return ((spreadIndex * 2) / pageCount).clamp(0.0, 1.0);
-  }
-
-  String pageForIndex(int pageIndex) {
-    if (pageIndex >= 0 && pageIndex < pageCount) {
-      return pages[pageIndex];
-    }
-    return '';
   }
 
   String pageLabelForIndex(int pageIndex) {
