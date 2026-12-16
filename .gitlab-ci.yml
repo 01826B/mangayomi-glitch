@@ -159,7 +159,12 @@ live-sync-integration:
 
         ABI="${f#app-}"; ABI="${ABI%-glitch-release.apk}"; ABI="${ABI%glitch-release.apk}"; ABI="${ABI:-universal}"
         mv "$f" "mangayomi-glitch-$REF-android-$ABI.apk"
-        "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "mangayomi-glitch-$REF-android-$ABI.apk" | grep -E 'Signer .* certificate (DN|SHA-256)' || true
+        certs=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "mangayomi-glitch-$REF-android-$ABI.apk")
+        echo "$certs"
+        if [ -n "$CI_COMMIT_TAG" ]; then
+          echo "$certs" | grep -Fx 'Signer #1 certificate SHA-256 digest: 20f5e274f777fc153affd3bd53ee790fd3f1f66dae82586075cdec84f1b09da4'
+        fi
+        "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "mangayomi-glitch-$REF-android-$ABI.apk"
       done
       ls -la mangayomi-glitch-*.apk
 
@@ -404,6 +409,8 @@ build-android-macos:
     - !reference [.setup_mac, script]
     - !reference [.setup_jdk_mac, script]
     - !reference [.setup_android_sdk_mac, script]
+    - brew list --versions libdeflate >/dev/null || brew install libdeflate
+    - python3 tool/test_repack_apk_glitch.py
     - !reference [.android-signing, script]
     - !reference [.cargo-target-cache, script]
     - rm -rf "$RUSTUP_HOME/downloads" && rustup target add aarch64-linux-android armv7-linux-androideabi
@@ -442,6 +449,15 @@ build-android:
     - !reference [.install_flutter_linux, script]
     - !reference [.setup_jdk_linux, script]
     - !reference [.setup_android_sdk_linux, script]
+    - |
+      if ! python3 -c 'import ctypes; ctypes.CDLL("libdeflate.so.0")'; then
+        mkdir -p build/libdeflate
+        (cd build/libdeflate && apt-get download libdeflate0 && dpkg-deb -x libdeflate0_*.deb .)
+        library=$(find "$PWD/build/libdeflate" -name libdeflate.so.0 -print -quit)
+        test -f "$library"
+        export LD_LIBRARY_PATH="${library%/*}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      fi
+    - python3 tool/test_repack_apk_glitch.py
     - |
       if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
         curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path

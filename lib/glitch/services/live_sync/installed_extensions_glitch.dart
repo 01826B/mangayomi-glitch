@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart';
+
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -15,6 +17,7 @@ List<String> liveSyncInstalledExtensionsGlitch(Isar db) => [
     if (s.isAdded == true &&
         s.isLocal != true &&
         s.id != null &&
+        !privateRepoGlitch(s.repo?.jsonUrl) &&
         s.repo?.jsonUrl != null)
       extensionPreferenceSourceGlitch(s),
 ]..sort();
@@ -36,7 +39,9 @@ _IdentityGlitch? _parse(dynamic value) {
     }
     final id = int.tryParse(parts[2] as String);
     final type = ItemType.values.firstWhereOrNull((t) => t.name == parts[4]);
-    if (id == null || type == null) return null;
+    if (id == null || type == null || privateRepoGlitch(parts[1] as String)) {
+      return null;
+    }
     return (
       language: parts[0] as String,
       repo: parts[1] as String,
@@ -64,6 +69,7 @@ Map<String, String> liveSyncExtensionVersionsGlitch(Isar db) => {
     if (s.isAdded == true &&
         s.isLocal != true &&
         s.id != null &&
+        !privateRepoGlitch(s.repo?.jsonUrl) &&
         s.repo?.jsonUrl != null &&
         (s.version ?? '').isNotEmpty)
       extensionPreferenceSourceGlitch(s): s.version!,
@@ -100,7 +106,6 @@ Future<void> installLiveSyncExtensionsGlitch(
   List<String> wanted, {
   Map<String, String> versions = const {},
 }) async {
-  final local = liveSyncExtensionVersionsGlitch(db);
   final groups = <(String, ItemType), List<_IdentityGlitch>>{};
   for (final identity in {
     ...missingLiveSyncExtensionsGlitch(db, wanted),
@@ -123,7 +128,7 @@ Future<void> installLiveSyncExtensionsGlitch(
       listed = await fetchRepoSources(repo: repo, itemType: type);
     } catch (e) {
       AppLogger.log(
-        'LiveSync extensions: repo $url unavailable: $e',
+        'LiveSync extensions: repository unavailable',
         logLevel: LogLevel.warning,
       );
       continue;
@@ -136,15 +141,20 @@ Future<void> installLiveSyncExtensionsGlitch(
             s.sourceCodeLanguage.name == want.language,
       );
       if (source == null || (source.sourceCodeUrl ?? '').isEmpty) continue;
-      final mine = local[extensionPreferenceSourceGlitch(source)];
-      if (mine != null && compareVersions(mine, source.version ?? '') >= 0) {
+      if (!runnableGlitch(source, type)) continue;
+      final existing = db.sources.getSync(want.id);
+      if (existing?.isAdded == true && existing!.itemType != type) continue;
+      final mine = existing?.version;
+      if (existing?.isAdded == true &&
+          mine != null &&
+          compareVersions(mine, source.version ?? '') >= 0) {
         continue;
       }
       try {
         await updateSource(source, proxy, repo, type);
       } catch (e) {
         AppLogger.log(
-          'LiveSync extensions: install ${source.name} failed: $e',
+          'LiveSync extensions: installation failed',
           logLevel: LogLevel.warning,
         );
       }

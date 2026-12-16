@@ -6,6 +6,8 @@ import 'package:mangayomi/utils/platform_utils.dart';
 
 import 'live_sync_qr_glitch.dart';
 
+import 'package:mangayomi/glitch/services/live_sync/e2ee_devices_glitch.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -26,7 +28,24 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:mangayomi/eval/model/m_bridge.dart';
 
 part 'live_sync_devices_glitch.dart';
+part 'live_sync_e2ee_glitch.dart';
 part 'live_sync_unsynced_glitch.dart';
+
+Future<bool> _openPasskeyBrowserGlitch(Uri url) => launchUrl(
+  url,
+  mode: Platform.isAndroid || Platform.isIOS
+      ? LaunchMode.inAppBrowserView
+      : LaunchMode.externalApplication,
+);
+
+Future<void> _closePasskeyBrowserGlitch() async {
+  try {
+    if ((Platform.isAndroid || Platform.isIOS) &&
+        await supportsCloseForLaunchMode(LaunchMode.inAppBrowserView)) {
+      await closeInAppWebView();
+    }
+  } catch (_) {}
+}
 
 class LiveSyncScreenGlitch extends ConsumerStatefulWidget {
   const LiveSyncScreenGlitch({super.key});
@@ -318,12 +337,7 @@ class _LiveSyncScreenGlitchState extends ConsumerState<LiveSyncScreenGlitch> {
         openBrowser: (url) async {
           if (!mounted) return false;
           if (!qr) {
-            return launchUrl(
-              url,
-              mode: Platform.isAndroid || Platform.isIOS
-                  ? LaunchMode.inAppBrowserView
-                  : LaunchMode.externalApplication,
-            );
+            return _openPasskeyBrowserGlitch(url);
           }
           setState(() => _passkeyUri = url);
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -340,13 +354,7 @@ class _LiveSyncScreenGlitchState extends ConsumerState<LiveSyncScreenGlitch> {
     } catch (_) {
       if (mounted) setState(() => _notice = errorText('passkey_failed'));
     } finally {
-      try {
-        if (!qr &&
-            (Platform.isAndroid || Platform.isIOS) &&
-            await supportsCloseForLaunchMode(LaunchMode.inAppBrowserView)) {
-          await closeInAppWebView();
-        }
-      } catch (_) {}
+      if (!qr) await _closePasskeyBrowserGlitch();
       if (mounted) {
         setState(() {
           _passkeyWaiting = false;

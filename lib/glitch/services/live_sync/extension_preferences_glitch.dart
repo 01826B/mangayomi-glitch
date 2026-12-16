@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart';
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -10,7 +11,7 @@ import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 
 String extensionPreferenceSourceGlitch(Source source) => jsonEncode([
   source.sourceCodeLanguage.name,
-  source.repo?.jsonUrl ?? 'builtin',
+  repoIdentityGlitch(source.repo?.jsonUrl) ?? 'builtin',
   '${source.id}',
   source.lang ?? '',
   source.itemType.name,
@@ -55,6 +56,7 @@ bool validExtensionPreferenceGlitch(String key, dynamic value) {
     final source = jsonDecode(value['source'] as String);
     if (source is! List ||
         source.length != 5 ||
+        (source[1] is String && privateRepoGlitch(source[1])) ||
         source.any((v) => v is! String)) {
       return false;
     }

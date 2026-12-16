@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/utils/repository_labels_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/providers/video_enhance_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/main_view/post_launch_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/providers/grid_extent_glitch.dart'; // GLITCH
@@ -37,7 +39,6 @@ import 'package:mangayomi/eval/model/m_bridge.dart';
 import 'package:mangayomi/models/custom_button.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
-import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/repositories/custom_button_repository.dart';
 import 'package:mangayomi/repositories/db.dart';
 import 'package:mangayomi/repositories/track_repository.dart';
@@ -625,24 +626,15 @@ class _MyAppState extends ConsumerState<MyApp>
         case "add-repo":
           final repoName = uri.queryParameters["repo_name"];
           final repoUrl = uri.queryParameters["repo_url"];
-          final mangaRepoUrls = uri.queryParametersAll["manga_url"];
-          final animeRepoUrls = uri.queryParametersAll["anime_url"];
-          final novelRepoUrls = uri.queryParametersAll["novel_url"];
+          // GLITCH
+          final urls = repoLinksGlitch(uri);
           final context = navigatorKey.currentContext;
           if (context == null || !context.mounted) return;
           final l10n = context.l10n;
           // repo_name and repo_url are only labels the link chooses for
           // itself; the *_url lists are what actually gets installed. Show
           // those, or a link can borrow a trusted repo's name for its own.
-          final sourcesToAdd = [
-            for (final url in mangaRepoUrls ?? const <String>[])
-              (l10n.manga, url),
-            for (final url in animeRepoUrls ?? const <String>[])
-              (l10n.anime, url),
-            for (final url in novelRepoUrls ?? const <String>[])
-              (l10n.novel, url),
-          ];
-          if (sourcesToAdd.isEmpty) return;
+          if (urls.isEmpty) return; // GLITCH
           showDialog(
             context: navigatorKey.currentContext!,
             builder: (BuildContext context) {
@@ -654,17 +646,17 @@ class _MyAppState extends ConsumerState<MyApp>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        l10n.label_value(l10n.name, repoName ?? l10n.unknown),
+                        l10n.label_value(l10n.name, repoDisplayGlitch(repoName ?? l10n.unknown)),
                       ),
                       const SizedBox(height: 8),
-                      Text(l10n.label_value(l10n.url, repoUrl ?? l10n.unknown)),
+                      Text(l10n.label_value(l10n.url, repoDisplayGlitch(repoUrl ?? l10n.unknown))),
                       const SizedBox(height: 16),
-                      Text(l10n.add_repo_sources_to_add),
+                      Text(l10n.repositoriesGlitch), // GLITCH
                       const SizedBox(height: 4),
-                      for (final (type, url) in sourcesToAdd)
+                      for (final url in urls) // GLITCH
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: SelectableText(l10n.label_value(type, url)),
+                          child: SelectableText(repoDisplayGlitch(url)),
                         ),
                       const SizedBox(height: 16),
                       Text(
@@ -686,60 +678,23 @@ class _MyAppState extends ConsumerState<MyApp>
                     onPressed: () async {
                       if (context.mounted) Navigator.of(context).pop();
 
-                      final validUrls = await _checkValidUrls([
-                        ...mangaRepoUrls ?? [],
-                        ...animeRepoUrls ?? [],
-                        ...novelRepoUrls ?? [],
-                      ]);
-
-                      if (!validUrls) {
-                        botToast(l10n.unsupported_repo);
-                        return;
+                      // GLITCH
+                      final additions = <Repo>[];
+                      for (final url in urls) {
+                        if (!validRepoUrlGlitch(url)) {
+                          botToast(l10n.unsupported_repo);
+                          return;
+                        }
+                        final repo = await ref.read(getRepoInfosProvider(jsonUrl: url).future);
+                        if (!mounted) return;
+                        if (repo == null) {
+                          botToast(l10n.unsupported_repo);
+                          return;
+                        }
+                        additions.add(repo);
                       }
-
-                      Future<void> addRepos(
-                        ItemType type,
-                        List<String>? urls,
-                      ) async {
-                        if (urls == null) return;
-                        final current = ref.read(
-                          extensionsRepoStateProvider(type),
-                        );
-                        final existingUrls = current
-                            .map((r) => r.jsonUrl?.trim().toLowerCase())
-                            .whereType<String>()
-                            .toSet();
-                        final newRepos = urls
-                            .where((e) {
-                              final clean = e.trim().toLowerCase();
-                              return !existingUrls.contains(clean) &&
-                                  !existingUrls.contains('$clean/') &&
-                                  !existingUrls.contains(
-                                    clean.endsWith('/')
-                                        ? clean.substring(0, clean.length - 1)
-                                        : clean,
-                                  );
-                            })
-                            .map(
-                              (e) => Repo(
-                                name: repoName,
-                                jsonUrl: e,
-                                website: repoUrl,
-                              ),
-                            )
-                            .toList();
-                        if (newRepos.isEmpty) return;
-                        final updated = [...current, ...newRepos];
-                        await ref
-                            .read(extensionsRepoStateProvider(type).notifier)
-                            .set(updated);
-                      }
-
-                      await Future.wait([
-                        addRepos(ItemType.manga, mangaRepoUrls),
-                        addRepos(ItemType.anime, animeRepoUrls),
-                        addRepos(ItemType.novel, novelRepoUrls),
-                      ]);
+                      final provider = extensionsRepoStateProvider(ItemType.manga);
+                      await ref.read(provider.notifier).set([...ref.read(provider), ...additions]);
                       botToast(l10n.repo_added);
                     },
                   ),
@@ -846,25 +801,7 @@ class _MyAppState extends ConsumerState<MyApp>
     });
   }
 
-  Future<bool> _checkValidUrls(List<String> urls) async {
-    final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
-    for (final url in urls) {
-      try {
-        final req = await http.get(Uri.parse(url));
-        final sourceList = (jsonDecode(req.body) as List).map(
-          (e) => Source.fromJson(e),
-        );
-        if (sourceList.firstOrNull?.name == null) {
-          return false;
-        }
-      } catch (err, stackTrace) {
-        recordError(err, stack: stackTrace, source: 'main');
-        return false;
-      }
-    }
-    return true;
-  }
-
+  // GLITCH
   Future<void> _setupMpvConfig() async {
     try {
       final provider = StorageProvider();

@@ -6,7 +6,6 @@ import 'package:mangayomi/repositories/changed_part_repository.dart';
 import 'package:mangayomi/repositories/db.dart';
 import 'package:mangayomi/models/changed.dart';
 import 'package:mangayomi/models/manga.dart';
-import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/repositories/db_write_queue.dart';
 
@@ -153,17 +152,13 @@ class SourceRepository {
 
   // where().isActiveEqualTo() uses the isActive index for an efficient primary
   // scan; itemType and repo-visibility are secondary filters on the smaller set.
+  // GLITCH
   Stream<List<Source>> watchActiveVisibleByItemType(ItemType itemType) => isar
       .sources
       .where()
       .isActiveEqualTo(true)
       .filter()
-      .itemTypeEqualTo(itemType)
-      .group(
-        (q) => q.repoIsNull().or().repo(
-          (q) => q.hiddenIsNull().or().hiddenEqualTo(false),
-        ),
-      )
+      .group((q) => q.itemTypeEqualTo(itemType).or().unclassifiedGlitchEqualTo(true))
       .watch(fireImmediately: true);
 
   // Stamps updatedAt for callers that just want to persist a mutated Source

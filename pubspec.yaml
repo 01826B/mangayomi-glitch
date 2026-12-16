@@ -2,7 +2,7 @@ name: mangayomi
 description: Free and open source manga reader and anime streaming
   cross-plateform app inspired by Tachiyomi and Aniyomi.
 publish_to: "none"
-version: 0.9.604+13351 # GLITCH
+version: 0.9.611+13358 # GLITCH
 
 environment:
   sdk: ^3.14.0
@@ -71,6 +71,7 @@ dependencies:
       ref: 006f48eb791d6bceb9ba225e5471bf2cae482d5c # GLITCH
       path: libs/universal/media_kit_libs_video
   crypto: ^3.0.7
+  cryptography: ^2.9.0 # GLITCH
   cupertino_icons: ^1.0.9
   window_manager: ^0.5.1
   ffi: ^2.1.5

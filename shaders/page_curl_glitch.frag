@@ -33,9 +33,6 @@ const float SHEEN = 0.07;
 vec2 uvOf(vec2 q) {
   vec2 uv = q / uSize;
   if (uMirror > 0.5) uv.x = 1.0 - uv.x;
-#ifdef IMPELLER_TARGET_OPENGLES
-  uv.y = 1.0 - uv.y;
-#endif
   return uv;
 }
 

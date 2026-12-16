@@ -331,10 +331,7 @@ class RouterNotifier extends ChangeNotifier {
       name: "extensionServer",
       child: const ExtensionServerScreen(),
     ),
-    _genericRoute<ItemType>(
-      name: "SourceRepositories",
-      builder: (itemType) => SourceRepositories(itemType: itemType),
-    ),
+    _genericRoute(name: "SourceRepositories", child: const SourceRepositories(itemType: ItemType.manga)), // GLITCH
     _genericRoute(name: "downloads", child: const DownloadsScreen()),
     _genericRoute(name: "dataAndStorage", child: const DataAndStorage()),
     _genericRoute(name: "security", child: const SecurityScreen()),

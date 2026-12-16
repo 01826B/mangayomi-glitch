@@ -7,6 +7,7 @@ import 'package:mangayomi/models/category.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/history.dart';
 import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/e2ee_journal_glitch.dart';
 import 'package:mangayomi/glitch/utils/custom_cover_glitch.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
@@ -386,11 +387,17 @@ class LiveSyncJournalGlitch {
             (object is LiveSyncSettingsGlitch ||
                 object is Manga ||
                 data['work_generation'] == (workGeneration ?? '1'))) {
+          final archived =
+              object is LiveSyncSettingsGlitch &&
+                  pending.data.contains('client.e2ee.')
+              ? E2eeJournalGlitch(this).pendingSettings(data).toList()
+              : const <LiveSyncRecordGlitch>[];
+          if (force && object is LiveSyncSettingsGlitch) data['before'] = null;
           data['after'] = after;
           pending.data = jsonEncode(data);
           pending.urgent = pending.urgent || !seeding;
           previous!.data = jsonEncode({...before, 'value': after});
-          return [pending, previous];
+          return [...archived, pending, previous];
         }
       }
     }

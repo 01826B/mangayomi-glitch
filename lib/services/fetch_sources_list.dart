@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/services/extension_catalog_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/utils/version_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/repositories/source_size_glitch.dart'; // GLITCH
 import 'dart:convert';
@@ -23,7 +25,7 @@ Future<List<Source>> fetchRepoSources({
   required Repo repo,
   required ItemType itemType,
 }) async {
-  final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
+  final http = MClient.init(reqcopyWith: repoRequestGlitch); // GLITCH
   final url = repo.jsonUrl;
   if (url == null) return [];
 
@@ -44,12 +46,12 @@ Future<List<Source>> fetchRepoSources({
   List<Source> sourceList = [];
 
   // Try parsing with ExtensionStoreService (.pb, NetworkExtensionStore JSON, or legacy min.json)
-  final storeResult = await ExtensionStoreService.fetchStore(url, http);
+  final storeResult = await readCatalogGlitch(url, http); // GLITCH
   if (storeResult != null && storeResult.sources.isNotEmpty) {
     sourceList = storeResult.sources
         .where(
           (source) =>
-              source.itemType == itemType &&
+              offeredForGlitch(source, itemType) && // GLITCH
               (source.sourceCodeLanguage == SourceCodeLanguage.aidoku ||
                   source.sourceCodeLanguage == SourceCodeLanguage.lnreader ||
                   source.appMinVerReq == null ||
@@ -101,12 +103,12 @@ Future<List<Source>> fetchRepoSources({
                       'lnreader-plugin-"${src.name}"."${src.lang}"'.hashCode;
                   yield src;
                 } else {
-                  yield Source.fromJson(e);
+                  yield nativeListingGlitch(e); // GLITCH
                 }
               })
               .where(
                 (source) =>
-                    source.itemType == itemType &&
+                    offeredForGlitch(source, itemType) && // GLITCH
                     (source.appMinVerReq == null ||
                         source.appMinVerReq!.isEmpty ||
                         compareVersions(glitchUpstreamVersion, source.appMinVerReq!) > // GLITCH
@@ -118,7 +120,7 @@ Future<List<Source>> fetchRepoSources({
     } catch (e, st) {
       // A failure here drops sources from the list with no sign of why.
       AppLogger.log(
-        'fetchRepoSources: filtering sources failed: $e\n$st',
+        'fetchRepoSources: filtering sources failed: ${e.runtimeType}\n$st', // GLITCH
         logLevel: LogLevel.error,
       );
     }
@@ -135,8 +137,8 @@ Future<void> recordRepoSources(
   ItemType itemType,
 ) async {
   for (final source in sourceList) {
-    if (await sourceRepository.findByIdAsync(source.id!) == null) {
-      await _addNewSource(source, repo, itemType);
+    if (await newListingGlitch(source, repo)) { // GLITCH
+      await _addNewSource(source, repo, source.itemType); // GLITCH
     }
   }
   await checkIfSourceIsObsolete(sourceList, repo, itemType);
@@ -197,7 +199,7 @@ Future<void> followMovedRepos({
 }
 
 Future<String?> _resolveIndexUrl(String url) async {
-  final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
+  final http = MClient.init(reqcopyWith: repoRequestGlitch); // GLITCH
   return (await ExtensionStoreService.fetchStore(url, http))?.indexUrl;
 }
 
@@ -309,9 +311,13 @@ Future<void> updateSource(
   String androidProxyServer,
   Repo? repo,
   ItemType itemType,
-) async {
-  final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
-  final req = await http.get(Uri.parse(source.sourceCodeUrl!));
+) => installOnceGlitch(source, () async { // GLITCH
+  final http = MClient.init(reqcopyWith: repoRequestGlitch); // GLITCH
+  if (!runnableGlitch(source, itemType)) throw StateError('Unsupported extension type');
+  final installed = source.id == null ? null : sourceRepository.getById(source.id!);
+  if (installed?.isAdded == true && installed!.itemType != itemType) return;
+  source = Source.fromJson(source.toJson())..itemType = itemType;
+  final req = await downloadExtensionGlitch(http, source.sourceCodeUrl!); // GLITCH
   final sourceCode =
       (source.sourceCodeLanguage == SourceCodeLanguage.mihon ||
           source.sourceCodeLanguage == SourceCodeLanguage.aidoku)
@@ -375,6 +381,7 @@ Future<void> updateSource(
     ..dateFormatLocale = source.dateFormatLocale
     ..hasCloudflare = source.hasCloudflare
     ..iconUrl = source.iconUrl
+    ..unclassifiedGlitch = source.unclassifiedGlitch // GLITCH
     ..typeSource = source.typeSource
     ..lang = source.lang
     ..isNsfw = source.isNsfw
@@ -392,7 +399,7 @@ Future<void> updateSource(
     ..updatedAt = DateTime.now().millisecondsSinceEpoch;
 
   await sourceRepository.save(updatedSource);
-}
+}); // GLITCH
 
 Future<void> _addNewSource(Source source, Repo? repo, ItemType itemType) async {
   final newSource = Source()
@@ -405,6 +412,7 @@ Future<void> _addNewSource(Source source, Repo? repo, ItemType itemType) async {
     ..dateFormatLocale = source.dateFormatLocale
     ..hasCloudflare = source.hasCloudflare
     ..iconUrl = source.iconUrl
+    ..unclassifiedGlitch = source.unclassifiedGlitch // GLITCH
     ..typeSource = source.typeSource
     ..lang = source.lang
     ..isNsfw = source.isNsfw

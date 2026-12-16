@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/browse/extension/extension_reading_tile_glitch.dart'; // GLITCH
 import 'dart:convert';
 
@@ -70,7 +71,7 @@ class _ExtensionDetailState extends ConsumerState<ExtensionDetail> {
         title: Text(l10n.extension_detail),
         leading: BackButton(onPressed: () => Navigator.pop(context, source)),
         actions: [
-          if (source.repo?.website != null)
+          if (source.repo?.website != null && !privateRepoGlitch(source.repo?.website)) // GLITCH
             IconButton(
               tooltip: context.l10n.open_in_browser,
               onPressed: () {

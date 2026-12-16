@@ -597,7 +597,7 @@ class _MangaChapterPageGalleryState
   }
 
   void _goBack(BuildContext context) {
-    restoreSystemUI();
+    if (!duoFoldedGlitch(MediaQuery.sizeOf(context))) restoreSystemUI(); // GLITCH
     Navigator.pop(context);
   }
 

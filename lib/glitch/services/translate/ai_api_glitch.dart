@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/services/file_setting_glitch.dart';
 import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/e2ee_devices_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/e2ee_secrets_glitch.dart';
 import 'package:mangayomi/services/secure_storage.dart';
 import 'package:mangayomi/glitch/services/translate/ai_api_diagnostic_glitch.dart';
@@ -231,8 +232,54 @@ class AiApiNotifierGlitch extends AsyncNotifier<AiApiSettingGlitch>
   @override
   Future<AiApiSettingGlitch> build() => aiApiSettingGlitch.read();
 
-  Future<void> set(AiApiSettingGlitch value) =>
-      writeGlitch(() => aiApiSettingGlitch.save(value));
+  Future<void> replaceCompatible({
+    required String url,
+    required String before,
+    required String key,
+    required void Function() check,
+    required Future<void> Function(String from, String to) stage,
+  }) => writeGlitch(() async {
+    String blank(String value) => value.isEmpty ? '' : jsonEncode(['', value]);
+    var config = await future;
+    final previous = await AiApiKeysGlitch.read(aiApiCompatibleGlitch);
+    check();
+    if ((previous.isEmpty
+            ? ''
+            : jsonEncode([config.compatibleUrl, previous])) !=
+        before) {
+      throw const E2eeFailureGlitch('conflict');
+    }
+    if (config.compatibleUrl.isNotEmpty && config.compatibleUrl != url) {
+      await stage(before, blank(previous));
+      config = await aiApiSettingGlitch.save(
+        config.copyWith(compatibleUrl: ''),
+      );
+      state = AsyncData(config);
+    }
+    check();
+    if (previous != key) {
+      if (config.compatibleUrl.isEmpty && url.isNotEmpty) {
+        await stage(blank(previous), blank(key));
+      }
+      if (await AiApiKeysGlitch.read(aiApiCompatibleGlitch) != previous) {
+        throw const E2eeFailureGlitch('conflict');
+      }
+      check();
+      await AiApiKeysGlitch.write(aiApiCompatibleGlitch, key, fromSync: true);
+    }
+    check();
+    if (config.compatibleUrl == url) return config;
+    return aiApiSettingGlitch.save(config.copyWith(compatibleUrl: url));
+  });
+
+  Future<void> set(AiApiSettingGlitch value, {String? expectedUrl}) =>
+      writeGlitch(() async {
+        if (expectedUrl != null &&
+            (await future).compatibleUrl != expectedUrl) {
+          throw const E2eeFailureGlitch('conflict');
+        }
+        return aiApiSettingGlitch.save(value);
+      });
 }
 
 class AiApiKeysGlitch {
@@ -241,14 +288,31 @@ class AiApiKeysGlitch {
   static final _cache = <String, String>{};
   static final changed = ValueNotifier<int>(0);
 
-  static Future<String> read(String provider) async =>
-      (provider == appleIntelligenceGlitch ||
-          retiredTranslatorsGlitch.containsKey(provider))
-      ? ''
-      : _cache[provider] ??=
-            (await storage.read(key: 'glitch_ai_api_key_$provider')) ?? '';
+  static Future<String> read(String provider) async {
+    if (provider == appleIntelligenceGlitch ||
+        retiredTranslatorsGlitch.containsKey(provider)) {
+      return '';
+    }
+    if (_cache[provider] case final saved?) return saved;
+    final loaded = await storage.read(key: 'glitch_ai_api_key_$provider');
+    return _cache[provider] ??= loaded ?? '';
+  }
 
-  static Future<void> write(String provider, String key) async {
+  static Future<void> write(
+    String provider,
+    String key, {
+    bool fromSync = false,
+  }) async {
+    if (!fromSync && key.isNotEmpty && await read(provider) != key) {
+      return E2eeVaultGlitch.saveLocal(
+        e2eeApiKeyGlitch(provider),
+        () => _store(provider, key),
+      );
+    }
+    await _store(provider, key);
+  }
+
+  static Future<void> _store(String provider, String key) async {
     final name = 'glitch_ai_api_key_$provider';
     if (key.isEmpty) {
       await storage.delete(key: name);

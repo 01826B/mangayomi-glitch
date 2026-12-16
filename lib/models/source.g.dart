@@ -120,21 +120,26 @@ const SourceSchema = CollectionSchema(
       name: r'typeSource',
       type: IsarType.string,
     ),
-    r'updateRepo': PropertySchema(
+    r'unclassifiedGlitch': PropertySchema(
       id: 31,
+      name: r'unclassifiedGlitch',
+      type: IsarType.bool,
+    ),
+    r'updateRepo': PropertySchema(
+      id: 32,
       name: r'updateRepo',
       type: IsarType.object,
 
       target: r'Repo',
     ),
     r'updatedAt': PropertySchema(
-      id: 32,
+      id: 33,
       name: r'updatedAt',
       type: IsarType.long,
     ),
-    r'version': PropertySchema(id: 33, name: r'version', type: IsarType.string),
+    r'version': PropertySchema(id: 34, name: r'version', type: IsarType.string),
     r'versionLast': PropertySchema(
-      id: 34,
+      id: 35,
       name: r'versionLast',
       type: IsarType.string,
     ),
@@ -373,15 +378,16 @@ void _sourceSerialize(
   writer.writeString(offsets[28], object.sourceCodeUrl);
   writer.writeBool(offsets[29], object.supportLatest);
   writer.writeString(offsets[30], object.typeSource);
+  writer.writeBool(offsets[31], object.unclassifiedGlitch);
   writer.writeObject<Repo>(
-    offsets[31],
+    offsets[32],
     allOffsets,
     RepoSchema.serialize,
     object.updateRepo,
   );
-  writer.writeLong(offsets[32], object.updatedAt);
-  writer.writeString(offsets[33], object.version);
-  writer.writeString(offsets[34], object.versionLast);
+  writer.writeLong(offsets[33], object.updatedAt);
+  writer.writeString(offsets[34], object.version);
+  writer.writeString(offsets[35], object.versionLast);
 }
 
 Source _sourceDeserialize(
@@ -427,17 +433,18 @@ Source _sourceDeserialize(
     sourceCodeUrl: reader.readStringOrNull(offsets[28]),
     supportLatest: reader.readBoolOrNull(offsets[29]),
     typeSource: reader.readStringOrNull(offsets[30]),
-    updatedAt: reader.readLongOrNull(offsets[32]),
-    version: reader.readStringOrNull(offsets[33]),
-    versionLast: reader.readStringOrNull(offsets[34]),
+    updatedAt: reader.readLongOrNull(offsets[33]),
+    version: reader.readStringOrNull(offsets[34]),
+    versionLast: reader.readStringOrNull(offsets[35]),
   );
   object.sourceCodeLanguage =
       _SourcesourceCodeLanguageValueEnumMap[reader.readByteOrNull(
         offsets[27],
       )] ??
       SourceCodeLanguage.dart;
+  object.unclassifiedGlitch = reader.readBool(offsets[31]);
   object.updateRepo = reader.readObjectOrNull<Repo>(
-    offsets[31],
+    offsets[32],
     RepoSchema.deserialize,
     allOffsets,
   );
@@ -524,16 +531,18 @@ P _sourceDeserializeProp<P>(
     case 30:
       return (reader.readStringOrNull(offset)) as P;
     case 31:
+      return (reader.readBool(offset)) as P;
+    case 32:
       return (reader.readObjectOrNull<Repo>(
         offset,
         RepoSchema.deserialize,
         allOffsets,
       )) as P;
-    case 32:
-      return (reader.readLongOrNull(offset)) as P;
     case 33:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 34:
+      return (reader.readStringOrNull(offset)) as P;
+    case 35:
       return (reader.readStringOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -4119,6 +4128,16 @@ extension SourceQueryFilter on QueryBuilder<Source, Source, QFilterCondition> {
     });
   }
 
+  QueryBuilder<Source, Source, QAfterFilterCondition> unclassifiedGlitchEqualTo(
+    bool value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'unclassifiedGlitch', value: value),
+      );
+    });
+  }
+
   QueryBuilder<Source, Source, QAfterFilterCondition> updateRepoIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -4916,6 +4935,18 @@ extension SourceQuerySortBy on QueryBuilder<Source, Source, QSortBy> {
     });
   }
 
+  QueryBuilder<Source, Source, QAfterSortBy> sortByUnclassifiedGlitch() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'unclassifiedGlitch', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Source, Source, QAfterSortBy> sortByUnclassifiedGlitchDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'unclassifiedGlitch', Sort.desc);
+    });
+  }
+
   QueryBuilder<Source, Source, QAfterSortBy> sortByUpdatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'updatedAt', Sort.asc);
@@ -5326,6 +5357,18 @@ extension SourceQuerySortThenBy on QueryBuilder<Source, Source, QSortThenBy> {
     });
   }
 
+  QueryBuilder<Source, Source, QAfterSortBy> thenByUnclassifiedGlitch() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'unclassifiedGlitch', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Source, Source, QAfterSortBy> thenByUnclassifiedGlitchDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'unclassifiedGlitch', Sort.desc);
+    });
+  }
+
   QueryBuilder<Source, Source, QAfterSortBy> thenByUpdatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'updatedAt', Sort.asc);
@@ -5588,6 +5631,12 @@ extension SourceQueryWhereDistinct on QueryBuilder<Source, Source, QDistinct> {
     });
   }
 
+  QueryBuilder<Source, Source, QDistinct> distinctByUnclassifiedGlitch() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'unclassifiedGlitch');
+    });
+  }
+
   QueryBuilder<Source, Source, QDistinct> distinctByUpdatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'updatedAt');
@@ -5802,6 +5851,12 @@ extension SourceQueryProperty on QueryBuilder<Source, Source, QQueryProperty> {
   QueryBuilder<Source, String?, QQueryOperations> typeSourceProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'typeSource');
+    });
+  }
+
+  QueryBuilder<Source, bool, QQueryOperations> unclassifiedGlitchProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'unclassifiedGlitch');
     });
   }
 

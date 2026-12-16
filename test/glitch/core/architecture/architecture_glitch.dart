@@ -1,5 +1,9 @@
 const architectureImportsGlitch = <(String, String)>{
   (
+    'lib/glitch/repositories/live_sync_journal_glitch.dart',
+    'package:mangayomi/glitch/services/live_sync/e2ee_journal_glitch.dart',
+  ),
+  (
     'lib/glitch/repositories/page_translation_cache_glitch.dart',
     'package:mangayomi/glitch/services/atomic_json_glitch.dart',
   ),

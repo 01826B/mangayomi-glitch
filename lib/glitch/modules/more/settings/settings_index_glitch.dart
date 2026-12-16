@@ -83,6 +83,7 @@ final settingsIndexGlitch = <SettingsEntry>[
     ('보관함 동시 갱신', 'Parallel library updates', 'library'),
     ('소스당 동시 갱신', 'Parallel updates per source', 'library'),
     ('보관함 갱신 알림 끄기', 'Hide library update toast', 'library'),
+    ('시리즈 열람 시 갱신', 'Refresh when opening a series', 'library'),
     ('추천·관련 항목 숨기기', 'Hide recommendations and related titles', 'library'),
     ('회차 번호 인식 알림 숨기기', 'Hide chapter numbering notice', 'library'),
     ('자동 격자 표지 최대 폭', 'Auto grid cover max width', 'library'),

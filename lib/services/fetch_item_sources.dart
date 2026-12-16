@@ -18,7 +18,9 @@ Future<void> fetchItemSourcesList(
   required ItemType itemType,
 }) async {
   if (!(ref.watch(checkForExtensionsUpdateStateProvider) || reFresh)) return;
-  final repos = ref.watch(extensionsRepoStateProvider(itemType));
+  // GLITCH
+  final repositories = extensionsRepoStateProvider(itemType);
+  final repos = reFresh && id == null ? ref.read(repositories) : ref.watch(repositories);
   final androidProxyServer = ref.watch(androidProxyServerStateProvider);
 
   if (id != null) {
@@ -28,7 +30,7 @@ Future<void> fetchItemSourcesList(
         installed: existingSource,
         repos: repos,
         androidProxyServer: androidProxyServer,
-        itemType: itemType,
+        itemType: existingSource.itemType, // GLITCH
       );
       return;
     }
@@ -73,7 +75,7 @@ Future<void> fetchItemSourcesList(
     } catch (e, st) {
       // The user just sees no sources for the repo.
       AppLogger.log(
-        'fetchItemSources: repo fetch failed: $e\n$st',
+        'fetchItemSources: repo fetch failed: ${e.runtimeType}\n$st', // GLITCH
         logLevel: LogLevel.error,
       );
     }

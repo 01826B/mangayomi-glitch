@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart';
 import 'package:mangayomi/glitch/utils/live_sync_url_glitch.dart';
 export 'package:mangayomi/glitch/utils/live_sync_url_glitch.dart';
 
@@ -89,7 +90,7 @@ class LiveSyncCodecGlitch {
           'kind': 'work',
           'source_key': jsonEncode([
             source['language'],
-            source['repo'] ?? 'builtin',
+            repoIdentityGlitch(source['repo'] as String?) ?? 'builtin',
             '${source['id']}',
             source['lang'] ?? raw['lang'] ?? '',
           ]),
@@ -158,7 +159,7 @@ class LiveSyncCodecGlitch {
             'source_id': text('sourceId'),
             'source_name': text('source'),
             'source_lang': text('lang'),
-            'source_repo': source['repo'] ?? '',
+            'source_repo': repoIdentityGlitch(source['repo'] as String?) ?? '',
             'date_added': text('dateAdded'),
           },
           'favorite': raw['favorite'] == true,

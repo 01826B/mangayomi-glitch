@@ -31,6 +31,7 @@ class LibraryUpdateConfigGlitch {
     this.concurrency = libraryUpdateConcurrencyDefaultGlitch,
     this.perSource = libraryUpdatePerSourceDefaultGlitch,
     this.hideToast = false,
+    this.refreshOnOpen = false,
   });
 
   final int concurrency;
@@ -38,6 +39,8 @@ class LibraryUpdateConfigGlitch {
   final int perSource;
 
   final bool hideToast;
+
+  final bool refreshOnOpen;
 
   static const defaults = LibraryUpdateConfigGlitch();
 
@@ -60,6 +63,7 @@ class LibraryUpdateConfigGlitch {
           libraryUpdatePerSourceChoicesGlitch,
         ),
         hideToast: json['hide_toast'] == true,
+        refreshOnOpen: json['refresh_on_open'] == true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -71,10 +75,12 @@ class LibraryUpdateConfigGlitch {
     int? concurrency,
     int? perSource,
     bool? hideToast,
+    bool? refreshOnOpen,
   }) => LibraryUpdateConfigGlitch(
     concurrency: concurrency ?? this.concurrency,
     perSource: perSource ?? this.perSource,
     hideToast: hideToast ?? this.hideToast,
+    refreshOnOpen: refreshOnOpen ?? this.refreshOnOpen,
   );
 
   @override
@@ -82,10 +88,12 @@ class LibraryUpdateConfigGlitch {
       other is LibraryUpdateConfigGlitch &&
       other.concurrency == concurrency &&
       other.perSource == perSource &&
-      other.hideToast == hideToast;
+      other.hideToast == hideToast &&
+      other.refreshOnOpen == refreshOnOpen;
 
   @override
-  int get hashCode => Object.hash(concurrency, perSource, hideToast);
+  int get hashCode =>
+      Object.hash(concurrency, perSource, hideToast, refreshOnOpen);
 }
 
 class LibraryUpdateConfigStoreGlitch {
@@ -117,6 +125,7 @@ class LibraryUpdateConfigStoreGlitch {
     await writeJsonFileGlitch(file, {
       ...config.toJson(),
       'hide_toast': config.hideToast,
+      'refresh_on_open': config.refreshOnOpen,
     });
   }
 }
@@ -149,11 +158,13 @@ class LibraryUpdateConfigNotifierGlitch
     int? concurrency,
     int? perSource,
     bool? hideToast,
+    bool? refreshOnOpen,
   }) => _update(
     (current) => current.copyWith(
       concurrency: concurrency,
       perSource: perSource,
       hideToast: hideToast,
+      refreshOnOpen: refreshOnOpen,
     ),
   );
 

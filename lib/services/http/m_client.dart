@@ -127,7 +127,7 @@ class MClient {
       retryPolicy: ResolveCloudFlareChallenge(showCloudFlareError),
       interceptors: [
         MCookieManager(reqcopyWith, useDefaultUserAgent: useDefaultUserAgent),
-        LoggerInterceptor(showCloudFlareError),
+        LoggerInterceptor(showCloudFlareError, quietGlitch: reqcopyWith?['repositoryGlitch'] == true), // GLITCH
       ],
     );
   }
@@ -362,13 +362,14 @@ String redactHeadersInText(String text) =>
     text.replaceAllMapped(_redactedHeaderInText, (m) => '${m[1]}: <redacted>');
 
 class LoggerInterceptor extends InterceptorContract {
-  LoggerInterceptor(this.showCloudFlareError);
+  LoggerInterceptor(this.showCloudFlareError, {this.quietGlitch = false}); // GLITCH
+  final bool quietGlitch;
   bool showCloudFlareError;
   @override
   Future<BaseRequest> interceptRequest({required BaseRequest request}) async {
     final head = "----- Request -----\n${request.toString()}\nheaders: ";
 
-    if (kDebugMode || useLogger) {
+    if (!quietGlitch && (kDebugMode || useLogger)) { // GLITCH
       // The console keeps the real headers for debugging; only the log file,
       // which gets shared, has them redacted.
       // ignore: avoid_print
@@ -388,7 +389,7 @@ class LoggerInterceptor extends InterceptorContract {
       final content =
           "----- Response -----\n${response.request?.method}: ${response.request?.url}, statusCode: ${response.statusCode} ${cloudflare ? "Failed to bypass Cloudflare" : ""}";
 
-      if (kDebugMode || useLogger) {
+      if (!quietGlitch && (kDebugMode || useLogger)) { // GLITCH
         // ignore: avoid_print
         print(content);
         Logger.add(LoggerLevel.info, content);

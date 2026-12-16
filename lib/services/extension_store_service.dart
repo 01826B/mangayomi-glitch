@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
 import 'dart:convert';
 import 'dart:io';
 
@@ -46,8 +47,10 @@ class ExtensionStoreService {
   /// 3. Legacy index.min.json payloads.
   static Future<ExtensionStoreFetchResult?> fetchStore(
     String indexUrl,
-    InterceptedClient client,
-  ) async {
+    InterceptedClient client, {
+    int redirects = 0, // GLITCH
+  }) async {
+    if (redirects > 4) return null;
     try {
       var currentUrl = indexUrl;
       final response = await client.get(Uri.parse(currentUrl));
@@ -64,11 +67,7 @@ class ExtensionStoreService {
       if (firstByte == 0x5B) {
         String? repoName;
         String? repoWebsite;
-        final baseUrlMatch = RegExp(r'^(.*)/[^/]+\.json$')
-            .firstMatch(currentUrl);
-        final baseUrl = baseUrlMatch != null
-            ? baseUrlMatch.group(1)!
-            : currentUrl;
+        final baseUrl = repoDirectoryGlitch(currentUrl); // GLITCH
         try {
           final repoRes = await client.get(Uri.parse('$baseUrl/repo.json'));
           if (repoRes.statusCode == 200) {
@@ -78,8 +77,8 @@ class ExtensionStoreService {
                   (repoJson['index_v2'] as String).isNotEmpty) {
                 // Redirect to V2 index (.pb or JSON store)
                 final v2Result = await fetchStore(
-                  repoJson['index_v2'] as String,
-                  client,
+                  Uri.parse(indexUrl).resolve(repoJson['index_v2'] as String).toString(), // GLITCH
+                  client, redirects: redirects + 1,
                 );
                 if (v2Result != null && v2Result.sources.isNotEmpty) {
                   return v2Result;
@@ -96,7 +95,7 @@ class ExtensionStoreService {
           // Falls through to the legacy parser, so a broken v2 redirect or repo.json
           // lookup just falls back to default inference.
           AppLogger.log(
-            'fetchStore: repo.json check failed: $e\n$st',
+            'fetchStore: repo.json check failed: ${e.runtimeType}\n$st', // GLITCH
             logLevel: LogLevel.error,
           );
         }
@@ -117,8 +116,8 @@ class ExtensionStoreService {
           if (jsonMap['index_v2'] != null &&
               (jsonMap['index_v2'] as String).isNotEmpty) {
             final v2Result = await fetchStore(
-              jsonMap['index_v2'] as String,
-              client,
+              Uri.parse(indexUrl).resolve(jsonMap['index_v2'] as String).toString(), // GLITCH
+              client, redirects: redirects + 1,
             );
             if (v2Result != null && v2Result.sources.isNotEmpty) {
               return v2Result;
@@ -133,7 +132,7 @@ class ExtensionStoreService {
       // 3. Binary Protobuf: NetworkExtensionStore
       return await _parseProtobufStore(currentUrl, bytes, client);
     } catch (error, stackTrace) {
-      recordError(error, stack: stackTrace, source: 'extension_store_service');
+      recordError(error.runtimeType, stack: stackTrace, source: 'extension_store_service'); // GLITCH
       return null;
     }
   }
@@ -191,7 +190,7 @@ class ExtensionStoreService {
         sources: sources,
       );
     } catch (error, stackTrace) {
-      recordError(error, stack: stackTrace, source: 'extension_store_service');
+      recordError(error.runtimeType, stack: stackTrace, source: 'extension_store_service'); // GLITCH
       return null;
     }
   }
@@ -247,7 +246,7 @@ class ExtensionStoreService {
         sources: sources,
       );
     } catch (error, stackTrace) {
-      recordError(error, stack: stackTrace, source: 'extension_store_service');
+      recordError(error.runtimeType, stack: stackTrace, source: 'extension_store_service'); // GLITCH
       return null;
     }
   }
@@ -332,7 +331,7 @@ class ExtensionStoreService {
         sources: sources,
       );
     } catch (error, stackTrace) {
-      recordError(error, stack: stackTrace, source: 'extension_store_service');
+      recordError(error.runtimeType, stack: stackTrace, source: 'extension_store_service'); // GLITCH
       return null;
     }
   }
@@ -347,7 +346,7 @@ class ExtensionStoreService {
       final jsonList = jsonDecode(utf8.decode(bytes));
       if (jsonList is! List) return null;
 
-      final repoBaseUrl = indexUrl.replaceAll(RegExp(r'/[^/]+\.json$'), '');
+      final repoBaseUrl = repoDirectoryGlitch(indexUrl); // GLITCH
       final sources = <Source>[];
 
       for (final e in jsonList) {
@@ -401,8 +400,7 @@ class ExtensionStoreService {
           }
           continue;
         }
-        if (e['name'] != null &&
-            e['pkg'] != null &&
+        if (e['name'] != null && // GLITCH
             e['version'] != null &&
             e['code'] != null &&
             e['lang'] != null &&
@@ -410,11 +408,11 @@ class ExtensionStoreService {
             e['apk'] != null) {
           final rawName = e['name'] as String;
           final cleanName = _cleanExtensionName(rawName);
-          final pkg = e['pkg'] as String;
+          final pkg = e['pkg'] as String? ?? ''; // GLITCH
           final subSources = e['sources'] as List?;
           if (subSources != null && subSources.isNotEmpty) {
             for (final source in subSources) {
-              final src = Source.fromJson(e)
+              final src = Source.fromJson({...e, 'itemType': 0}) // GLITCH
                 ..apiUrl = ''
                 ..appMinVerReq = ''
                 ..dateFormat = ''
@@ -432,22 +430,23 @@ class ExtensionStoreService {
                 ..versionLast = (e['version'] as String?) ?? '0.0.1'
                 ..isObsolete = false
                 ..isLocal = false
-                ..name = source['name']
-                ..lang = source['lang']
+                ..name = source['name'] ?? cleanName // GLITCH
+                ..lang = source['lang'] ?? e['lang']
                 ..baseUrl = source['baseUrl']
                 ..sourceCodeUrl = '$repoBaseUrl/apk/${e['apk']}'
                 ..sourceCodeLanguage = SourceCodeLanguage.mihon
+                ..unclassifiedGlitch = !knownMihonGlitch(pkg) // GLITCH
                 ..itemType =
-                    pkg.startsWith('eu.kanade.tachiyomi.animeextension')
+                    pkg.startsWith('eu.kanade.tachiyomi.animeextension.')
                     ? ItemType.anime
                     : ItemType.manga
                 ..iconUrl = '$repoBaseUrl/icon/$pkg.png'
                 ..notes = null;
-              src.id = 'mihon-${source['id']}'.hashCode;
+              src.id = 'mihon-${source['id'] ?? '$pkg-${source['name']}-${source['lang']}'}'.hashCode; // GLITCH
               sources.add(src);
             }
           } else {
-            final src = Source.fromJson(e)
+            final src = Source.fromJson({...e, 'itemType': 0}) // GLITCH
               ..apiUrl = ''
               ..appMinVerReq = ''
               ..dateFormat = ''
@@ -470,12 +469,13 @@ class ExtensionStoreService {
               ..baseUrl = (e['baseUrl'] as String?) ?? ''
               ..sourceCodeUrl = '$repoBaseUrl/apk/${e['apk']}'
               ..sourceCodeLanguage = SourceCodeLanguage.mihon
-              ..itemType = pkg.startsWith('eu.kanade.tachiyomi.animeextension')
+              ..unclassifiedGlitch = !knownMihonGlitch(pkg) // GLITCH
+              ..itemType = pkg.startsWith('eu.kanade.tachiyomi.animeextension.')
                   ? ItemType.anime
                   : ItemType.manga
               ..iconUrl = '$repoBaseUrl/icon/$pkg.png'
               ..notes = null;
-            src.id = 'mihon-$pkg'.hashCode;
+            src.id = 'mihon-${pkg.isEmpty ? e['apk'] : pkg}'.hashCode;
             sources.add(src);
           }
           continue;
@@ -523,7 +523,7 @@ class ExtensionStoreService {
 
         // Native Mangayomi source or other supported JSON source
         try {
-          final src = Source.fromJson(e);
+          final src = nativeListingGlitch(e); // GLITCH
           if (src.name != null && src.name!.isNotEmpty) {
             sources.add(src);
           }
@@ -581,7 +581,7 @@ class ExtensionStoreService {
         sources: sources,
       );
     } catch (error, stackTrace) {
-      recordError(error, stack: stackTrace, source: 'extension_store_service');
+      recordError(error.runtimeType, stack: stackTrace, source: 'extension_store_service'); // GLITCH
       return null;
     }
   }
@@ -605,7 +605,7 @@ class ExtensionStoreService {
           ? baseUri.resolve(ext.resources.iconUrl).toString()
           : '';
 
-      final itemType = pkgName.startsWith('eu.kanade.tachiyomi.animeextension')
+      final itemType = pkgName.startsWith('eu.kanade.tachiyomi.animeextension.') // GLITCH
           ? ItemType.anime
           : ItemType.manga;
 
@@ -637,10 +637,11 @@ class ExtensionStoreService {
           ..sourceCodeUrl = apkUrl
           ..iconUrl = iconUrl
           ..sourceCodeLanguage = SourceCodeLanguage.mihon
+          ..unclassifiedGlitch = !knownMihonGlitch(pkgName) // GLITCH
           ..itemType = itemType
           ..notes = null;
 
-        source.id = 'mihon-$pkgName'.hashCode;
+        source.id = 'mihon-${pkgName.isEmpty ? apkUrl : pkgName}'.hashCode;
         sources.add(source);
       } else {
         for (final src in ext.sources) {
@@ -669,6 +670,7 @@ class ExtensionStoreService {
             ..sourceCodeUrl = apkUrl
             ..iconUrl = iconUrl
             ..sourceCodeLanguage = SourceCodeLanguage.mihon
+            ..unclassifiedGlitch = !knownMihonGlitch(pkgName) // GLITCH
             ..itemType = itemType
             ..notes = null;
 
@@ -714,7 +716,7 @@ class ExtensionStoreService {
           ? baseUri.resolve(rawIconUrl).toString()
           : '';
 
-      final itemType = pkgName.startsWith('eu.kanade.tachiyomi.animeextension')
+      final itemType = pkgName.startsWith('eu.kanade.tachiyomi.animeextension.') // GLITCH
           ? ItemType.anime
           : ItemType.manga;
 
@@ -731,7 +733,7 @@ class ExtensionStoreService {
               (srcJson['homeUrl'] as String?) ??
               (srcJson['baseUrl'] as String?) ??
               '';
-          final srcId = srcJson['id'];
+          final srcId = srcJson['id'] ?? '$pkgName-$srcName-$srcLang'; // GLITCH
 
           final source = Source()
             ..apiUrl = ''
@@ -758,6 +760,7 @@ class ExtensionStoreService {
             ..sourceCodeUrl = apkUrl
             ..iconUrl = iconUrl
             ..sourceCodeLanguage = SourceCodeLanguage.mihon
+            ..unclassifiedGlitch = !knownMihonGlitch(pkgName) // GLITCH
             ..itemType = itemType
             ..notes = null;
 
@@ -794,10 +797,11 @@ class ExtensionStoreService {
           ..sourceCodeUrl = apkUrl
           ..iconUrl = iconUrl
           ..sourceCodeLanguage = SourceCodeLanguage.mihon
+          ..unclassifiedGlitch = !knownMihonGlitch(pkgName) // GLITCH
           ..itemType = itemType
           ..notes = null;
 
-        source.id = 'mihon-$pkgName'.hashCode;
+        source.id = 'mihon-${pkgName.isEmpty ? apkUrl : pkgName}'.hashCode;
         sources.add(source);
       }
     }

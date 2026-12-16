@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/upscale_glitch.dart';
 
@@ -12,9 +13,12 @@ import 'package:http/testing.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
+import 'package:mangayomi/glitch/services/library_update_concurrency_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/codec_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/e2ee_secrets_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/e2ee_journal_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/e2ee_devices_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/ai_api_glitch.dart';
@@ -31,13 +35,26 @@ import 'package:mangayomi/models/source.dart';
 const _settingsEntity = '{"kind":"settings","url":"glitch"}';
 const _compatKey = 'client.e2ee.ai_api_key.openai_compatible';
 const _secret = 'sk-compat-SECRET-1234';
-const _password = 'correct horse battery';
 
 class _Server {
-  _Server({this.readerSettings = false});
+  _Server({this.readerSettings = false, this.devices = false});
+  final bool devices;
+  bool offline = false;
+  int encryptedRequests = 0;
+  final vault = <String, dynamic>{
+    'domain': e2eeVaultDomainGlitch,
+    'generation': 0,
+    'version': 0,
+    'vault': '',
+    'verify_key': '',
+    'recovery': '',
+    'requests': [],
+    'approvals': [],
+  };
   final bool readerSettings;
   final url = 'http://127.0.0.1:9';
   final states = <String, Map<String, dynamic>>{};
+  bool repositories = false;
   var revision = 0;
   final sent = <Map<String, dynamic>>[];
 
@@ -70,6 +87,7 @@ class _Server {
 
   late final client = MockClient((request) async {
     final path = request.url.path.split('/').last;
+    if (request.url.path.contains('/e2ee-fresh/')) encryptedRequests++;
     if (path == 'account') return http.Response('{}', 200);
     if (path == 'info') {
       return http.Response(
@@ -79,12 +97,44 @@ class _Server {
           'capabilities': [
             'sync_v3',
             'accounts',
+            if (repositories) 'settings_groups',
             'client_settings',
-            if (readerSettings) ...['page_translate', 'title_reader_settings'],
+            if (devices) ...[e2eeSasGlitch, e2eeVaultDomainGlitch],
+            if (readerSettings) ...[
+              'page_translate',
+              'title_reader_settings',
+              'library_update',
+            ],
           ],
         }),
         200,
       );
+    }
+    if (devices && path == 'state') {
+      if (offline) return http.Response('{}', 503);
+      return http.Response(
+        jsonEncode({
+          ...vault,
+          'legacy': {
+            for (final e in fields.entries)
+              if (e.key.startsWith('preference.client.e2ee.')) e.key: e.value,
+          },
+        }),
+        200,
+      );
+    }
+    if (devices && path == 'commit') {
+      final body = jsonDecode(request.body) as Map;
+      for (final key in [
+        'generation',
+        'version',
+        'vault',
+        'verify_key',
+        'recovery',
+      ]) {
+        vault[key] = body[key];
+      }
+      return http.Response('{}', 200);
     }
     if (path == 'snapshot') {
       return http.Response(
@@ -112,7 +162,11 @@ class _Server {
       );
     }
     expect(path, 'push');
-    final body = jsonDecode(request.body);
+    final body = jsonDecode(
+      request.headers['Content-Encoding'] == 'gzip'
+          ? utf8.decode(gzip.decode(request.bodyBytes))
+          : request.body,
+    );
     final acks = <Map<String, dynamic>>[];
     for (final group in body['groups'] as List) {
       for (final change in group['changes'] as List) {
@@ -311,6 +365,106 @@ class _Device {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('repository migration, old client edit and deletion converge across two journals', () async {
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+    await Isar.initializeIsarCore(download: false);
+    final root = Directory.systemTemp.createTempSync('live_repositories');
+    final server = _Server()..repositories = true;
+    final a = _Device('a', root, server), b = _Device('b', root, server);
+    await a.open();
+    await b.open();
+    addTearDown(() async {
+      for (final d in [a, b]) {
+        await d.close();
+        await d.db.close(deleteFromDisk: true);
+      }
+      E2eeSecretsGlitch.reset();
+      root.deleteSync(recursive: true);
+      for (final channel in [
+        'plugins.flutter.io/path_provider',
+        'plugins.it_nomads.com/flutter_secure_storage',
+      ]) {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(MethodChannel(channel), null);
+      }
+    });
+    const key = 'browse.mangaExtensionsRepo';
+    const tail = 'client.repositories.manga.1';
+    Repo repo(String n) => Repo(jsonUrl: 'https://repo.invalid/$n');
+    void save(_Device d, List<Repo> repos) {
+      d.db.writeTxnSync(
+        () => d.db.settings.putSync(
+          d.db.settings.getSync(227)!..mangaExtensionsRepo = repos,
+        ),
+      );
+    }
+
+    List<Repo> read(_Device d) =>
+        repositoriesGlitch(d.db.settings.getSync(227)!);
+    server.set(jsonDecode(_settingsEntity), 'preference.browse.showNSFW', true);
+    save(a, List.generate(100, (i) => repo('a$i')));
+    save(b, [repo('b'), repo('private?secret=SECRET')]);
+    await a.use();
+    await a.waitFor(() => server.value(key)?.length == 100, 'first list');
+    await a.settle();
+    await a.close();
+    await b.use();
+    await b.waitFor(
+      () => server.value(tail)?.length == 1,
+      'legacy device must merge local rows',
+    );
+    await b.settle();
+    expect(read(b).length, 102);
+    expect(jsonEncode(server.sent), isNot(contains('SECRET')));
+    await b.close();
+    await a.use();
+    await a.waitFor(
+      () => read(a).length == 101,
+      'other device sees merged rows',
+    );
+    await a.settle();
+    final stale = (server.value(key) as List).toList();
+    final old = stale.toList()..removeAt(0);
+    server.set(jsonDecode(_settingsEntity), 'preference.$key', old);
+    a.container!
+        .read(liveSyncRuntimeProviderGlitch.notifier)
+        .wake(immediate: true);
+    await a.waitFor(
+      () => server.value(tail)?.isEmpty == true && read(a).length == 100,
+      'old edit and page shrink',
+    );
+    await a.settle();
+    expect(read(a).last.jsonUrl, repo('b').jsonUrl);
+    expect(server.value('client.repositories.removed'), hasLength(1));
+    server.set(jsonDecode(_settingsEntity), 'preference.$key', stale);
+    a.container!
+        .read(liveSyncRuntimeProviderGlitch.notifier)
+        .wake(immediate: true);
+    await a.waitFor(
+      () => (server.value(key) as List).last['jsonUrl'] == repo('b').jsonUrl,
+      'a stale first page cannot bring back a deleted row',
+    );
+    await a.settle();
+    expect(read(a).first.jsonUrl, repo('a1').jsonUrl);
+    expect(read(a), hasLength(100));
+    save(a, []);
+    await a.waitFor(() => server.value(key)?.isEmpty == true, 'delete');
+    await a.settle();
+    await a.close();
+    await b.use();
+    await b.waitFor(() => read(b).length == 1, 'peer applies delete');
+    await b.settle();
+    expect(read(b).single.jsonUrl, contains('SECRET'));
+    final count = server.sent.length;
+    b.container!
+        .read(liveSyncRuntimeProviderGlitch.notifier)
+        .wake(immediate: true);
+    await b.settle();
+    expect(server.sent.length, count);
+  });
+
   test(
     'two devices round-trip translation options and canonical title overrides',
     () async {
@@ -381,8 +535,12 @@ void main() {
             .read(mangaUpscaleOverrideProviderGlitch(id).notifier)
             .set(MangaUpscaleModeGlitch.remote);
       }
+      await a.container!
+          .read(libraryUpdateConfigGlitchProvider.notifier)
+          .updateValues(concurrency: 5, refreshOnOpen: true);
       await a.waitFor(
         () =>
+            server.value('client.library_update_refresh_on_open') == true &&
             server.value(
                   'client.page_translate_options',
                 )?['consistencySummary'] ==
@@ -409,6 +567,10 @@ void main() {
       final initial = await b.use();
       await initial.start(replace: false, preferLocal: false);
       await b.settle();
+      expect(
+        b.container!.read(libraryUpdateConfigGlitchProvider),
+        const LibraryUpdateConfigGlitch(concurrency: 5, refreshOnOpen: true),
+      );
       expect(
         b.container!
             .read(pageTranslateProviderGlitch)
@@ -509,10 +671,14 @@ void main() {
       await a.container!
           .read(pageTranslateProviderGlitch.notifier)
           .set(setting);
+      await a.container!
+          .read(libraryUpdateConfigGlitchProvider.notifier)
+          .updateValues(concurrency: 4);
       await a.waitFor(
         () =>
+            server.value('library_update')?['concurrency'] == 4 &&
             server.value('client.page_translate_options')?['compatible'] ==
-            true,
+                true,
         'A changed global',
       );
       await a.settle();
@@ -526,6 +692,10 @@ void main() {
           );
       await b.use();
       await b.settle();
+      expect(
+        b.container!.read(libraryUpdateConfigGlitchProvider),
+        const LibraryUpdateConfigGlitch(concurrency: 4, refreshOnOpen: true),
+      );
       expect(
         b.container!
             .read(pageTranslateProviderGlitch)
@@ -548,7 +718,7 @@ void main() {
       HttpOverrides.global = null;
       await Isar.initializeIsarCore(download: true);
       final root = Directory.systemTemp.createTempSync('live_ai_api');
-      final server = _Server();
+      final server = _Server(devices: true);
       final a = _Device('a', root, server), b = _Device('b', root, server);
       addTearDown(() async {
         await a.close();
@@ -575,7 +745,6 @@ void main() {
 
       var runtime = await a.use();
       await a.settle();
-      final account = e2eeAccountGlitch(a.journal)!;
       final setting = AiApiSettingGlitch(
         models: {'openai': 'gpt-6-luna', aiApiCompatibleGlitch: 'qwen3-local'},
         mangaInstructions: 'manga rules',
@@ -589,17 +758,13 @@ void main() {
       await a.waitFor(
         () =>
             jsonEncode(server.value('client.ai_api')) ==
-            jsonEncode(setting.toJson()),
+            jsonEncode(setting.copyWith(compatibleUrl: '').toJson()),
         'saving on the AI API screen must capture and push by itself',
       );
       await a.settle();
 
-      await runtime.enableE2ee(_password, account);
       await AiApiKeysGlitch.write(aiApiCompatibleGlitch, _secret);
-      await a.waitFor(
-        () => server.value(_compatKey) is Map,
-        'the compatible key must leave as an envelope',
-      );
+      expect(server.value(_compatKey), isNull);
       await a.settle();
       expect(jsonEncode(server.states), isNot(contains(_secret)));
       expect(jsonEncode(server.sent), isNot(contains(_secret)));
@@ -630,28 +795,50 @@ void main() {
           );
       runtime = await b.use();
       await b.settle();
+      await b.waitFor(
+        () =>
+            b.container!.read(aiApiProviderGlitch).value?.outputTokens == 4096,
+        'initial ordinary settings',
+      );
       final selected = await b.container!.read(
         liveSyncSettingsProviderGlitch.future,
       );
       expect(selected, isNot(contains('page_translate')));
       expect(selected, contains('ai_api'));
       final received = await b.container!.read(aiApiProviderGlitch.future);
-      expect(jsonEncode(received.toJson()), jsonEncode(setting.toJson()));
-      expect(
-        received.endpoint(aiApiCompatibleGlitch),
-        Uri.parse(setting.compatibleUrl),
-      );
-      expect(aiApiSettingGlitch.current.compatibleUrl, setting.compatibleUrl);
+      final kept = setting.copyWith(compatibleUrl: 'https://old.example/v1/');
+      expect(received.toJson(), kept.toJson());
+      expect(aiApiSettingGlitch.current.compatibleUrl, kept.compatibleUrl);
       expect(aiApiSettingGlitch.current.outputTokens, 4096);
       expect(
         jsonDecode(b.file('glitch_ai_api.json').readAsStringSync()),
-        setting.toJson(),
+        kept.toJson(),
       );
       expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), '');
 
-      await runtime.enableE2ee(_password, account, preferServer: true);
-      expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), _secret);
-      expect(b.secure['glitch_ai_api_key_$aiApiCompatibleGlitch'], _secret);
+      expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), '');
+      await b.settle();
+      server.set(
+        jsonDecode(_settingsEntity) as Map,
+        'preference.client.ai_api',
+        received
+            .copyWith(
+              compatibleUrl: 'https://untrusted.example/v1/',
+              outputTokens: 8192,
+            )
+            .toJson(),
+      );
+      runtime.wake(immediate: true);
+      await b.waitFor(
+        () =>
+            b.container!.read(aiApiProviderGlitch).value?.outputTokens == 8192,
+        'ordinary options still update',
+      );
+      expect(
+        b.container!.read(aiApiProviderGlitch).requireValue.compatibleUrl,
+        kept.compatibleUrl,
+      );
+      await b.settle();
 
       await b.container!
           .read(aiApiProviderGlitch.notifier)
@@ -667,13 +854,96 @@ void main() {
       await b.settle();
       await b.close();
 
-      await a.use();
+      runtime = await a.use();
       await a.settle();
       final cleared = await a.container!.read(aiApiProviderGlitch.future);
-      expect(cleared.compatibleUrl, '');
+      expect(cleared.compatibleUrl, setting.compatibleUrl);
       expect(cleared.model(aiApiCompatibleGlitch), 'qwen3-local');
       expect(cleared.outputTokens, 4096);
       expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), _secret);
+      final archive = E2eeJournalGlitch(a.journal);
+      final previous = LiveSyncJournalGlitch(
+        a.db,
+        jsonEncode(['e2ee', server.url, 'A']),
+      );
+      a.db.writeTxnSync(
+        () =>
+            previous.records.putSync(previous.row('control', 'migrated', true)),
+      );
+      expect(archive.migrated, isFalse);
+      final vault = runtime.e2eeVault(runtime.journal!);
+      await vault.sync(snapshot: await vault.device.state());
+      expect(server.value(_compatKey), isNull);
+      expect(jsonEncode(server.vault), isNot(contains(_secret)));
+      expect(archive.migrated, isTrue);
+      expect(previous.getSync('control', 'migrated'), isNotNull);
+      await a.settle();
+      await a.container!
+          .read(liveSyncSettingsProviderGlitch.notifier)
+          .select('ai_api', false);
+      await AiApiKeysGlitch.write(aiApiCompatibleGlitch, 'local-only');
+      server.offline = true;
+      await runtime.enableSetting('ai_api', preferServer: true);
+      await a.settle();
+      expect(runtime.settingStartsGlitch.value['ai_api'], true);
+      expect(server.vault['version'], 1);
+      await a.close();
+      runtime = await a.use();
+      await a.settle();
+      expect(runtime.settingStartsGlitch.value['ai_api'], true);
+      expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), 'local-only');
+      server.offline = false;
+      runtime.wake(immediate: true);
+      await a.waitFor(
+        () => runtime.settingStartsGlitch.value.isEmpty,
+        'retry chose server',
+      );
+      expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), _secret);
+      expect(server.vault['version'], 1);
+      final beforePause = runtime.e2eeVault(runtime.journal!);
+      await beforePause.disable(() => true);
+      await a.settle();
+      final requests = server.encryptedRequests;
+      expect(requests, greaterThan(0));
+      await a.close();
+      runtime = await a.use();
+      await a.settle();
+      await AiApiKeysGlitch.write(aiApiCompatibleGlitch, 'paused-local');
+      await RemoteUpscaleConfigStoreGlitch.write(
+        const RemoteUpscaleConfigGlitch(
+          url: 'https://assistant.example',
+          token: 'paused-token',
+        ),
+      );
+      await a.container!
+          .read(aiApiProviderGlitch.notifier)
+          .set(cleared.copyWith(outputTokens: 2048));
+      runtime.wake(immediate: true);
+      await a.waitFor(
+        () => server.value('client.ai_api')?['output_tokens'] == 2048,
+        'ordinary setting while paused',
+      );
+      await a.settle();
+      expect(server.encryptedRequests, requests);
+      expect(jsonEncode(server.sent), isNot(contains('paused-local')));
+      expect(jsonEncode(server.sent), isNot(contains('paused-token')));
+      final active = runtime.e2eeVault(runtime.journal!);
+      await active.sync(
+        snapshot: await active.device.state(),
+        preferServer: true,
+      );
+      expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), _secret);
+      final profile = a.secure[E2eeSecretsGlitch.storageKey];
+      server.vault.addAll(_Server(devices: true).vault);
+      final rollback = throwsA(
+        isA<E2eeFailureGlitch>().having((e) => e.code, 'code', 'rollback'),
+      );
+      await expectLater(active.device.state(), rollback);
+      expect(a.secure[E2eeSecretsGlitch.storageKey], profile);
+      await active.disable(() => true);
+      await expectLater(active.device.state(), rollback);
+      expect(await AiApiKeysGlitch.read(aiApiCompatibleGlitch), _secret);
+      expect(server.vault['generation'], 0);
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );

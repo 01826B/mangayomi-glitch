@@ -784,8 +784,8 @@ Future<List<TranslatedBlockGlitch>> translatePageGlitch(
       for (var attempt = 0; ;) {
         try {
           if (cloud) await aiApiSettingGlitch.load();
-          final ai = aiApiSettingGlitch.current;
           final aiKey = cloud ? await AiApiKeysGlitch.read(provider) : '';
+          final ai = aiApiSettingGlitch.current;
           final live = assistantTranslate
               ? await assistantContextHealthGlitch(
                   assistant.url,

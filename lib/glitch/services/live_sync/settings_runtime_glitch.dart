@@ -23,9 +23,17 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
     for (final provider in liveSyncGlitchOptionProvidersGlitch()) {
       ref.listen(provider, (_, _) => _settingsChanged());
     }
-    E2eeSecretsGlitch.changed.addListener(_settingsChanged);
+    void secretChanged() {
+      if (E2eeVaultGlitch.enabledFor(journal?.scope)) {
+        wake();
+      } else {
+        _settingsChanged();
+      }
+    }
+
+    E2eeSecretsGlitch.changed.addListener(secretChanged);
     ref.onDispose(
-      () => E2eeSecretsGlitch.changed.removeListener(_settingsChanged),
+      () => E2eeSecretsGlitch.changed.removeListener(secretChanged),
     );
     _settingsReady =
         Future.wait([
@@ -60,13 +68,6 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
           }
         });
   }
-
-  void _e2eeUnreadable() => botToast(
-    ref.read(l10nLocaleStateProvider).languageCode == 'ko'
-        ? '민감한 설정의 동기화 비밀번호가 다른 기기와 다릅니다.'
-        : 'The E2EE sync password differs from the other device.',
-    second: 5,
-  );
 
   bool get _settingsFailed =>
       ref.read(pageTranslateProviderGlitch).hasError ||
@@ -111,6 +112,9 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       'client.library_update_hide_toast': ref
           .read(libraryUpdateConfigGlitchProvider)
           .hideToast,
+      'client.library_update_refresh_on_open': ref
+          .read(libraryUpdateConfigGlitchProvider)
+          .refreshOnOpen,
       'client.novel_tts_auto_next': ref
           .read(novelDefaultsGlitchProvider)
           .ttsAutoNext,
@@ -131,8 +135,11 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
           'consistencySummary': setting.consistencySummary,
         },
       if (ref.read(aiApiProviderGlitch).hasValue)
-        'client.ai_api': ref.read(aiApiProviderGlitch).requireValue.toJson(),
-      ...E2eeSecretsGlitch.captureValues(e2eeAccountGlitch(journal)),
+        'client.ai_api': ref
+            .read(aiApiProviderGlitch)
+            .requireValue
+            .copyWith(compatibleUrl: '')
+            .toJson(),
       if (account.supportsDetailVisibility)
         'hide_recommendations_and_related': ref
             .read(hideDetailDiscoveryGlitchProvider)
@@ -163,8 +170,19 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       if (account.supportsSettingsGroups)
         ...liveSyncAppSettingsGlitch(
           journal?.db.settings.getSync(227) ?? Settings(),
+          before: settingEntriesBeforeGlitch(journal),
         ),
     };
+    _repositoriesBlocked =
+        selected.contains('browse_settings') &&
+        !filterRepositorySettingsGlitch(
+          values,
+          supportsPages: account.supportsClientSettings,
+        );
+    if (!selected.contains('browse_settings')) _invalidRemoteRepos = false;
+    if (_invalidRemoteRepos) {
+      values.removeWhere((key, _) => repoSettingGlitch(key));
+    }
     final sent = {
       for (final entry in values.entries)
         if ((!liveSyncExtendedSettingGroupsGlitch.contains(
@@ -223,7 +241,10 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
                     entity['url'] == 'glitch';
               }));
 
-  Future<void> _captureSettings() async {
+  Future<void> _captureSettings({bool afterPull = false}) async {
+    if (afterPull && account.supportsSettingsGroups && !_settingsLoaded) {
+      await _settingsReady;
+    }
     if (!_settingsLoaded || _applyingSettings || readingSessionActiveGlitch) {
       return;
     }
@@ -232,6 +253,18 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
         j.getSync('control', 'initialized') == null ||
         j.getSync('control', 'library_replacement_pending') != null ||
         j.getSync('control', 'library_replace_commit') != null) {
+      return;
+    }
+    final first =
+        account.supportsSettingsGroups &&
+        ref
+                .read(liveSyncSettingsProviderGlitch)
+                .value
+                ?.contains('browse_settings') ==
+            true &&
+        j.getSync('control', 'repositories_migrated') == null;
+    if (first &&
+        (!afterPull || j.getSync('control', 'glitch_settings') != null)) {
       return;
     }
     _settingsDirty = false;
@@ -262,6 +295,11 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
             if (account.supportsSettingEntries) migrateSettingEntriesGlitch(j);
             if (!_serverSettingsWaiting(j)) {
               j.captureSync(_settingsValue());
+              if (first && !_repositoriesBlocked) {
+                j.records.putSync(
+                  j.row('control', 'repositories_migrated', true),
+                );
+              }
               captured = true;
             }
           }
@@ -368,6 +406,30 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       return validLiveSyncSettingGlitch(key, value) ? value : null;
     }
 
+    final incomingRepos = <String, dynamic>{};
+    if (account.supportsSettingsGroups &&
+        selected.contains('browse_settings')) {
+      for (final field in fields.keys.where(
+        (k) => k.startsWith('preference.'),
+      )) {
+        final key = field.substring(11);
+        if (!repoSettingGlitch(key)) continue;
+        incomingRepos[key] = value(key);
+      }
+      _invalidRemoteRepos = !filterRepositorySettingsGlitch(
+        incomingRepos,
+        supportsPages: account.supportsClientSettings,
+      );
+      final local = sharedReposGlitch(j.db.settings.getSync(227) ?? Settings());
+      _repositoriesBlocked = !filterRepositorySettingsGlitch(
+        local,
+        supportsPages: account.supportsClientSettings,
+      );
+      if (_repositoriesBlocked) incomingRepos.clear();
+      if ((_repositoriesBlocked || _invalidRemoteRepos) && only != null) {
+        throw const LiveSyncErrorGlitch('repositories_unavailable');
+      }
+    }
     _applyingSettings = true;
     try {
       if (account.supportsTitleReaderSettings) {
@@ -454,6 +516,9 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
               liveSyncMapGlitch(libraryUpdate),
             ).copyWith(
               hideToast: ref.read(libraryUpdateConfigGlitchProvider).hideToast,
+              refreshOnOpen: ref
+                  .read(libraryUpdateConfigGlitchProvider)
+                  .refreshOnOpen,
             );
         if (ref.read(libraryUpdateConfigGlitchProvider) != incoming) {
           await ref
@@ -468,6 +533,14 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
         await ref
             .read(libraryUpdateConfigGlitchProvider.notifier)
             .updateValues(hideToast: hideUpdateToast as bool);
+      }
+      final refreshOnOpen = value('client.library_update_refresh_on_open');
+      if (refreshOnOpen != null &&
+          ref.read(libraryUpdateConfigGlitchProvider).refreshOnOpen !=
+              refreshOnOpen) {
+        await ref
+            .read(libraryUpdateConfigGlitchProvider.notifier)
+            .updateValues(refreshOnOpen: refreshOnOpen as bool);
       }
       final pageTranslate = value('page_translate');
       final translator = value('client.page_translate_translator');
@@ -497,20 +570,16 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       }
       final aiApi = value('client.ai_api');
       if (aiApi != null) {
-        final incoming = AiApiSettingGlitch.fromJson(liveSyncMapGlitch(aiApi));
+        var incoming = AiApiSettingGlitch.fromJson(liveSyncMapGlitch(aiApi));
+        final existing = await ref.read(aiApiProviderGlitch.future);
+        incoming = incoming.copyWith(compatibleUrl: existing.compatibleUrl);
         if (jsonEncode(incoming.toJson()) !=
             jsonEncode(ref.read(aiApiProviderGlitch).value?.toJson())) {
-          await ref.read(aiApiProviderGlitch.notifier).set(incoming);
+          await ref
+              .read(aiApiProviderGlitch.notifier)
+              .set(incoming, expectedUrl: existing.compatibleUrl);
         }
       }
-      await E2eeSecretsGlitch.apply(
-        ref,
-        e2eeAccountGlitch(j),
-        fields,
-        settingEntriesBeforeGlitch(j),
-        value,
-        _e2eeUnreadable,
-      );
       final readerKeys = value('reader_keys');
       if (readerKeys != null && account.supportsReaderKeys) {
         final incoming = ReaderKeysConfigGlitch.fromJson(
@@ -562,10 +631,18 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
               applyLiveSyncBrowsePinsGlitch(j.db, fields, before);
             }
             final settings = j.db.settings.getSync(227) ?? Settings();
-            final changed = applyLiveSyncAppSettingsGlitch(settings, {
-              for (final key in liveSyncAppSettingsGlitch(settings).keys)
-                if (value(key) != null) key: value(key),
-            });
+            final changed = applyLiveSyncAppSettingsGlitch(
+              settings,
+              {
+                for (final key in liveSyncAppSettingsGlitch(settings).keys)
+                  if (!repoSettingGlitch(key) && value(key) != null)
+                    key: value(key),
+                ...incomingRepos,
+              },
+              migrateRepositories:
+                  only == null &&
+                  j.getSync('control', 'repositories_migrated') == null,
+            );
             if (changed.isNotEmpty) {
               settings.updatedAt = DateTime.now().millisecondsSinceEpoch;
               j.db.settings.putSync(settings);
@@ -598,22 +675,32 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       }
       await dbWriteQueue.run(
         () => j.db.writeTxnSync(() {
+          final previous = settingEntriesBeforeGlitch(j);
           final current = _settingsValue();
-          LiveSyncApplyGlitch(j).remember(
-            LiveSyncSettingsGlitch(
-              E2eeSecretsGlitch.remembered(
-                account.supportsSettingEntries
-                    ? rememberedSettingEntriesGlitch(
-                        current.values,
-                        fields,
-                        before,
-                      )
-                    : current.values,
-                fields,
-                settingEntriesBeforeGlitch(j),
-              ),
-            ),
-          );
+          final reconcile =
+              current.values.keys.any(repoSettingGlitch) &&
+              (incomingRepos.isNotEmpty ||
+                  j.getSync('control', 'repositories_migrated') == null);
+          if (reconcile) {
+            j.records.putSync(j.row('control', 'repositories_migrated', true));
+            current.values.removeWhere((key, _) => repoSettingGlitch(key));
+            current.values.addAll(incomingRepos);
+          }
+          final remembered = account.supportsSettingEntries
+              ? rememberedSettingEntriesGlitch(current.values, fields, before)
+              : current.values;
+          LiveSyncApplyGlitch(j).remember(LiveSyncSettingsGlitch(remembered));
+          if (reconcile) {
+            final merged = sharedReposGlitch(
+              j.db.settings.getSync(227) ?? Settings(),
+              before: incomingRepos,
+              previous: previous,
+            );
+            if (!account.supportsClientSettings) {
+              merged.removeWhere((key, _) => key.startsWith(repoPrefixGlitch));
+            }
+            j.captureSync(LiveSyncSettingsGlitch({...remembered, ...merged}));
+          }
           if (j.getSync('control', 'glitch_settings')?.data == row.data) {
             j.records.deleteSync(row.id);
           }

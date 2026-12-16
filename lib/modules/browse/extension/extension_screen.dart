@@ -1,6 +1,6 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:shiori/shiori.dart';
-import 'package:flutter_qjs/quickjs/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/modules/more/settings/browse/providers/browse_state_provider.dart';
 import 'package:mangayomi/modules/widgets/custom_sliver_grouped_list_view.dart';
@@ -110,6 +110,7 @@ class _ExtensionScreenState extends ConsumerState<ExtensionScreen> {
     final repositories = ref.watch(
       extensionsRepoStateProvider(widget.itemType),
     );
+    final hidden = {for (final r in repositories) if (r.hidden == true) repoKeyGlitch(r.jsonUrl)}; // GLITCH
     final showNSFW = ref.watch(showNSFWStateProvider);
 
     final l10n = l10nLocalizations(context)!;
@@ -144,10 +145,7 @@ class _ExtensionScreenState extends ConsumerState<ExtensionScreen> {
             var showWarning = false;
 
             for (var element in filteredData) {
-              if (repositories
-                      .firstWhereOrNull((e) => e == element.repo)
-                      ?.hidden ??
-                  false) {
+              if (hidden.contains(repoKeyGlitch(element.repo?.jsonUrl))) { // GLITCH
                 continue;
               }
               if (!showNSFW && (element.isNsfw ?? false)) {

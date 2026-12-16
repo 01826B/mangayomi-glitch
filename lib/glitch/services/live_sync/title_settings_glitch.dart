@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart';
 import 'package:mangayomi/glitch/repositories/title_settings_files_glitch.dart'
     show wipeTitleSettingsGlitch, mangaUpscaleOverridesDirGlitch;
 export 'package:mangayomi/glitch/repositories/title_settings_files_glitch.dart'
@@ -92,7 +93,7 @@ Map<int, List<Map<String, dynamic>>> titleSettingIdentitiesGlitch(
         'kind': 'work',
         'source_key': jsonEncode([
           source.sourceCodeLanguage.name,
-          source.repo?.jsonUrl ?? 'builtin',
+          repoIdentityGlitch(source.repo?.jsonUrl) ?? 'builtin',
           '${source.id}',
           source.lang ?? manga.lang ?? '',
         ]),

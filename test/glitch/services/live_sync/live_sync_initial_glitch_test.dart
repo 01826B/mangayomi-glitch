@@ -417,13 +417,22 @@ void main() {
           expect(shared.userAgent, 'shared-agent');
           expect(container.read(autoLibraryUpdateIntervalStateProvider), 24);
           expect(container.read(showNSFWStateProvider), true);
-          expect(
-            container
-                .read(extensionsRepoStateProvider(ItemType.manga))
-                .single
-                .jsonUrl,
-            'https://repo.invalid/index.json',
-          );
+          void expectRepositories() {
+            final settings = databases[device].settings.getSync(227)!;
+            expect(settings.mangaExtensionsRepo!.single.jsonUrl,
+                'https://repo.invalid/index.json');
+            expect(
+              container!
+                  .read(extensionsRepoStateProvider(ItemType.manga))
+                  .map((repo) => repo.jsonUrl),
+              [
+                'https://repo.invalid/index.json',
+                'https://repo.invalid/anime.json',
+                'https://repo.invalid/novel.json',
+              ],
+            );
+          }
+          expectRepositories();
           expect(shared.animeExtensionsRepo!.single.hidden, true);
           expect(
             shared.novelExtensionsRepo!.single.jsonUrl,
@@ -546,13 +555,7 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 20));
           }
           expect(container.read(autoLibraryUpdateIntervalStateProvider), 48);
-          expect(
-            container
-                .read(extensionsRepoStateProvider(ItemType.manga))
-                .single
-                .jsonUrl,
-            'https://repo.invalid/index.json',
-          );
+          expectRepositories();
           expect(container.read(liveSyncRuntimeProviderGlitch).pending, 0);
           await settingsRepository.update(
             (s) => s.userAgent = 'changed-locally',

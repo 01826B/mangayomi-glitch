@@ -24,6 +24,7 @@ Future<dynamic> updateMangaDetail(
   required bool isInit,
   bool showToast = true,
 }) async {
+  var cachedOpenGlitch = false; // GLITCH
   try {
     final initialManga = mangaRepository.findById(mangaId!);
     if (initialManga == null) return;
@@ -31,8 +32,9 @@ Future<dynamic> updateMangaDetail(
 
     manga.chapters.loadSync();
 
+    cachedOpenGlitch = isInit && glitchHasChapterCatalog(manga); // GLITCH
     if ((manga.isLocalArchive ?? false) ||
-        (glitchHasChapterCatalog(manga) && isInit)) { // GLITCH
+        (cachedOpenGlitch && !refreshOnOpenGlitch(ref))) {
       return;
     }
     final source = getSource(
@@ -48,9 +50,9 @@ Future<dynamic> updateMangaDetail(
     final requestedLang = manga.lang;
     final requestedItemType = manga.itemType;
 
-    final getManga = await ref.read(
+    final getManga = await sharedDetailGlitch(ref, source.id, manga.link!, () => ref.read( // GLITCH
       getDetailProvider(url: manga.link!, source: source).future,
-    );
+    ));
 
     final genre =
         getManga.genre
@@ -338,7 +340,9 @@ Future<dynamic> updateMangaDetail(
       }
     }, afterCommit: () => chapterRepository.publishAliases(aliases));
   } catch (e, s) {
-    if (showToast) {
+    if (cachedOpenGlitch && showToast) { // GLITCH
+      recordError(e, stack: s, source: 'updateMangaDetail');
+    } else if (showToast) {
       toastError(e, stack: s, source: 'updateMangaDetail');
     } else {
       rethrow;

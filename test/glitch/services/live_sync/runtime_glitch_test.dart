@@ -16,6 +16,7 @@ import 'package:mangayomi/glitch/services/live_sync/unsynced_glitch.dart';
 import 'package:mangayomi/main.dart' as app;
 
 import 'offline_http_glitch.dart';
+import 'isolated_settings_glitch.dart';
 
 import 'package:mangayomi/models/category.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -32,6 +33,7 @@ void main() {
     LiveSyncDiagnosticsGlitch.sink = logs.add;
     addTearDown(() => LiveSyncDiagnosticsGlitch.sink = sink);
     final directory = Directory.systemTemp.createTempSync('live_lenient');
+    isolateSyncSettingsGlitch(directory);
     final overrides = HttpOverrides.current;
     HttpOverrides.global = null;
     try {
@@ -323,6 +325,7 @@ void main() {
 
   test('restore pause drops the unacknowledged batch with its rows', () async {
     final directory = Directory.systemTemp.createTempSync('live_restore');
+    isolateSyncSettingsGlitch(directory);
     final overrides = HttpOverrides.current;
     HttpOverrides.global = null;
     try {

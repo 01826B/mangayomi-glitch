@@ -192,7 +192,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(ShioriButton, 'Next'));
       await tester.pumpAndSettle();
-      expect(find.text('Add a source'), findsOneWidget);
+      expect(find.text('Extension repositories'), findsOneWidget); // GLITCH
       expect(find.byType(TextField), findsOneWidget);
     });
 
@@ -218,7 +218,7 @@ void main() {
       await tester.tap(find.widgetWithText(ShioriButton, 'Next'));
       await tester.pumpAndSettle();
       expect(find.text('Your libraries'), findsNothing);
-      expect(find.text('Add a source'), findsOneWidget);
+      expect(find.text('Extension repositories'), findsOneWidget); // GLITCH
     });
 
     testWidgets('keeps at least one library selected', (tester) async {
@@ -234,15 +234,15 @@ void main() {
       expect(selected, isNotEmpty);
     });
 
-    testWidgets('only offers a repo type the user actually reads', (
+    testWidgets('adds a repository without a library picker', ( // GLITCH
       tester,
     ) async {
       await pump(tester);
       await tester.tap(find.widgetWithText(FilterChip, 'Novel'));
       await tester.pump();
       await toRepoStep(tester);
-      expect(find.widgetWithText(FilterChip, 'Manga'), findsOneWidget);
-      expect(find.widgetWithText(FilterChip, 'Anime'), findsOneWidget);
+      expect(find.widgetWithText(FilterChip, 'Manga'), findsNothing); // GLITCH
+      expect(find.widgetWithText(FilterChip, 'Anime'), findsNothing); // GLITCH
       expect(find.widgetWithText(FilterChip, 'Novel'), findsNothing);
     });
   });
@@ -269,13 +269,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.widgetWithText(ShioriButton, 'Add repository'));
       await tester.pumpAndSettle();
-      // Filed under Manga. Moving the picker afterwards must not redirect the
-      // landing to a library with nothing in it.
-      await tester.tap(find.widgetWithText(FilterChip, 'Anime'));
-      await tester.pumpAndSettle();
-      debugPrint(
-        'PROBE: ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList()}',
-      );
+      expect(find.byType(FilterChip), findsNothing); // GLITCH
       expect(find.widgetWithText(ShioriButton, 'Continue'), findsOneWidget);
     });
 
@@ -408,7 +402,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ShioriButton, 'Next'));
       await tester.pumpAndSettle();
-      expect(find.text('Add a source'), findsOneWidget);
+      expect(find.text('Extension repositories'), findsOneWidget); // GLITCH
 
       await tester.tap(
         find.widgetWithIcon(IconButton, Symbols.arrow_back_rounded),
@@ -443,7 +437,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.widgetWithText(ShioriButton, 'Next'));
       await tester.pumpAndSettle();
-      expect(find.text('Add a source'), findsOneWidget);
+      expect(find.text('Extension repositories'), findsOneWidget); // GLITCH
 
       await tester.tap(
         find.widgetWithIcon(IconButton, Symbols.arrow_back_rounded),

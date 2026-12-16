@@ -1,6 +1,9 @@
 import 'package:mangayomi/utils/extensions/string_extensions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/eval/model/m_chapter.dart';
+import 'package:mangayomi/eval/model/m_manga.dart';
+import 'package:mangayomi/glitch/services/library_update_concurrency_glitch.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
 
@@ -85,3 +88,19 @@ Set<String> claimedUrlKeysGlitch(Iterable<MChapter> chaps) => {
     if (chap.url?.trim() case final String url when url.isNotEmpty)
       url.getUrlWithoutDomain,
 };
+
+final _detailRequestsGlitch = <(int?, String), Future<MManga>>{};
+
+bool refreshOnOpenGlitch(Ref ref) =>
+    ref.read(libraryUpdateConfigGlitchProvider).refreshOnOpen;
+
+Future<MManga> sharedDetailGlitch(
+  Ref ref,
+  int? sourceId,
+  String url,
+  Future<MManga> Function() fetch,
+) => refreshOnOpenGlitch(ref)
+    ? _detailRequestsGlitch[(sourceId, url)] ??= fetch().whenComplete(() {
+        _detailRequestsGlitch.remove((sourceId, url));
+      })
+    : fetch();
