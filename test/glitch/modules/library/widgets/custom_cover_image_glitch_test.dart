@@ -87,17 +87,20 @@ void main() {
       identical(glitchCustomCoverProvider(manga(bytes(5), id: 10)), first),
       isFalse,
     );
-    final a = Uint8List.fromList(bytes(5));
-    expect(sameCoverSampleGlitch(a, Uint8List.fromList(bytes(5))), isTrue);
-    expect(
-      sameCoverSampleGlitch(a, Uint8List.fromList(bytes(5, 4999))),
-      isFalse,
-    );
-    expect(
-      sameCoverSampleGlitch(a, Uint8List.fromList(bytes(5))..[4999] ^= 1),
-      isFalse,
-    );
-    expect(sameCoverSampleGlitch(Uint8List(0), Uint8List(0)), isTrue);
+  });
+
+  test('a single unsampled pixel invalidates a fresh row', () async {
+    for (final size in [32768, 98358]) {
+      final bytes = Uint8List(size);
+      final first = glitchCustomCoverProvider(manga(bytes));
+      final next = glitchCustomCoverProvider(
+        manga(Uint8List.fromList(bytes)..[1200] = 1),
+      );
+      expect(
+        await next.obtainKey(ImageConfiguration.empty),
+        isNot(await first.obtainKey(ImageConfiguration.empty)),
+      );
+    }
   });
 
   test(

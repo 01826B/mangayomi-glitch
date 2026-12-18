@@ -1156,6 +1156,7 @@ void main() {
         expect(ocrOrder(ocr), ['p0', 'p1', 'p2']);
         expect(platformTranslated, ['p0', 'p1', 'p2']);
         expect(fake.translated, isEmpty);
+        await tester.pump();
         expect(
           tester.widget<ShioriStatusDots>(find.byType(ShioriStatusDots)).colors,
           [Colors.greenAccent, Colors.greenAccent],

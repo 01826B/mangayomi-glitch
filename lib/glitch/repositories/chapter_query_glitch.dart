@@ -1,5 +1,10 @@
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/models/chapter.dart';
+import 'package:mangayomi/repositories/db.dart';
+
+Set<int?> chapterIdsForUpdateGlitch(int? id) => id == null
+    ? const {}
+    : chaptersForMangaGlitch(isar, id).idProperty().findAllSync().toSet();
 
 QueryBuilder<Chapter, Chapter, QAfterWhereClause> chaptersForMangaGlitch(
   Isar db,

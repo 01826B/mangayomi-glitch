@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/manga/reader/unfolded_margin_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/utils/rgba_image_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/reader/decoded_page_cache_glitch.dart'; // GLITCH
 import 'package:mangayomi/modules/widgets/custom_extended_image_provider.dart'; // GLITCH
@@ -413,7 +414,7 @@ class _MinSubsamplingImageState extends ConsumerState<MinSubsamplingImage> {
     final placeholderHeight = hasDimensions
         ? (widget.isHorizontal
               ? context.height(0.8)
-              : MediaQuery.of(context).size.width *
+              : UnfoldedPageGlitch.widthOf(context) * // GLITCH
                     (widget.data.loadedHeight! / widget.data.loadedWidth!))
         : context.height(0.8);
     final placeholderWidth = widget.isHorizontal

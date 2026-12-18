@@ -66,12 +66,42 @@ ImageProvider? novelRemoteImageProviderGlitch(
   }
 }
 
+class NovelIllustrationsGlitch {
+  final _inline = <String, ImageProvider>{};
+
+  ImageProvider? provider(String src, Map<String, String> headers, int? width) {
+    final inline = _dataScheme.hasMatch(src);
+    final cached = _inline[src];
+    if (cached != null &&
+        (cached is ResizeImage ? cached.width : null) == width) {
+      return cached;
+    }
+    final source = cached is ResizeImage
+        ? cached.imageProvider
+        : cached ?? novelRemoteImageProviderGlitch(src, headers);
+    if (source == null) return null;
+    final image = ResizeImage.resizeIfNeeded(
+      width,
+      null,
+      source,
+    ).retainReaderImageGlitch(this);
+    if (inline) _inline[src] = image;
+    return image;
+  }
+
+  void dispose() {
+    _inline.clear();
+    releaseReaderImagesGlitch(this);
+  }
+}
+
 Widget? novelRemoteImageGlitch(
   dom.Element element, {
   required Map<String, String> headers,
   double? pageHeight,
   bool measureOnly = false,
-  Object? owner,
+  NovelIllustrationsGlitch? owner,
+  int? decodeWidth,
 }) {
   final src = novelRemoteImageSrcGlitch(element);
   if (src == null) return null;
@@ -80,14 +110,14 @@ Widget? novelRemoteImageGlitch(
   }
   final provider = measureOnly
       ? null
-      : novelRemoteImageProviderGlitch(src, headers);
+      : owner == null
+      ? novelRemoteImageProviderGlitch(src, headers)
+      : owner.provider(src, headers, decodeWidth);
   if (!measureOnly && provider == null) return null;
   final image = provider == null
       ? null
       : Image(
-          image: owner == null
-              ? provider
-              : provider.retainReaderImageGlitch(owner),
+          image: provider,
           fit: pageHeight == null ? BoxFit.fitWidth : BoxFit.contain,
           width: double.infinity,
           errorBuilder: (context, error, _) {

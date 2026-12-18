@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -21,6 +22,8 @@ import 'package:mangayomi/modules/manga/reader/reader_view.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/repositories/db.dart';
+import 'package:mangayomi/repositories/db_write_queue.dart';
+import 'package:mangayomi/repositories/history_repository.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/services/reader/u_chap_data_preload.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,9 +43,6 @@ final _pagesDir = Platform.environment['PAGE_CURL_PAGES_DIR'];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late Directory directory;
-  late PathProviderPlatform oldPaths;
-  late ProviderContainer container;
   late Chapter chapter;
 
   final blank = base64Decode(
@@ -74,15 +74,31 @@ void main() {
     ),
   );
 
-  Future<void> start(ReaderMode mode, {required bool spread}) async {
+  Future<ProviderContainer> start(
+    ReaderMode mode, {
+    required bool spread,
+  }) async {
     await Isar.initializeIsarCore(download: false);
-    directory = await Directory.systemTemp.createTemp('page-curl-reader-');
+    final directory = await Directory.systemTemp.createTemp(
+      'page-curl-reader-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
     File('${directory.path}/glitch_page_curl').writeAsStringSync('true');
-    oldPaths = PathProviderPlatform.instance;
+    final oldPaths = PathProviderPlatform.instance;
+    addTearDown(() {
+      PathProviderPlatform.instance = oldPaths;
+      PageCurlSettingGlitch.store.current = false;
+      ReaderChapterNavigation.reset();
+    });
     PathProviderPlatform.instance = _Paths(directory.path);
     await PageCurlSettingGlitch.store.reload();
-    isar = await StorageProvider().initDB(directory.path);
-    container = ProviderContainer();
+    final db = await StorageProvider().initDB(directory.path);
+    isar = db;
+    addTearDown(
+      () => db.close(deleteFromDisk: true).timeout(const Duration(seconds: 20)),
+    );
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
     await container.read(mangaUpscaleProviderGlitch.future);
     await container.read(extensionMangaUpscaleProviderGlitch.future);
     await container.read(mangaUpscaleOverrideProviderGlitch(1).future);
@@ -140,16 +156,8 @@ void main() {
       'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
       (_) async => const StandardMessageCodec().encodeMessage([null]),
     );
+    return container;
   }
-
-  tearDown(() async {
-    container.dispose();
-    await isar.close(deleteFromDisk: true);
-    PathProviderPlatform.instance = oldPaths;
-    PageCurlSettingGlitch.store.current = false;
-    ReaderChapterNavigation.reset();
-    await directory.delete(recursive: true);
-  });
 
   Future<void> wait(WidgetTester tester, [int rounds = 60]) async {
     for (var i = 0; i < rounds; i++) {
@@ -185,13 +193,16 @@ void main() {
     ) async {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.runAsync(() => start(mode, spread: spread));
+      final container = await tester.runAsync(
+        () => start(mode, spread: spread),
+      );
+      expect(container, isNotNull);
       await tester.runAsync(PageCurlGlitch.load);
       await tester.pumpWidget(
         RepaintBoundary(
           key: const ValueKey('capture'),
           child: UncontrolledProviderScope(
-            container: container,
+            container: container!,
             child: MaterialApp(
               theme: ThemeData(platform: TargetPlatform.iOS),
               localizationsDelegates: appLocalizationsDelegates,
@@ -339,6 +350,23 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       await wait(tester, 30);
+      final deadline = DateTime.now().add(const Duration(seconds: 20));
+      var saved = false;
+      unawaited(dbWriteQueue.run<void>(() => saved = true));
+      while (!saved && DateTime.now().isBefore(deadline)) {
+        await wait(tester, 1);
+      }
+      expect(saved, isTrue, reason: 'Reader history writes did not finish');
+      var readyForNextTest = false;
+      await tester.runAsync(() async {
+        unawaited(dbWriteQueue.run<void>(() => readyForNextTest = true));
+      });
+      while (!readyForNextTest && DateTime.now().isBefore(deadline)) {
+        await wait(tester, 1);
+      }
+      expect(readyForNextTest, isTrue);
+      expect(historyRepository.findFirstByMangaId(1)?.chapterId, chapter.id);
+      expect(tester.takeException(), isNull);
     });
   }
 }

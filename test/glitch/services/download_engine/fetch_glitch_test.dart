@@ -248,6 +248,23 @@ void main() {
     expect(ranges.length, 3);
   });
 
+  test('abort while waiting for headers does not wait for a stall', () async {
+    final arrived = Completer<void>();
+    handler = (request) async => arrived.complete();
+    final pending = fetch().bytes(url(), null);
+    await arrived.future;
+    cancelled = true;
+    for (final abort in aborts.toList()) {
+      abort();
+    }
+    await expectLater(
+      pending.timeout(const Duration(seconds: 2)),
+      throwsA(isA<DownloadCancelledGlitch>()),
+    );
+    expect(ranges, [null]);
+    expect(aborts, isEmpty);
+  });
+
   test('cancel stops the transfer and keeps what arrived', () async {
     final release = Completer<void>();
     handler = (request) async {

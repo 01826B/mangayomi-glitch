@@ -492,6 +492,66 @@ void main() {
     },
   );
 
+  testWidgets(
+    '1000 paragraphs paginate with the same TTS indices and boundaries',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      final context = tester.element(find.byType(SizedBox).last);
+      final html = List.generate(
+        1000,
+        (i) => '<p data-tts-index="$i">${'가' * 100}</p>',
+      ).join();
+      var measured = 0;
+      final result = await tester.runAsync(
+        () => paginateNovelMeasuredGlitch(
+          context: context,
+          html: html,
+          width: 300,
+          height: 501,
+          pageBuilder: (page) {
+            measured++;
+            return SizedBox(height: '가'.allMatches(page).length.toDouble());
+          },
+        ),
+      );
+      expect(result!.pages, hasLength(200));
+      expect(measured, 2192);
+      expect(result.blockToPageMap, {for (var i = 0; i < 1000; i++) i: i ~/ 5});
+      expect(result.totalBlocks, 1000);
+      for (final page in result.pages) {
+        expect('가'.allMatches(page), hasLength(500));
+      }
+    },
+  );
+
+  testWidgets(
+    'nested slices preserve zero length styles and split word offsets',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      final context = tester.element(find.byType(SizedBox).last);
+      final result = await tester.runAsync(
+        () => paginateNovelMeasuredGlitch(
+          context: context,
+          html: '<section><style>p{}</style><p data-tts-index="0"><b>가나다라</b></p><style>b{}</style><p data-tts-index="1">마바</p><style>i{}</style></section>',
+          width: 300,
+          height: 3,
+          pageBuilder: (page) => SizedBox(
+            height: RegExp('[가-힣]').allMatches(page).length.toDouble(),
+          ),
+        ),
+      );
+      expect(result!.pages, hasLength(3));
+      for (final page in result.pages) {
+        expect(
+          parser.parse(page).querySelectorAll('style').map((s) => s.text),
+          ['p{}', 'b{}', 'i{}'],
+        );
+      }
+      expect(result.pages[1], contains('data-tts-offset="2"'));
+      expect(result.blockToPageMap, {0: 0, 1: 2});
+    },
+  );
+
   testWidgets('pagination yields and superseded requests cannot publish', (
     tester,
   ) async {

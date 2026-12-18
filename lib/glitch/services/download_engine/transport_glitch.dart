@@ -14,12 +14,6 @@ import 'hls_glitch.dart';
 
 import 'package:mangayomi/glitch/models/download_job_glitch.dart';
 
-typedef DownloadArchiveGlitch = ({
-  String path,
-  String directory,
-  String? comicInfo,
-});
-
 typedef DownloadTranslateRequestGlitch = ({
   DelegatedImageGlitch? delegated,
   String source,
@@ -34,16 +28,11 @@ class DownloadTransferGlitch {
     required this.kind,
     required this.files,
     this.temp,
-    this.state,
     this.id = 0,
     this.generation = 0,
     this.title = '',
-    this.series = '',
     this.identity = '',
     this.subtitles = const [],
-    this.wifiOnly = false,
-    this.system = true,
-    this.archive,
     this.translate,
   });
   final String kind;
@@ -52,18 +41,12 @@ class DownloadTransferGlitch {
   final int id;
   final int generation;
   final String title;
-  final String series;
   final String identity;
   final List<Track> subtitles;
-  final bool wifiOnly;
-  final bool system;
-  final DownloadArchiveGlitch? archive;
   final DownloadTranslateRequestGlitch? translate;
-  final String? state;
 }
 
 abstract interface class DownloadTransportGlitch {
-  bool get detached;
   bool accepts(DownloadTransferGlitch transfer);
   Future<void> transfer(
     DownloadTransferGlitch transfer,
@@ -75,9 +58,6 @@ abstract interface class DownloadTransportGlitch {
 class DartDownloadTransportGlitch implements DownloadTransportGlitch {
   const DartDownloadTransportGlitch({this.workers = 4});
   final int workers;
-
-  @override
-  bool get detached => false;
 
   @override
   bool accepts(DownloadTransferGlitch transfer) => true;

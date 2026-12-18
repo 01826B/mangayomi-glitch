@@ -241,6 +241,15 @@ d.ts
         ),
         throwsA(isA<DownloadRetryGlitch>()),
       );
+      final raw = File('${temp.path}/TS_3.ts.raw');
+      await raw.writeAsBytes(sealed(2));
+      await File('${raw.path}.complete-glitch').writeAsString(
+        jsonEncode({
+          'url': 'http://127.0.0.1:${server.port}/seg2.ts?t=2',
+          'size': raw.lengthSync(),
+          'extension': '',
+        }),
+      );
       hits.clear();
       token = 2;
       await transferHlsGlitch(
@@ -254,7 +263,7 @@ d.ts
       expect(output.readAsBytesSync(), whole());
       expect(hits['/seg0.ts'], null);
       expect(hits['/seg1.ts'], null);
-      expect(hits['/seg2.ts'], 1);
+      expect(hits['/seg2.ts'], null);
     });
 
     test(

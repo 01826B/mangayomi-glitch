@@ -49,7 +49,6 @@ import 'package:mangayomi/glitch/services/download_engine/android_service_glitch
 import 'package:mangayomi/glitch/services/download_engine/assistant_transport_glitch.dart';
 import 'package:mangayomi/glitch/services/download_engine/control_glitch.dart';
 import 'package:mangayomi/glitch/services/download_engine/engine_glitch.dart';
-import 'package:mangayomi/glitch/services/download_engine/ios_transport_glitch.dart';
 import 'package:mangayomi/glitch/models/download_job_glitch.dart';
 import 'package:mangayomi/glitch/services/download_engine/runner_glitch.dart';
 import 'package:mangayomi/glitch/services/download_engine/transport_glitch.dart';
@@ -114,6 +113,18 @@ Future<DownloadTranslateRequestGlitch?> downloadTranslateRequestGlitch(
   }
 }
 
+void downloadLifecycleGlitch(
+  DownloadEngineGlitch engine,
+  AppLifecycleState state, {
+  required bool ios,
+}) {
+  if (state == AppLifecycleState.resumed) {
+    engine.release();
+  } else if (ios && state != AppLifecycleState.inactive) {
+    engine.hold();
+  }
+}
+
 class DownloadsGlitch with WidgetsBindingObserver {
   DownloadsGlitch._(this._container);
 
@@ -121,15 +132,10 @@ class DownloadsGlitch with WidgetsBindingObserver {
   static Future<DownloadsGlitch>? _starting;
   static ProviderContainer? _owner;
   static final ready = ValueNotifier<DownloadEngineGlitch?>(null);
-  static final system = IosDownloadTransportGlitch();
   static final AssistantDownloadTransportGlitch assistant =
-      AssistantDownloadTransportGlitch(
-        fallbacks: () => transports,
-        active: () => system.canStart,
-      );
+      AssistantDownloadTransportGlitch(fallbacks: () => transports);
   static final transports = <DownloadTransportGlitch>[
     assistant,
-    system,
     const DartDownloadTransportGlitch(),
   ];
 
@@ -172,7 +178,6 @@ class DownloadsGlitch with WidgetsBindingObserver {
   Future<void> _close() async {
     _binding()?.removeObserver(this);
     if (identical(ready.value, engine)) ready.value = null;
-    system.detach(engine);
     assistant.detach(engine);
     await _connectivity?.cancel();
     _scan?.cancel();
@@ -181,9 +186,7 @@ class DownloadsGlitch with WidgetsBindingObserver {
 
   static Future<void> start(WidgetRef ref) async {
     final downloads = await of(ProviderScope.containerOf(ref.context));
-    downloads.engine
-      ..release()
-      ..wake();
+    downloads.engine.wake();
   }
 
   static Future<void> request(
@@ -215,31 +218,27 @@ class DownloadsGlitch with WidgetsBindingObserver {
       unawaited(resume(ProviderScope.containerOf(ref.context)));
 
   static Future<void> pause() async {
-    downloadsPaused.value = true;
-    final downloads = _instance;
+    final downloads = _instance ?? await _starting;
     if (downloads == null) return;
+    downloadsPaused.value = true;
     downloads.engine.pause();
-    unawaited(system.pauseAll());
     try {
-      await downloads._pausedFile?.writeAsString('1', flush: true);
+      downloads._pausedFile?.writeAsStringSync('1', flush: true);
     } on FileSystemException {
       return;
     }
   }
 
   static Future<void> resume(ProviderContainer container) async {
-    downloadsPaused.value = false;
     final downloads = await of(container);
+    downloadsPaused.value = false;
     try {
       if (downloads._pausedFile?.existsSync() ?? false) {
         downloads._pausedFile!.deleteSync();
       }
-    } on FileSystemException {
-      unawaited(system.resumeAll());
-      downloads.engine.resume();
-      return;
+    } on FileSystemException catch (error) {
+      AppLogger.log('Download resume: $error', logLevel: LogLevel.warning);
     }
-    unawaited(system.resumeAll());
     downloads.engine.resume();
   }
 
@@ -249,9 +248,7 @@ class DownloadsGlitch with WidgetsBindingObserver {
       _pausedFile = File(p.join(support.path, 'glitch_downloads_paused'));
       await DownloadAssistantGlitch.load();
       await RemoteUpscaleConfigStoreGlitch.read();
-    } catch (_) {
-      _pausedFile = null;
-    }
+    } catch (_) {}
     final paused = _pausedFile?.existsSync() ?? false;
     downloadsPaused.value = paused;
     engine = DownloadEngineGlitch(
@@ -264,11 +261,6 @@ class DownloadsGlitch with WidgetsBindingObserver {
         wifiOnly: _container.read(onlyOnWifiStateProvider),
       ),
       network: () => _network,
-      foreground: () => _binding()?.lifecycleState != AppLifecycleState.paused,
-
-      canStart: (planned) => planned || system.canStart,
-      prepareAhead: () => system.supported ? 1 << 20 : 0,
-      transferParallel: () => system.supported,
       prepareFirst: () => assistant.delegating,
       onPending: _pending,
       onFailed: (id, detail) {
@@ -299,15 +291,16 @@ class DownloadsGlitch with WidgetsBindingObserver {
       _network = (online: true, unmetered: true);
     }
     if (!identical(_owner, _container)) return this;
-    _binding()?.addObserver(this);
+    final binding = _binding();
+    binding?.addObserver(this);
+    if (Platform.isIOS) {
+      didChangeAppLifecycleState(
+        binding?.lifecycleState ?? AppLifecycleState.detached,
+      );
+    }
     _container.read(_lifetime);
     DownloadServiceGlitch.instance.attach(engine, onStop: pauseNow);
     DownloadControlGlitch.engine = engine;
-    DownloadControlGlitch.onCancel = (id) => unawaited(system.cancelled(id));
-    system.attach(
-      engine,
-      foreground: _binding()?.lifecycleState != AppLifecycleState.paused,
-    );
     assistant.attach(engine);
     _instance = this;
     await engine.start(paused: paused);
@@ -326,10 +319,8 @@ class DownloadsGlitch with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    engine
-      ..release()
-      ..wake();
+    downloadLifecycleGlitch(engine, state, ios: Platform.isIOS);
+    if (Platform.isIOS && engine.held) assistant.suspend();
   }
 
   void _pending(Set<int> ids) {
@@ -345,7 +336,6 @@ class DownloadsGlitch with WidgetsBindingObserver {
 
   void _completed(int id) {
     DownloadServiceGlitch.instance.completed(id);
-    unawaited(system.completed(id));
     final chapter = chapterRepository.findByIdSync(id);
     chapter?.manga.loadSync();
     if (chapter?.manga.value?.itemType != ItemType.novel) return;
@@ -392,7 +382,7 @@ class DownloadsGlitch with WidgetsBindingObserver {
       );
       return selectDownloadVideoGlitch(videos.$1, MClient.init());
     },
-    novel: (chapter) {
+    novel: (chapter, run) {
       final manga = chapter.manga.value!;
       final source = getSource(
         manga.lang!,
@@ -403,7 +393,12 @@ class DownloadsGlitch with WidgetsBindingObserver {
       if (source == null) {
         throw const DownloadFatalGlitch('Novel source is unavailable');
       }
+      final cancel = Platform.isIOS
+          ? GlitchRequestCancellation(interruptRunning: true)
+          : null;
+      if (cancel != null) run.onCancel(cancel.cancel);
       return getIsolateService.get<String>(
+        cancellation: cancel,
         source: source,
         url: chapter.url!,
         query: manga.name ?? '',
@@ -423,9 +418,6 @@ class DownloadsGlitch with WidgetsBindingObserver {
     transports: transports,
     archive: () => _container.read(saveAsCBZArchiveStateProvider),
     writeArchive: _archive,
-    active: () => system.canStart,
-    comicInfo: (chapter, pages) =>
-        comicInfoXmlGlitch(_comicInfo(chapter), pages),
     upscaleMode: _upscaleMode,
     translate: _translate,
     finishImages: (chapter, folders, pages) async {

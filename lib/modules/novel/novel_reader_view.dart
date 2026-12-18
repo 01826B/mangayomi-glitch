@@ -155,6 +155,7 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
   );
   late PageMode _pageMode = readerController.getPageMode();
   late ReaderMode _readerMode = readerController.getReaderMode();
+  NovelReaderController? _popHistoryGlitch; // GLITCH
   late final String? _novelInitialProgressGlitch; // GLITCH
   final _novelScrollTapGlitch =
       ReaderScrollTapIntentGlitch(); // GLITCH

@@ -50,6 +50,7 @@ Future<ProviderContainer> _openDetail(
   await tester.runAsync(() => db.writeTxn(() => db.mangas.put(work)));
   final container = ProviderContainer(
     overrides: [
+      pageTranslateSupportedProviderGlitch.overrideWith((_) async => true),
       pageTranslateProviderGlitch.overrideWith(_TranslationSetting.new),
     ],
   );
@@ -111,7 +112,8 @@ void main() {
       for (var i = 0; i < 15; i++) {
         await _tick(tester);
       }
-      expect(find.byType(ShioriSwitchRow), findsNWidgets(2));
+      expect(find.byType(ShioriSwitchRow), findsOneWidget);
+      expect(find.text('Translation consistency summary'), findsNothing);
       expect(find.text('Source language'), findsOneWidget);
       expect(find.text('Translation language'), findsOneWidget);
       await tester.tap(find.text('Translation'));
@@ -162,7 +164,12 @@ void main() {
           ),
         );
         expect(saved!.enabled, isTrue);
-        expect(saved.useAssistant, isTrue);
+        expect(
+          saved.translator,
+          Platform.isIOS || Platform.isMacOS
+              ? PageTranslateSettingGlitch.translatorPlatform
+              : PageTranslateSettingGlitch.translatorAssistant,
+        );
         expect(saved.target, 'ko');
       } finally {
         reopened.dispose();

@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/manga/reader/unfolded_margin_glitch.dart'; // GLITCH
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/reader_common/utils/reader_motion.dart';
@@ -498,7 +499,7 @@ class WebtoonItem extends ConsumerWidget {
           (page.loadedWidth ?? 0) > page.loadedHeight!;
       item = Padding(
         key: ValueKey('single-${page.widgetKey(index)}'),
-        padding: horizontal
+        padding: horizontal || UnfoldedPageGlitch.maybeWidthOf(context) != null // GLITCH
             ? EdgeInsets.zero
             : EdgeInsets.symmetric(
                 horizontal: MediaQuery.sizeOf(context).width * side / 100,

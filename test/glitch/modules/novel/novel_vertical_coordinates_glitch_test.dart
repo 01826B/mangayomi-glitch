@@ -242,8 +242,17 @@ void main() {
           expect(drained, true);
         }
 
-        router.pushNamed('novelReaderView', extra: id);
-        await settle();
+        Future<void> open() async {
+          router.pushNamed('novelReaderView', extra: id);
+          // Chapter chunks are prepared on an isolate, outside the frame clock.
+          for (var i = 0; i < 10; i++) {
+            await settle();
+            if (find.byType(Html).evaluate().isNotEmpty) return;
+          }
+          fail('Chapter $id did not render its $count paragraphs');
+        }
+
+        await open();
         final ScrollController scroll = state().scrollController;
         final viewport = find.byWidgetPredicate(
           (w) => w is Scrollable && w.controller == scroll,
@@ -300,8 +309,7 @@ void main() {
               closeTo(expected, 0.000001),
               reason: 'durable progress round $round',
             );
-            router.pushNamed('novelReaderView', extra: id);
-            await settle();
+            await open();
             expect(
               state().offset,
               closeTo(expected, 0.000001),

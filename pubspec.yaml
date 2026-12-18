@@ -2,7 +2,7 @@ name: mangayomi
 description: Free and open source manga reader and anime streaming
   cross-plateform app inspired by Tachiyomi and Aniyomi.
 publish_to: "none"
-version: 0.9.611+13358 # GLITCH
+version: 0.9.619+13370 # GLITCH
 
 environment:
   sdk: ^3.14.0
@@ -58,17 +58,17 @@ dependencies:
   media_kit:
     git:
       url: https://codeflation.com/april/media-kit.git # GLITCH
-      ref: 006f48eb791d6bceb9ba225e5471bf2cae482d5c # GLITCH
+      ref: 9e32cda5d3ab49da68f9e39e4dc8d7e46b0531d6 # GLITCH
       path: media_kit
   media_kit_video: # GLITCH
     git:
       url: https://codeflation.com/april/media-kit.git # GLITCH
-      ref: 006f48eb791d6bceb9ba225e5471bf2cae482d5c
+      ref: 9e32cda5d3ab49da68f9e39e4dc8d7e46b0531d6
       path: media_kit_video
   media_kit_libs_video:
     git:
       url: https://codeflation.com/april/media-kit.git # GLITCH
-      ref: 006f48eb791d6bceb9ba225e5471bf2cae482d5c # GLITCH
+      ref: 9e32cda5d3ab49da68f9e39e4dc8d7e46b0531d6 # GLITCH
       path: libs/universal/media_kit_libs_video
   crypto: ^3.0.7
   cryptography: ^2.9.0 # GLITCH
@@ -137,7 +137,7 @@ dependency_overrides:
   media_kit:
     git:
       url: https://codeflation.com/april/media-kit.git # GLITCH
-      ref: 006f48eb791d6bceb9ba225e5471bf2cae482d5c
+      ref: 9e32cda5d3ab49da68f9e39e4dc8d7e46b0531d6
       path: media_kit
   protobuf: ^5.0.0
   ffi: ^2.1.3

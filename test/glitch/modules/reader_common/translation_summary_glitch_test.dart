@@ -20,42 +20,51 @@ class _FailedPaths extends PathProviderPlatform {
 
 void main() {
   for (final novel in [false, true]) {
-    testWidgets('compatible manga summary lookup is disabled, novel=$novel', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            effectivePageTranslateProviderGlitch(7).overrideWithValue(
-              const AsyncData(
-                PageTranslateSettingGlitch(
-                  compatible: true,
-                  consistencySummary: true,
+    for (final platform in [true, false]) {
+      testWidgets('summary lookup with Default=$platform, novel=$novel', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              effectivePageTranslateProviderGlitch(7).overrideWithValue(
+                AsyncData(
+                  PageTranslateSettingGlitch(
+                    translator: platform
+                        ? PageTranslateSettingGlitch.translatorPlatform
+                        : 'openai',
+                    compatible: !platform,
+                    consistencySummary: true,
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: TranslationSummaryTileGlitch(
+                  chapter: Chapter(id: 42, mangaId: 7, name: 'fixture'),
+                  novel: novel,
                 ),
               ),
             ),
-          ],
-          child: MaterialApp(
-            home: Scaffold(
-              body: TranslationSummaryTileGlitch(
-                chapter: Chapter(id: 42, mangaId: 7, name: 'fixture'),
-                novel: novel,
-              ),
-            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<ShioriSettingRow>(find.byType(ShioriSettingRow)).enabled,
-        novel,
-      );
-      if (!novel) {
+        );
+        await tester.pumpAndSettle();
+        if (platform) {
+          expect(find.text('View current summary'), findsNothing);
+          return;
+        }
+        expect(
+          tester
+              .widget<ShioriSettingRow>(find.byType(ShioriSettingRow))
+              .enabled,
+          isFalse,
+        );
         await tester.tap(find.text('View current summary'));
         await tester.pumpAndSettle();
         expect(find.byType(TranslationSummaryBodyGlitch), findsNothing);
-      }
-    });
+      });
+    }
   }
   testWidgets('lookup failure is reported instead of an empty summary', (
     tester,

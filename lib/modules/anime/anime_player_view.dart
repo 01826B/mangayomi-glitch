@@ -1,3 +1,5 @@
+import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/anime/external_display_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/more/download_queue/download_ahead_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/anime/utils/player_exit_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/anime/utils/player_orientation_glitch.dart'; // GLITCH
@@ -284,7 +286,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       _currentTotalDuration.value = duration;
       _setCurrentPosition(false);
     },
-  );
+  ).wrapGlitch(_displayGlitch.actions); // GLITCH
   @override
   ValueNotifier<Duration?> get controlsTempPosition => _tempPosition;
   @override
@@ -526,6 +528,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   bool _hasOpeningSkip = false;
   bool _hasEndingSkip = false;
   late final VideoEnhanceRuntimeGlitch _videoEnhanceGlitch; // GLITCH
+  late final ExternalDisplayGlitch _displayGlitch; // GLITCH
   late final MediaRemoteGlitch _mediaRemoteGlitch; // GLITCH
 
   bool _includeSubtitles = false;
@@ -715,6 +718,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       ),
     );
     _videoEnhanceGlitch = VideoEnhanceRuntimeGlitch(ref, _player, controller: _controller, sourceId: widget.episode.manga.value?.sourceId); // GLITCH
+    _displayGlitch = ExternalDisplayGlitch(_controller, _castControllerGlitch, useLibass, () => loadAndroidFont(externalGlitch: true), () => setState(() {}), widget.episode.id); // GLITCH
     _mediaRemoteGlitch = MediaRemoteGlitch.player(_player, title: widget.episode.name ?? '', series: widget.episode.manga.value?.name ?? ''); // GLITCH
     if (!widget.isTorrent) downloadAheadGlitch(context, widget.episode.id); // GLITCH
     // Picture-in-Picture is still off, but the reason has changed.
@@ -776,7 +780,10 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
     _currentPositionSub = _player.stream.position.listen(
       _unifiedPositionHandler,
     );
-    _playerErrorSub = _player.stream.error.listen(reportPlaybackError);
+    _playerErrorSub = _player.stream.error.listen((error) { // GLITCH
+      _displayGlitch.playbackError(error);
+      reportPlaybackError(error);
+    });
     _tracksSub = _player.stream.tracks.listen((_) {
       initializeDefaultSubtitleAndAudioTracks(); // GLITCH
       syncActiveAudioTrackFromMpv();
@@ -822,6 +829,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _displayGlitch.lifecycle(state); // GLITCH
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _watchStopwatch.stop();
@@ -913,6 +921,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   void dispose() {
     _upNextPrefetchGlitch.close(); // GLITCH
     stopPlaybackPrefetchGlitch(); // GLITCH
+    final displayCleanupGlitch = _displayGlitch.close(); // GLITCH
     _castControllerGlitch.stopOwner(_castOwnerGlitch); // GLITCH
     _videoEnhanceGlitch.close(); // GLITCH
     _mediaRemoteGlitch.close(); // GLITCH
@@ -933,6 +942,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
     }
     final playerCleanup = disposePlaybackSession(
       listenerCancellations: [
+        displayCleanupGlitch, // GLITCH
         _completed.cancel(),
         _currentPositionSub.cancel(),
         _playerErrorSub.cancel(),
@@ -1137,7 +1147,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
                       isLocked: _isLocked,
                       skipRanges: _skipRanges,
                     ),
-            ),
+            ).wrapGlitch((child) => _displayGlitch.controls(context, child)), // GLITCH
             controller: _controller,
             // When docked left for the settings panel, fill the (narrower) slot
             // the Row gives us rather than forcing full-screen width.

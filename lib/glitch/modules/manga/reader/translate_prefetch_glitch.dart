@@ -139,15 +139,24 @@ class TranslatePrefetchGlitch {
     _publish();
   }
 
-  void beginSession(WidgetRef ref, int start, int? mangaId) => configure(
-    amount: ref.read(translatePrefetchAmountProviderGlitch).asData?.value ?? 0,
-    setting: ref
+  void beginSession(WidgetRef ref, int start, int? mangaId) {
+    final setting = ref
         .read(effectivePageTranslateProviderGlitch(mangaId))
         .asData
-        ?.value,
-    locale: ref.read(l10nLocaleStateProvider),
-    start: start,
-  );
+        ?.value;
+    final blocked =
+        setting?.platformTranslator == true &&
+        (setting?.translator == PageTranslateSettingGlitch.legacyApple ||
+            ref.read(pageTranslateSupportedProviderGlitch).asData?.value !=
+                true);
+    configure(
+      amount:
+          ref.read(translatePrefetchAmountProviderGlitch).asData?.value ?? 0,
+      setting: blocked ? null : setting,
+      locale: ref.read(l10nLocaleStateProvider),
+      start: start,
+    );
+  }
 
   void listenSettings(
     WidgetRef ref,
@@ -159,6 +168,7 @@ class TranslatePrefetchGlitch {
       if (ref.context.mounted) unawaited(refresh());
     }
 
+    ref.listenManual(pageTranslateSupportedProviderGlitch, (_, _) => changed());
     ref.listenManual(
       translatePrefetchAmountProviderGlitch,
       (_, _) => changed(),

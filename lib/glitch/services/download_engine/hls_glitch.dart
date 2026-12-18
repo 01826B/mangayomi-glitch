@@ -11,6 +11,9 @@ import 'package:mangayomi/glitch/services/http/hls_key_glitch.dart';
 import 'package:mangayomi/services/download_manager/m3u8/m3u8_downloader.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:mangayomi/glitch/services/download_manager/download_receipt_glitch.dart';
+import 'package:mangayomi/models/page.dart';
+
 import 'fetch_glitch.dart';
 
 import 'package:mangayomi/glitch/models/download_job_glitch.dart';
@@ -244,7 +247,11 @@ Future<void> transferHlsGlitch({
     final segment = plan.segments[index];
     final file = segmentFile(index);
     final raw = File('${file.path}.raw');
-    await fetch.file(segment.url, plain, raw);
+    if (fetch.cancelled()) throw const DownloadCancelledGlitch();
+    if (!raw.existsSync() ||
+        !verifiedDownloadFile(PageUrl(segment.url, fileName: raw.path), raw)) {
+      await fetch.file(segment.url, plain, raw);
+    }
     if (hlsMarkupGlitch(raw)) {
       raw.deleteSync();
       throw const DownloadRetryGlitch('A segment is a web page', refresh: true);
@@ -313,36 +320,6 @@ File hlsSegmentFileGlitch(Directory temp, int index) =>
 
 Uint8List hlsSegmentIvGlitch(HlsSegmentGlitch segment) =>
     segment.iv ?? _sequenceIv(segment.sequence);
-
-Future<void> assembleHlsGlitch({
-  required Directory temp,
-  required File output,
-  required List<({Uint8List? key, Uint8List? iv})> segments,
-  void Function(double fraction)? onProgress,
-}) async {
-  for (var index = 0; index < segments.length; index++) {
-    final file = hlsSegmentFileGlitch(temp, index);
-    if (!file.existsSync() || file.lengthSync() == 0) {
-      final raw = File('${file.path}.raw');
-      if (!raw.existsSync() || raw.lengthSync() == 0) {
-        throw DownloadRetryGlitch('Segment ${index + 1} is missing');
-      }
-      final segment = segments[index];
-      if (segment.key == null) {
-        await raw.rename(file.path);
-      } else {
-        final staged = '${file.path}.part';
-        await _decryptApart(raw.path, staged, segment.key!, segment.iv!);
-        await File(staged).rename(file.path);
-        await raw.delete();
-      }
-    }
-    onProgress?.call((index + 1) / (segments.length + 1));
-  }
-  await _mergeApart(output.path, temp.path, segments.length);
-  await temp.delete(recursive: true);
-  onProgress?.call(1);
-}
 
 bool hlsMarkupGlitch(File file) {
   final reader = file.openSync();

@@ -41,11 +41,9 @@ class DownloadEnvironmentGlitch {
     required this.transports,
     required this.archive,
     required this.writeArchive,
-    this.comicInfo,
     this.remoteUpscale = RemoteUpscaleConfigStoreGlitch.read,
     this.archiveUpscale = queueArchiveUpscaleGlitch,
     this.pageUpscale = _upscalePages,
-    this.active = _active,
     this.translate = _noTranslate,
     required this.upscaleMode,
     required this.finishImages,
@@ -58,7 +56,7 @@ class DownloadEnvironmentGlitch {
   final Future<List<PageUrl>> Function(Chapter, {required bool refresh}) pages;
   final Future<DownloadVideoGlitch?> Function(Chapter, {required bool refresh})
   video;
-  final Future<String> Function(Chapter) novel;
+  final Future<String> Function(Chapter, DownloadRunGlitch) novel;
   final Map<String, String>? Function(Manga) headers;
   final Map<String, String> Function(String url) cookies;
   final String Function() userAgent;
@@ -71,7 +69,6 @@ class DownloadEnvironmentGlitch {
     int pages,
   )
   writeArchive;
-  final String? Function(Chapter chapter, int pages)? comicInfo;
   final Future<RemoteUpscaleConfigGlitch> Function() remoteUpscale;
   final Future<void> Function({
     required int id,
@@ -90,7 +87,6 @@ class DownloadEnvironmentGlitch {
     required Future<void> Function(int) onPage,
   })
   pageUpscale;
-  final bool Function() active;
   final Future<DownloadTranslateRequestGlitch?> Function(Chapter, Manga)
   translate;
   final Future<MangaUpscaleModeGlitch> Function(Chapter) upscaleMode;
@@ -103,8 +99,6 @@ class DownloadEnvironmentGlitch {
   final Future<void> Function(Chapter chapter, DownloadFoldersGlitch folders)
   finishSeries;
   final Duration timeout;
-
-  static bool _active() => true;
 
   static Future<DownloadTranslateRequestGlitch?> _noTranslate(
     Chapter chapter,
@@ -195,7 +189,6 @@ class DownloadRunnerGlitch {
       );
     }
     await run.plan(plan.encode());
-    if (run.prepareOnly) throw const DownloadPreparedGlitch();
     return plan;
   }
 
@@ -209,9 +202,6 @@ class DownloadRunnerGlitch {
       (candidate) => candidate.accepts(transfer),
       orElse: () => throw const DownloadFatalGlitch('No transport available'),
     );
-    if (!transport.detached && !env.active()) {
-      throw const DownloadBlockedGlitch(DownloadWaitGlitch.app);
-    }
     await transport.transfer(transfer, _fetch(run), progress);
     run.check();
   }
@@ -260,17 +250,7 @@ class DownloadRunnerGlitch {
           id: chapter.id!,
           generation: run.job.generation,
           title: chapter.name!,
-          series: manga.name ?? '',
-          wifiOnly: run.wifiOnly,
-          system: !upscale,
           translate: await env.translate(chapter, manga),
-          archive: env.archive() && !upscale
-              ? (
-                  path: archive.path,
-                  directory: folders.chapter.path,
-                  comicInfo: env.comicInfo?.call(chapter, count),
-                )
-              : null,
           files: [
             for (var index = 0; index < count; index++)
               PageUrl(
@@ -355,10 +335,8 @@ class DownloadRunnerGlitch {
         id: chapter.id!,
         generation: run.job.generation,
         title: chapter.name!,
-        series: manga.name ?? '',
         identity: identity,
         subtitles: plan.video?.subtitles ?? const [],
-        wifiOnly: run.wifiOnly,
         files: [PageUrl(source.url, headers: source.headers, fileName: output)],
         temp: Directory(
           p.join(
@@ -392,6 +370,7 @@ class DownloadRunnerGlitch {
         .whereType<AssistantDownloadTransportGlitch>()
         .firstOrNull;
     for (final track in tracks) {
+      run.check();
       final content = track.file?.trim() ?? '';
       final label = track.label?.trim() ?? '';
       if (content.isEmpty || label.isEmpty) continue;
@@ -429,7 +408,7 @@ class DownloadRunnerGlitch {
     await run.stage(DownloadStageGlitch.transferring);
     final String html;
     try {
-      html = await env.novel(chapter).timeout(env.timeout);
+      html = await env.novel(chapter, run).timeout(env.timeout);
     } on DownloadFaultGlitch {
       rethrow;
     } catch (error) {

@@ -491,7 +491,8 @@ class _MobileControllerWidgetState
 
   @override
   Widget build(BuildContext context) {
-    syncReaderChromeGlitch(visible); // GLITCH
+    final externalGlitch = widget.videoController.externalDisplayGlitch; // GLITCH
+    syncReaderChromeGlitch(visible || externalGlitch);
     final compactPortrait = usesCompactPortraitPlayerControls(
       orientation: MediaQuery.orientationOf(context),
       width: MediaQuery.sizeOf(context).width,
@@ -519,7 +520,7 @@ class _MobileControllerWidgetState
               // // Controls:
               AnimatedOpacity(
                 curve: Curves.easeInOut,
-                opacity: visible ? 1.0 : 0.0,
+                opacity: visible || externalGlitch ? 1.0 : 0.0, // GLITCH
                 duration: controlsTransitionDuration,
                 onEnd: () {
                   setState(() {
@@ -650,7 +651,7 @@ class _MobileControllerWidgetState
                         ),
                       ),
                     ),
-                    if (mount)
+                    if (mount || externalGlitch) // GLITCH
                       if (widget.isLocked?.value == true)
                         Positioned.fill(
                           child: MobilePlayerUnlockControl(
@@ -755,7 +756,7 @@ class _MobileControllerWidgetState
                 ),
               ),
               // // Double-Tap Seek Seek-Bar:
-              if (!mount && widget.isLocked?.value != true)
+              if (!mount && !externalGlitch && widget.isLocked?.value != true) // GLITCH
                 if (_mountSeekBackwardButton ||
                     _mountSeekForwardButton ||
                     showSwipeDuration)

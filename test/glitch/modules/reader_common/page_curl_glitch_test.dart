@@ -18,7 +18,7 @@ Widget _reader(
   bool on = true,
   bool spread = false,
   bool reverse = false,
-  List<ui.Image>? images,
+  List<ui.Image?>? images,
   bool overlay = false,
   Color background = Colors.black,
   Color? paper,
@@ -290,6 +290,41 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
     }
+  });
+
+  testWidgets('a loading spread does not extend the curl into the margin', (
+    tester,
+  ) async {
+    await tester.runAsync(PageCurlGlitch.load);
+    final image = await tester.runAsync(
+      () => createTestImage(width: 120, height: 240),
+    );
+    addTearDown(image!.dispose);
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _reader(
+        controller,
+        spread: true,
+        reverse: true,
+        images: [image, image, null, null],
+      ),
+    );
+    controller.jumpTo(_size.width * 0.999);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(PageCurlGlitch.of(controller).images.keys, containsAll([0, 1]));
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('capture')),
+    );
+    final bytes = await tester.runAsync(() async {
+      final frame = await boundary.toImage();
+      final data = await frame.toByteData(format: ui.ImageByteFormat.rawRgba);
+      frame.dispose();
+      return data!;
+    });
+    expect(bytes!.getUint32((300 * 800 + 798) * 4), 0x000000ff);
   });
 
   testWidgets('single sheet back stays light across reader backgrounds', (

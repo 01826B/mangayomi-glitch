@@ -157,7 +157,7 @@ extension _MinSubsamplingImageGlitch on _MinSubsamplingImageState {
         targetHeight = screenHeight;
         targetWidth = screenHeight * aspect;
       } else {
-        final screenWidth = MediaQuery.of(context).size.width;
+        final screenWidth = UnfoldedPageGlitch.widthOf(context);
         targetWidth = screenWidth;
         targetHeight = screenWidth / aspect;
       }

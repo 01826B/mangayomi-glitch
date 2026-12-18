@@ -100,11 +100,7 @@ apple-native-check:
     <<: *shell-tools
     GIT_CLEAN_FLAGS: -ffdx -e .dart_tool -e .gems
   script:
-    - bash tool/check_ios_downloads_glitch.sh
     - bash tool/check_apple_image_decoder_glitch.sh
-    - swiftc native_glitch/apple/AppleIntelligenceGlitch.swift tool/check_apple_intelligence_glitch.swift -o /tmp/check-apple-intelligence-glitch-$CI_JOB_ID
-    - /tmp/check-apple-intelligence-glitch-$CI_JOB_ID
-    - rm /tmp/check-apple-intelligence-glitch-$CI_JOB_ID
     - python3 tool/test_desktop_update_glitch.py
     - python3 tool/test_apple_symbols_glitch.py
 

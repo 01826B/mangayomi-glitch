@@ -437,13 +437,12 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
     final index = state.widget.index;
     final spread = state.widget.spread;
     if (!identical(curl.images[index], image)) {
-      // A page of text is a sheet edge to edge; a page that is an image is as large as the image.
+      // Fall back to a full sheet only if neither snapshot has an image.
       state._bounds = state.widget.paper != null
           ? const []
           : curlImageBoundsGlitch(
               state.context.findRenderObject()! as RenderBox,
             );
-      if (state._bounds.isEmpty) state._bounds = [Offset.zero & size];
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final pair = curl.pair;
         if (pair != null) curl._items[pair.$1 + 1]?._painter.changed();

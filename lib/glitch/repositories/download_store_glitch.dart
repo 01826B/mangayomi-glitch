@@ -156,7 +156,12 @@ class DownloadStoreGlitch {
       var changed = 0;
       for (final entry in rows) {
         final stage = DownloadStageGlitch.of(entry);
-        if (!stage.running && stage != DownloadStageGlitch.handed) continue;
+        if (stage == DownloadStageGlitch.waiting && entry.detail == 'app') {
+          entry.detail = null;
+          entry.retryAt = 0;
+        } else if (!stage.running && stage != DownloadStageGlitch.handed) {
+          continue;
+        }
         entry.phase = DownloadStageGlitch.queued.name;
         isar.downloads.putSync(entry);
         changed++;

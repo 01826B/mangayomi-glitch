@@ -50,7 +50,6 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
     required this.fallbacks,
     this.config = _config,
     this.enabled = _enabled,
-    this.active = _always,
     this.log = _log,
     this.network = assistantNetworkGlitch,
     this.loopback = ExitRouteGlitch.loopback,
@@ -60,7 +59,6 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
   final List<DownloadTransportGlitch> Function() fallbacks;
   final RemoteUpscaleConfigGlitch Function() config;
   final bool Function() enabled;
-  final bool Function() active;
   final void Function(String message) log;
   final Map<String, Object?>? Function() network;
   final bool Function(String host) loopback;
@@ -74,6 +72,8 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
         ({RemoteUpscaleConfigGlitch settings, String key, List<String> urls})
       >{};
   DownloadEngineGlitch? _engine;
+  HttpClient? _client;
+
   Timer? _timer;
   bool _polling = false;
   static const pollConcurrency = 6;
@@ -89,12 +89,21 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
   static RemoteUpscaleConfigGlitch _config() =>
       RemoteUpscaleConfigStoreGlitch.current;
   static bool _enabled() => DownloadAssistantGlitch.current;
-  static bool _always() => true;
   static void _log(String message) =>
       AppLogger.log(message, logLevel: LogLevel.warning);
 
-  @override
-  bool get detached => true;
+  HttpClient? get _foregroundClient {
+    if (_engine?.held == true) throw const DownloadCancelledGlitch();
+    if (!Platform.isIOS) return null;
+    return _client ??= HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+  }
+
+  void suspend() {
+    _client?.close(force: true);
+    _client = null;
+    _probing = null;
+  }
 
   void attach(DownloadEngineGlitch engine) => _engine = engine;
 
@@ -104,6 +113,7 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
 
   void detach([DownloadEngineGlitch? owner]) {
     if (owner != null && !identical(owner, _engine)) return;
+    suspend();
     _declined.clear();
     _timer?.cancel();
     _timer = null;
@@ -228,6 +238,7 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
     }
     final Map<String, dynamic> status;
     try {
+      if (fetch.cancelled()) throw const DownloadCancelledGlitch();
       var existing = await _status(settings, key);
       if (existing != null && existing['state'] == 'failed') {
         await _delete(settings, key);
@@ -305,12 +316,13 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
 
   Future<void> poll() async {
     final engine = _engine;
-    if (engine == null || _polling) return;
+    if (engine == null || _polling || engine.held || engine.paused) return;
     _polling = true;
     try {
       final settings = config();
       final entries = _watch.entries.toList();
       for (var i = 0; i < entries.length; i += pollConcurrency) {
+        if (engine.held || engine.paused) break;
         await Future.wait(
           entries
               .skip(i)
@@ -354,6 +366,7 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
       status = null;
     }
     if (!identical(_engine, engine) || _watch[id] != entry.value) return;
+    if (engine.held || engine.paused) return;
     final state = status?['state'];
     if (status == null || state == 'complete' || state == 'failed') {
       _watch.remove(id);
@@ -509,9 +522,6 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
       (candidate) => !identical(candidate, this) && candidate.accepts(transfer),
       orElse: () => throw const DownloadFatalGlitch('No transport available'),
     );
-    if (!next.detached && !active()) {
-      throw const DownloadBlockedGlitch(DownloadWaitGlitch.app);
-    }
     await next.transfer(transfer, fetch, progress);
   }
 
@@ -525,9 +535,6 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
     id: transfer.id,
     generation: transfer.generation,
     title: transfer.title,
-    series: transfer.series,
-    wifiOnly: transfer.wifiOnly,
-    system: transfer.system,
     identity: transfer.identity,
   );
 
@@ -548,6 +555,7 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
         HlsKeyGlitch.strip(page.headers),
       )).url;
     }
+    if (fetch.cancelled()) throw const DownloadCancelledGlitch();
     final (code, body) = await _json(
       'PUT',
       _endpoint(settings, key),
@@ -645,6 +653,7 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
         settings.url,
         settings.token,
         timeout: const Duration(seconds: 30),
+        shared: _foregroundClient,
       );
       final jobs = body['download_jobs'];
       final missing = <String>[
@@ -684,7 +693,7 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
     throw _DeclinedGlitch('HTTP $code$reason');
   }
 
-  static Future<(int, Map<String, dynamic>?)> _json(
+  Future<(int, Map<String, dynamic>?)> _json(
     String method,
     Uri url,
     RemoteUpscaleConfigGlitch settings, [
@@ -695,12 +704,18 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
     return (code, decoded is Map<String, dynamic> ? decoded : null);
   }
 
-  static Future<(int, Uint8List)> _send(
+  Future<(int, Uint8List)> _send(
     String method,
     Uri url,
     RemoteUpscaleConfigGlitch settings, [
     Map<String, Object?>? body,
-  ]) => assistantRequestGlitch(method, url, settings.token, body: body);
+  ]) => assistantRequestGlitch(
+    method,
+    url,
+    settings.token,
+    body: body,
+    shared: _foregroundClient,
+  );
 
   static Map<String, String> _auth(RemoteUpscaleConfigGlitch settings) => {
     if (settings.token.isNotEmpty)

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/modules/reader_common/engine/reader_page_controller.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/reader_background_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/unfolded_margin_glitch.dart';
 import 'package:mangayomi/glitch/utils/duo_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/chapter_transition_page.dart';
@@ -28,9 +29,11 @@ import 'package:mangayomi/models/page.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/manga/reader/reader_view.dart';
 import 'package:mangayomi/modules/manga/reader/image_view_vertical.dart';
+import 'package:mangayomi/modules/manga/reader/image_view_webtoon.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/repositories/db.dart';
+import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/services/reader/u_chap_data_preload.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,7 +74,7 @@ void main() {
       8,
       (i) => UChapDataPreload(
         chapter,
-        null,
+        directory,
         null,
         true,
         files.isEmpty ? blank : files[i % files.length].readAsBytesSync(),
@@ -214,6 +217,104 @@ void main() {
       return color;
     }))!;
   }
+
+  testWidgets('unfolded webtoon margins keep the same page and fraction', (
+    tester,
+  ) async {
+    await tester.runAsync(() => start(ReaderMode.webtoon, spread: false));
+    await tester.runAsync(
+      () => container.read(unfoldedMarginProviderGlitch.future),
+    );
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 640);
+    addTearDown(tester.view.reset);
+    const fold = ui.DisplayFeature(
+      bounds: Rect.fromLTWH(400, 0, 0, 640),
+      type: ui.DisplayFeatureType.fold,
+      state: ui.DisplayFeatureState.postureFlat,
+    );
+    tester.view.displayFeatures = [fold];
+    Widget reader() => UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: MangaChapterPageGallery(
+          chapter: chapter,
+          chapterUrlModel: pages(),
+        ),
+      ),
+    );
+    Future<void> closeReader() async {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpWidget(const SizedBox());
+      var saved = false;
+      dbWriteQueue
+          .run(() {})
+          .then((_) => dbWriteQueue.run(() {}))
+          .then((_) => saved = true);
+      for (var i = 0; !saved && i < 300; i++) {
+        await wait(tester, 1);
+      }
+      expect(saved, isTrue);
+    }
+
+    Future<void> check(double width, {int page = 1, bool atTop = false}) async {
+      final image = find.byWidgetPredicate(
+        (w) => w is ImageViewVertical && w.data.index == page,
+      );
+      final decoded = find.descendant(
+        of: image,
+        matching: find.byType(RawImage),
+      );
+      for (var i = 0; i < 300; i++) {
+        await wait(tester, 1);
+        if (decoded.evaluate().isNotEmpty &&
+            tester.getSize(image).width == width) {
+          break;
+        }
+      }
+      expect(decoded, findsOneWidget);
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(image);
+      expect(rect.width, width);
+      expect(rect.center.dx, tester.view.physicalSize.width / 2);
+      expect(rect.height, width * 2);
+      expect(rect.top, closeTo(atTop ? 0 : -width / 2, 1));
+    }
+
+    await tester.pumpWidget(reader());
+    try {
+      await check(480, page: 0, atTop: true);
+      tester
+          .widget<ImageViewWebtoon>(find.byType(ImageViewWebtoon))
+          .scrollController
+          .jumpTo(1200);
+      await check(480);
+      for (final value in [25, 50]) {
+        await tester.runAsync(
+          () =>
+              container.read(unfoldedMarginProviderGlitch.notifier).set(value),
+        );
+        await check(value == 25 ? 600 : 400);
+      }
+      tester.view.displayFeatures = [];
+      tester.view.physicalSize = const Size(400, 640);
+      await check(240);
+      tester.view.physicalSize = const Size(800, 640);
+      tester.view.displayFeatures = [fold];
+      await check(400);
+    } finally {
+      await closeReader();
+    }
+    expect(isar.chapters.getSync(1)!.lastPageRead, '2');
+    await tester.pumpWidget(reader());
+    try {
+      await check(400, atTop: true);
+    } finally {
+      await closeReader();
+    }
+  });
 
   testWidgets('reader rebuilds preserve the theme and scroll position', (
     tester,
@@ -361,12 +462,12 @@ void main() {
                     in spread
                         ? [1.0, size.width - 2]
                         : [mirror ? 1.0 : size.width - 2]) {
-                  expect(
-                    (await pixel(tester, Offset(x, 400))).toARGB32(),
-                    expected.toARGB32(),
-                    reason:
-                        '$name ${background.name} back=$previous p=$progress x=$x',
-                  );
+                  final edge = await pixel(tester, Offset(x, 400));
+                  if (edge.toARGB32() != expected.toARGB32()) {
+                    failures.add(
+                      '$name ${background.name} back=$previous p=$progress x=$x: $edge != $expected',
+                    );
+                  }
                 }
                 await capture(
                   tester,

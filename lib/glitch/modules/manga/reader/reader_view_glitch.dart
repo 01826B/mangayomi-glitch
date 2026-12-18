@@ -106,6 +106,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
     final fullScreenReader = ref.watch(fullScreenReaderStateProvider);
     final readerMode = ref.watch(_currentReaderMode);
     if (readerMode == null) return const SizedBox.shrink();
+    _sequence.marginGlitch = unfoldedMarginGlitch(context, ref, readerMode);
     listenSession();
 
     final thresholdIdx = ref.watch(readerHideThresholdStateProvider);
@@ -252,7 +253,10 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                                   _continuousScrollController,
                               scrollDirection: _scrollDirection,
                               sequence: (curl) => _sequence.build(
-                                layoutRevision: readerMode,
+                                layoutRevision: (
+                                  readerMode,
+                                  _sequence.marginGlitch,
+                                ),
                                 paged: !readerMode.isContinuous,
                                 spread: isDoublePageActive,
                                 curl: curl,

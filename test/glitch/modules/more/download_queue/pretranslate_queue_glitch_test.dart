@@ -97,6 +97,28 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final code in ['guardrail', 'refusal']) {
+    test('legacy $code keeps its reason without partial diagnostics', () {
+      final message =
+          'Apple Intelligence: $code {mode: plain, stage: generate}';
+      expect(permanentTranslationFailureGlitch(message), isTrue);
+      final progress = (
+        state: DownloadTranslateStateGlitch.failed,
+        done: 1,
+        total: 2,
+        error: downloadTranslateReasonGlitch(message),
+      );
+      expect(progress.error, 'Apple Intelligence: $code');
+      expect(
+        pretranslateStatusTextGlitch(progress, ko: true),
+        contains(code == 'guardrail' ? '안전 제한' : '번역을 거부'),
+      );
+      expect(
+        pretranslateStatusTextGlitch(progress, ko: false),
+        contains(code == 'guardrail' ? 'safety limits' : 'declined'),
+      );
+    });
+  }
   test('each state has its own queue label', () {
     DownloadTranslateProgressGlitch at(
       DownloadTranslateStateGlitch state, {

@@ -32,12 +32,28 @@ import 'package:mangayomi/l10n/l10n_delegates.dart';
 import 'package:mangayomi/main.dart' as app;
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
+import 'package:mangayomi/modules/novel/novel_reader_controller_provider.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+class _CountingController extends NovelReaderController {
+  final history = <int>[];
+  bool failNext = false;
+
+  @override
+  Future<void> setHistoryUpdate({int elapsedSeconds = 0}) async {
+    history.add(elapsedSeconds);
+    if (failNext) {
+      failNext = false;
+      throw StateError('synthetic write failure');
+    }
+    await super.setHistoryUpdate(elapsedSeconds: elapsedSeconds);
+  }
+}
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -231,6 +247,9 @@ void main() {
           addTearDown(router.dispose);
           return ProviderScope(
             overrides: [
+              novelReaderControllerProvider.overrideWith2(
+                (_) => _CountingController(),
+              ),
               getHtmlContentProvider.overrideWith(
                 (ref, chapter) async => (html, null),
               ),
@@ -328,7 +347,16 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
         check(0.6);
+        await drainWrites();
+        final first =
+            (firstState as dynamic).readerController as _CountingController;
+        first.history.clear();
         await close();
+        expect(
+          first.history.length,
+          1,
+          reason: 'successful pop and dispose share one history write',
+        );
         expect(
           double.parse(db.chapters.getSync(id)!.lastPageRead!),
           closeTo(0.6, 0.09),
@@ -344,9 +372,17 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
         check(0.35);
-        await close();
+        await drainWrites();
+        final dynamic replaced = tester.state(find.byType(NovelWebView));
+        final controller = replaced.readerController as _CountingController;
+        controller.history.clear();
         await tester.pumpWidget(const SizedBox());
         await settle();
+        expect(
+          controller.history.length,
+          1,
+          reason: 'forced disposal still saves history',
+        );
         await tester.runAsync(() async {
           await db.close();
           db = await StorageProvider().initDB(directory.path);
@@ -372,7 +408,12 @@ void main() {
           reason: 'actual swipe updates body progress',
         );
         check(after);
+        final retry = moving.readerController as _CountingController;
+        retry.history.clear();
+        retry.failNext = true;
         await close();
+        expect(retry.history, hasLength(2));
+        expect(retry.history.first, retry.history.last);
         await open();
         check(after);
         tester.widget<Slider>(slider()).onChanged!(1);
@@ -515,7 +556,10 @@ void main() {
             return image;
           });
           final ready = Completer<ImageInfo>();
-          final provider = novelRemoteImageProviderGlitch(imageUrl, {})!;
+          final provider = ResizeImage(
+            novelRemoteImageProviderGlitch(imageUrl, {})!,
+            width: 390,
+          );
           final imageKey = await provider.obtainKey(ImageConfiguration.empty);
           ImageStreamCompleter loadImage() {
             final result = ready.future.then((image) => image.clone());

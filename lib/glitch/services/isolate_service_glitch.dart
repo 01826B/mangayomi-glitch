@@ -53,6 +53,8 @@ class GlitchRequestCancelled implements Exception {
 }
 
 class GlitchRequestCancellation {
+  GlitchRequestCancellation({this.interruptRunning = false});
+  final bool interruptRunning;
   bool _cancelled = false;
   final _listeners = <void Function()>{};
 

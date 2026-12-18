@@ -57,8 +57,12 @@ Future<int> _heldRemoteDownload(
   File('${request.$1}.started').writeAsStringSync('1');
   var stop = false;
   unawaited(cancelled.then((_) => stop = true));
-  while (File('${request.$1}.hold').existsSync()) {
-    if (stop) return 0;
+  final hold = File('${request.$1}.hold');
+  while (hold.existsSync()) {
+    if (stop) {
+      hold.deleteSync();
+      return 0;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   if (stop) return 0;
@@ -272,6 +276,9 @@ void main() {
       );
       cancelled = true;
       await assertion;
+      await _until(
+        () => files.every((f) => !File('${f.path}.hold').existsSync()),
+      );
       expect(progress, isEmpty);
       expect(files.every((f) => f.existsSync()), isTrue);
       expect(
@@ -348,6 +355,9 @@ void main() {
         );
         File('${files.first.path}.hold').deleteSync();
         await assertion;
+        await _until(
+          () => files.every((f) => !File('${f.path}.hold').existsSync()),
+        );
         expect(files.skip(1).every((f) => f.existsSync()), isTrue);
         expect(
           pages.listSync().any((f) => f.path.endsWith('.upscale-part')),

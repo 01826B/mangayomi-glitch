@@ -3,7 +3,7 @@ part of '../../../modules/novel/novel_reader_view.dart';
 
 extension _NovelReaderViewGlitch on _NovelWebViewState {
   void _disposeGlitch() {
-    _saveNovelProgressGlitch();
+    _saveNovelProgressGlitch(disposing: true);
     _sequenceGlitch.dispose();
     _remoteProgress.dispose();
     _sequenceSubscriptionGlitch?.close();

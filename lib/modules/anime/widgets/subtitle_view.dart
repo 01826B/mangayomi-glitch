@@ -69,6 +69,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.controller.externalDisplayGlitch) return const SizedBox.shrink(); // GLITCH
     subtitle = widget.controller.player.state.subtitle;
     style = widget.configuration.style;
     textAlign = widget.configuration.textAlign;

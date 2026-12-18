@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/page_translate_overlay_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/translate_status_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/unfolded_margin_glitch.dart';
 import 'package:mangayomi/glitch/repositories/page_translation_cache_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
 import 'package:mangayomi/models/settings.dart';
@@ -63,7 +64,8 @@ void main() {
     testWidgets(
       '$mode translates visible pages without cache items taking the queue',
       (tester) async {
-        tester.view.physicalSize = const Size(400, 600);
+        final margin = mode == ReaderMode.verticalContinuous ? 50 : 0;
+        tester.view.physicalSize = Size(margin == 0 ? 400 : 800, 600);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -157,16 +159,19 @@ void main() {
                     physics: const ClampingScrollPhysics(),
                     children: [
                       for (final (i, page) in pages.indexed)
-                        WebtoonItem(
-                          unit: [page],
-                          index: i,
-                          spread: false,
-                          horizontal: false,
-                          gap: false,
-                          backgroundColor: BackgroundColor.black,
-                          onLongPressData: (_) {},
-                          onFailedToLoadImage: (_, _) {},
-                          onImageLoaded: (_, _, _) {},
+                        unfoldedPageGlitch(
+                          margin,
+                          WebtoonItem(
+                            unit: [page],
+                            index: i,
+                            spread: false,
+                            horizontal: false,
+                            gap: false,
+                            backgroundColor: BackgroundColor.black,
+                            onLongPressData: (_) {},
+                            onFailedToLoadImage: (_, _) {},
+                            onImageLoaded: (_, _, _) {},
+                          ),
                         ),
                     ],
                   ),
@@ -238,6 +243,22 @@ void main() {
             enabled ? findsOneWidget : findsNothing,
           );
           expect(recognized, [0, 1, 2, 1]);
+        }
+        if (margin > 0) {
+          final overlay = find.byType(PageTranslateOverlayGlitch).first;
+          final image = find.byType(RawImage).first;
+          expect(
+            tester.getRect(overlay),
+            const Rect.fromLTWH(200, 0, 400, 900),
+          );
+          expect(tester.getRect(image), tester.getRect(overlay));
+          const center = Offset(400, 300);
+          await tester.tapAt(center);
+          await tester.pump(const Duration(milliseconds: 80));
+          await tester.tapAt(center);
+          await settle();
+          expect(tester.getRect(overlay).width, greaterThan(400));
+          expect(tester.getRect(image), tester.getRect(overlay));
         }
         await closeToastsGlitch(tester);
         await tester.pumpWidget(const SizedBox());

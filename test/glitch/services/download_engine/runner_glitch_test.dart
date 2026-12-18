@@ -109,7 +109,7 @@ void main() {
         ),
         hls: false,
       ),
-      novel: (chapter) => novelHold?.future ?? Future.value('<p>text</p>'),
+      novel: (chapter, run) => novelHold?.future ?? Future.value('<p>text</p>'),
       headers: (manga) => {
         'Referer': transport == null ? 'r' : 'r/${manga.sourceId}',
       },

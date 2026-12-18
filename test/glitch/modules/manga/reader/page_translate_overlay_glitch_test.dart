@@ -233,7 +233,10 @@ void main() {
     tester,
   ) async {
     final container = ProviderContainer(
-      overrides: [pageTranslateProviderGlitch.overrideWith(_NovaSetting.new)],
+      overrides: [
+        pageTranslateSupportedProviderGlitch.overrideWith((_) async => true),
+        pageTranslateProviderGlitch.overrideWith(_NovaSetting.new),
+      ],
     );
     addTearDown(container.dispose);
     await container.read(pageTranslateProviderGlitch.future);

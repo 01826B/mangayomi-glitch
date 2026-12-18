@@ -157,7 +157,11 @@ class _WorkerGlitch {
     }
   }
 
-  Future<dynamic> run(Map<String, dynamic> message, Duration timeout) async {
+  Future<dynamic> run(
+    Map<String, dynamic> message,
+    Duration timeout,
+    GlitchRequestCancellation? interrupt,
+  ) async {
     final replies = ReceivePort();
     final result = response = Completer<dynamic>();
     final sub = replies.listen((value) {
@@ -172,10 +176,16 @@ class _WorkerGlitch {
         result.completeError(StateError('Invalid isolate response: $value'));
       }
     });
+    final detach = interrupt?.listen(() {
+      if (!result.isCompleted) {
+        result.completeError(_GlitchWorkerStopped('download interrupted'));
+      }
+    });
     try {
       port!.send({...message, 'responsePort': replies.sendPort});
       return await result.future.timeout(timeout);
     } finally {
+      detach?.call();
       response = null;
       await sub.cancel();
       replies.close();
@@ -204,6 +214,7 @@ class _RequestGlitch {
   final Map<String, dynamic> message;
   final GlitchRequestPriority priority;
   final result = Completer<dynamic>();
+  GlitchRequestCancellation? interrupt;
   void Function()? detach;
   bool started = false;
   _RequestGlitch(this.message, this.priority);
@@ -367,6 +378,7 @@ class GetIsolateServiceGlitch extends GetIsolateService {
       'webviewBridgeToken': webviewBridgeToken,
       'exitGlitch': ?exit,
     }, glitchEffectivePriority(priority, serviceType));
+    if (cancellation?.interruptRunning == true) job.interrupt = cancellation;
     _queue.add(job);
     job.detach = cancellation?.listen(() {
       if (!job.started && _queue.remove(job)) {
@@ -434,7 +446,12 @@ class GetIsolateServiceGlitch extends GetIsolateService {
       }
       job.message['cfPort'] = cfPort;
       job.message['webviewBridgeToken'] = webviewBridgeToken;
-      final value = await worker.run(job.message, requestTimeout);
+      job.interrupt?.throwIfCancelled();
+      final value = await worker.run(
+        job.message,
+        requestTimeout,
+        job.interrupt,
+      );
       if (!job.result.isCompleted) job.result.complete(value);
     } catch (error, stack) {
       if (error is TimeoutException || error is _GlitchWorkerStopped) {

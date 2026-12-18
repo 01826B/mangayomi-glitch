@@ -265,7 +265,8 @@ class _PageTranslateOverlayGlitchState
       cancellation.throwIfCancelled();
       if (mounted && widget.data == data && _requested == key) _crop = cropRect;
       final pair = '$source|$target';
-      if (platformTranslate && !_prepared.containsKey(pair)) {
+      final prepare = platformTranslate && Platform.isAndroid;
+      if (prepare && !_prepared.containsKey(pair)) {
         final dismiss = botToast(
           ko ? '번역 모델 준비 중' : 'Preparing translation model',
           second: 600,
@@ -283,7 +284,7 @@ class _PageTranslateOverlayGlitchState
           if (error is! GlitchRequestCancelled) _prepared.remove(pair);
           rethrow;
         }
-      } else if (platformTranslate) {
+      } else if (prepare) {
         await _prepared[pair];
       }
       cancellation.throwIfCancelled();

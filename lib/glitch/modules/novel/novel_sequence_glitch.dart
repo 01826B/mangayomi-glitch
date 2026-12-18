@@ -25,6 +25,7 @@ class _NovelReaderSessionStateGlitch
 
 class _NovelSequenceEntryGlitch extends ReaderEntry {
   _NovelSequenceEntryGlitch(super.chapter);
+  final illustrations = NovelIllustrationsGlitch();
   final pagination = NovelPaginationControllerGlitch();
   final index = _NovelTtsIndexGlitch();
   (String, EpubNovel?)? content;
@@ -39,7 +40,7 @@ class _NovelSequenceEntryGlitch extends ReaderEntry {
   void dispose() {
     generation++;
     pagination.dispose();
-    releaseReaderImagesGlitch(chapter);
+    illustrations.dispose();
     content = null;
     parts = null;
     pages = null;

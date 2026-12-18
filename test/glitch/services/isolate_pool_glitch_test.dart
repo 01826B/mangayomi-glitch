@@ -187,6 +187,29 @@ void main() {
   );
 
   test(
+    'an interrupted download frees its worker for the next request',
+    () async {
+      final p = pool(timeout: 3000);
+      addTearDown(p.stop);
+      final first = await get(p, 'first');
+      final cancel = GlitchRequestCancellation(interruptRunning: true);
+      final request = get(
+        p,
+        'delay:2000',
+        cancel: cancel,
+        method: 'getHtmlContent',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      cancel.cancel();
+      await expectLater(
+        request.timeout(const Duration(seconds: 1)),
+        throwsA(isNot(isA<TimeoutException>())),
+      );
+      expect((await get(p, 'next'))['worker'], isNot(first['worker']));
+    },
+  );
+
+  test(
     'cancelling an active request preserves the operation and the worker',
     () async {
       final p = pool();

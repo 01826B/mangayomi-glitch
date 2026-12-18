@@ -138,6 +138,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
 
   final entries = <int, E>{};
   List<ReaderItem> items = [];
+  var _byChapterGlitch = <int, List<ReaderItem>>{}; // GLITCH
   List<Chapter> chapters = [];
   final keys = <ReaderItem, GlobalKey>{};
   final _strips = <int, _Strip>{};
@@ -221,10 +222,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
           (after.any((e) => e.up) || (before.isEmpty && after.isNotEmpty));
   });
 
-  List<ReaderItem> _own(int id) => [
-    for (final item in items)
-      if (item.chapter == id) item,
-  ];
+  List<ReaderItem> _own(int id) => _byChapterGlitch[id] ?? const []; // GLITCH
 
   void _reach(E entry) {
     if (entry.reached) return;
@@ -241,7 +239,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     if (!initialized || restoring || entries.values.every((e) => e.reached)) {
       return;
     }
-    final own = geometry?.own(active) ?? _own(active); // GLITCH
+    final own = _own(active); // GLITCH
     final first = own.indexWhere((i) => i.kind == ReaderItemKind.page);
     if (first < 0) return;
     final end =
@@ -270,8 +268,8 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   }
 
   /// Extents of a chapter's items as its list has them; a list that is new or changed starts from estimates.
-  List<double> _extents(E entry, [List<ReaderItem>? items]) { // GLITCH
-    final own = items ?? _own(entry.chapter.id!); // GLITCH
+  List<double> _extents(E entry) { // GLITCH
+    final own = _own(entry.chapter.id!); // GLITCH
     final list = _strips[entry.chapter.id]?.list;
     final known =
         list != null && list.isAttached && list.numberOfItems == own.length;
@@ -327,8 +325,9 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   }
 
   /// Where a chapter's pages start in scroll pixels, and how long they are.
-  (double, double)? span(int id) {
-    final tops = _tops(id);
+  (double, double)? span(int id) => _span(id, null); // GLITCH
+  (double, double)? _span(int id, _ScrollGeometryGlitch<E>? geometry) { // GLITCH
+    final tops = geometry?.tops(id) ?? _tops(id); // GLITCH
     final own = _own(id);
     final first = own.indexWhere((i) => i.kind == ReaderItemKind.page);
     final last = own.lastIndexWhere((i) => i.kind == ReaderItemKind.page);
@@ -359,7 +358,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     ReaderAnchor? anchor;
     final offset = scroll.offset;
     for (final entry in _ordered) {
-      final own = geometry?.own(entry.chapter.id!) ?? _own(entry.chapter.id!); // GLITCH
+      final own = _own(entry.chapter.id!); // GLITCH
       final tops = own.isEmpty ? null : geometry?.tops(entry.chapter.id!) ?? _tops(entry.chapter.id!); // GLITCH
       if (tops == null) continue;
       ReaderAnchor inside(int at) => ReaderAnchor(
@@ -479,6 +478,7 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
           final pending = _pendingAnchor;
           _pendingAnchor = null;
           restoreAfterBuild(pending);
+          WidgetsBinding.instance.ensureVisualUpdate(); // GLITCH
           return;
         }
         if (destination == arrived) destination = null;
@@ -627,13 +627,14 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
         items.isEmpty) {
       return;
     }
+    var geometry = continuous ? _ScrollGeometryGlitch(this) : null; // GLITCH
     var item = page == null
-        ? capture()?.item
+        ? (continuous ? _under(geometry) : capture())?.item // GLITCH
         : page >= 0 && page < items.length
         ? items[page]
         : null;
     if (item == null) return;
-    _approach();
+    _approach(geometry); // GLITCH
     if (item.kind != ReaderItemKind.page) {
       // Reached in one move, what follows the chapter being read stands for its last page, and the first item of all
       // for the start of its chapter: the one before it can then join.
@@ -659,11 +660,12 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
       if (turning) return;
       forward = order(item.chapter) > order(active);
       activate(entry!);
+      geometry = null; // GLITCH
       rebuild();
     }
     double progress;
     if (continuous) {
-      final span = scroll.hasClients ? this.span(active) : null;
+      final span = scroll.hasClients ? _span(active, geometry) : null; // GLITCH
       if (span == null) return;
       progress = ((scroll.offset - span.$1) / max(1.0, span.$2 - extent)).clamp(
         0,
@@ -839,10 +841,15 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     final at = order(active);
     final old = items;
     final next = <ReaderItem>[];
+    final grouped = <int, List<ReaderItem>>{}; // GLITCH
     for (final entry in _ordered) {
       final id = entry.chapter.id!;
-      void add(ReaderItemKind kind, [int part = 0]) =>
-          next.add((chapter: id, kind: kind, part: part));
+      final own = grouped[id] = <ReaderItem>[]; // GLITCH
+      void add(ReaderItemKind kind, [int part = 0]) {
+        final item = (chapter: id, kind: kind, part: part);
+        next.add(item);
+        own.add(item);
+      }
       if (!entry.confirmed &&
           order(id) > at &&
           (entry.blocked ??= missingBefore(entry))) {
@@ -860,11 +867,10 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
       }
     }
     items = next;
+    final previous = _byChapterGlitch; // GLITCH
+    _byChapterGlitch = grouped;
     for (final id in entries.keys) {
-      final before = [
-        for (final item in old)
-          if (item.chapter == id) item,
-      ];
+      final before = previous[id] ?? const [];
       if (before.isNotEmpty && !_same(before, _own(id))) relaid(entries[id]!);
     }
     if (_same(old, items)) return;

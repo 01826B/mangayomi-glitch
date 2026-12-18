@@ -26,8 +26,8 @@ class DownloadFetchGlitch {
   final Duration Function(int attempt, {Duration? retryAfter}) pause;
 
   Future<Uint8List> bytes(String url, Map<String, String>? headers) =>
-      _retry(() async {
-        final response = await _send(url, headers);
+      _retry((abort) async {
+        final response = await _send(url, headers, abort);
         _status(response);
         final body = BytesBuilder(copy: false);
         await _pipe(response.stream, (chunk) {
@@ -42,13 +42,14 @@ class DownloadFetchGlitch {
     Map<String, String>? headers,
     File target, {
     void Function(int received, int? total)? onBytes,
-  }) => _retry(() => _file(url, headers, target, onBytes));
+  }) => _retry((abort) => _file(url, headers, target, onBytes, abort));
 
   Future<void> _file(
     String url,
     Map<String, String>? headers,
     File target,
     void Function(int received, int? total)? onBytes,
+    Future<void> abort,
   ) async {
     final part = File('${target.path}.part');
     final meta = File('${part.path}.meta-glitch');
@@ -62,7 +63,7 @@ class DownloadFetchGlitch {
       ...?headers,
       if (offset > 0) 'Range': 'bytes=$offset-',
       if (offset > 0) 'If-Range': validator!,
-    });
+    }, abort);
     if (offset > 0 && response.statusCode == 416) {
       await _drain(response);
       _remove(part);
@@ -70,6 +71,7 @@ class DownloadFetchGlitch {
       throw const HttpException('Range not satisfiable');
     }
     _status(response);
+    if (cancelled()) throw const DownloadCancelledGlitch();
     var total = response.contentLength;
     if (response.statusCode == 206) {
       total = _rangeTotal(response, offset);
@@ -88,6 +90,7 @@ class DownloadFetchGlitch {
     }
     final fresh = response.headers['etag'] ?? response.headers['last-modified'];
     await target.parent.create(recursive: true);
+    if (cancelled()) throw const DownloadCancelledGlitch();
     if (fresh != null && !fresh.startsWith('W/')) {
       meta.writeAsStringSync(jsonEncode({'url': url, 'validator': fresh}));
     } else {
@@ -113,11 +116,20 @@ class DownloadFetchGlitch {
     _remove(meta);
   }
 
-  Future<T> _retry<T>(Future<T> Function() body) async {
+  Future<T> _retry<T>(Future<T> Function(Future<void>) body) async {
     for (var attempt = 1; ; attempt++) {
       if (cancelled()) throw const DownloadCancelledGlitch();
       try {
-        return await body();
+        final abort = Completer<void>();
+        final remove = onCancel(abort.complete);
+        try {
+          return await body(abort.future);
+        } catch (_) {
+          if (!abort.isCompleted) abort.complete();
+          rethrow;
+        } finally {
+          remove();
+        }
       } on DownloadFaultGlitch {
         rethrow;
       } catch (error) {
@@ -143,8 +155,13 @@ class DownloadFetchGlitch {
     return done.future.whenComplete(remove);
   }
 
-  Future<StreamedResponse> _send(String url, Map<String, String>? headers) {
-    final request = Request('GET', Uri.parse(url))
+  Future<StreamedResponse> _send(
+    String url,
+    Map<String, String>? headers,
+    Future<void> abort,
+  ) {
+    if (cancelled()) throw const DownloadCancelledGlitch();
+    final request = AbortableRequest('GET', Uri.parse(url), abortTrigger: abort)
       ..headers.addAll({...?headers});
     return client.send(request).timeout(stall);
   }
@@ -177,6 +194,7 @@ class DownloadFetchGlitch {
     final done = Completer<void>();
     late final StreamSubscription<List<int>> subscription;
     Timer? timer;
+    Future<void>? writing;
     void fail(Object error, [StackTrace? stack]) {
       unawaited(subscription.cancel());
       if (!done.isCompleted) done.completeError(error, stack);
@@ -193,7 +211,8 @@ class DownloadFetchGlitch {
         try {
           final pending = add(chunk);
           if (pending != null) {
-            subscription.pause(pending.catchError(fail));
+            writing = pending.catchError(fail);
+            subscription.pause(writing);
           }
         } catch (error, stack) {
           fail(error, stack);
@@ -210,6 +229,7 @@ class DownloadFetchGlitch {
     return done.future.whenComplete(() {
       timer?.cancel();
       remove();
+      return writing ?? Future<void>.value();
     });
   }
 
