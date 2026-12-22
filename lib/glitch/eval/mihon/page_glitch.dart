@@ -120,7 +120,6 @@ class MihonPageGlitch extends PageUrl {
   }
 }
 
-/// How many requests the extension's own client lets start within how long.
 Future<List<(int, Duration)>> mihonPaceGlitch(Source source, Uri url) async {
   final rules = await MihonRuntimeGlitch().call(source, {
     'method': 'requestPace',

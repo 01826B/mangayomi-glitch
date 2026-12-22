@@ -11,6 +11,8 @@ const ENUM: &str = "Lkotlinx/serialization/internal/EnumSerializer;";
 const ARRAY: &str = "Lkotlinx/serialization/internal/ArrayListSerializer;";
 const OBJECT_ARRAY: &str = "Lkotlinx/serialization/internal/ReferenceArraySerializer;";
 const MAP: &str = "Lkotlinx/serialization/internal/LinkedHashMapSerializer;";
+const PAIR: &str = "Lkotlinx/serialization/internal/PairSerializer;";
+const TRIPLE: &str = "Lkotlinx/serialization/internal/TripleSerializer;";
 const STRING: &str = "Lkotlinx/serialization/internal/StringSerializer;";
 const LONG: &str = "Lkotlinx/serialization/internal/LongSerializer;";
 const DOUBLE: &str = "Lkotlinx/serialization/internal/DoubleSerializer;";
@@ -20,14 +22,40 @@ const BOOL: &str = "Lkotlinx/serialization/internal/BooleanSerializer;";
 const TRANSFORM: &str = "Lkotlinx/serialization/json/JsonTransformingSerializer;";
 const JSON: &str = "Lkotlinx/serialization/json/Json;";
 const ENCODER: &str = "Lkotlinx/serialization/encoding/CompositeEncoder;";
+const PARTS: [(&str, &str); 3] = [
+    ("first", "getFirst"),
+    ("second", "getSecond"),
+    ("third", "getThird"),
+];
 const DECODER: &str = "Lkotlinx/serialization/encoding/CompositeDecoder;";
+
+struct Count(usize);
+impl std::io::Write for Count {
+    fn write(&mut self, part: &[u8]) -> std::io::Result<usize> {
+        self.0 += part.len();
+        Ok(part.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+fn json_len(value: &Value) -> usize {
+    let mut count = Count(0);
+    serde_json::to_writer(&mut count, value).expect("JSON value");
+    count.0
+}
+
+/// The decoder also reads a quoted true or false.
+fn flag(data: &Value) -> Option<bool> {
+    data.as_bool().or_else(|| data.as_str()?.parse().ok())
+}
 
 impl Vm<'_> {
     pub(crate) fn copy_json(&mut self, value: &V) -> Result<Value> {
         let data = self.serial.get(&value.index()?).context("JSON element")?;
         self.bytes = self
             .bytes
-            .checked_sub(data.to_string().len())
+            .checked_sub(json_len(data))
             .context("JSON size")?;
         Ok(data.clone())
     }
@@ -36,10 +64,7 @@ impl Vm<'_> {
     }
     fn json_node(&mut self, item: Value, depth: usize) -> Result<V> {
         ensure!(depth < 32, "JSON array depth");
-        self.bytes = self
-            .bytes
-            .checked_sub(item.to_string().len())
-            .context("JSON budget")?;
+        self.spend(json_len(&item), "JSON budget")?;
         if item.is_null() {
             if let Some(null) = self.cache.get("json:null") {
                 return Ok(null.clone());
@@ -76,8 +101,7 @@ impl Vm<'_> {
             .text()?
             .into())
     }
-    /// Decodes a list one element at a time: the text and the finished rows are
-    /// all that is in memory, never a tree of the whole answer.
+    /// One element at a time: only the text and the finished rows are in memory, never a tree of the whole answer.
     fn decode_text(&mut self, codec: &V, text: &str, depth: usize, config: &V) -> Result<V> {
         let ty = self.get(codec)?.class.clone();
         let rows = text.trim_ascii_start().strip_prefix('[');
@@ -89,12 +113,18 @@ impl Vm<'_> {
         let inner = codecs.last().context("missing serializer")?.clone();
         rest = rest.trim_ascii_start();
         if let Some(end) = rest.strip_prefix(']') {
-            ensure!(end.trim_ascii().is_empty(), "trailing characters");
+            ensure!(
+                end.trim_ascii().is_empty(),
+                GuestException::bad_json("trailing characters")
+            );
             return Ok(list);
         }
         loop {
             let mut one = serde_json::Deserializer::from_str(rest).into_iter::<&RawValue>();
-            let item = one.next().context("unfinished JSON array")??;
+            let item = one
+                .next()
+                .context(GuestException::bad_json("unfinished JSON array"))?
+                .map_err(GuestException::bad_json)?;
             rest = rest[one.byte_offset()..].trim_ascii_start();
             ensure!(self.get(&list)?.items.len() < self.room(4096), "array size");
             let row = self.decode_json(&inner, Self::parse_json(item.get())?, depth + 1, config)?;
@@ -102,22 +132,24 @@ impl Vm<'_> {
             if let Some(more) = rest.strip_prefix(',') {
                 rest = more;
             } else {
-                let end = rest.strip_prefix(']').context("unfinished JSON array")?;
-                ensure!(end.trim_ascii().is_empty(), "trailing characters");
+                let end = rest
+                    .strip_prefix(']')
+                    .context(GuestException::bad_json("unfinished JSON array"))?;
+                ensure!(
+                    end.trim_ascii().is_empty(),
+                    GuestException::bad_json("trailing characters")
+                );
                 return Ok(list);
             }
         }
     }
     fn decode_json(&mut self, codec: &V, data: Value, depth: usize, config: &V) -> Result<V> {
-        ensure!(depth < 32, "serializer depth");
-        self.steps = self.steps.checked_sub(1).context("instruction limit")?;
+        ensure!(depth < crate::vm::DEPTH, "serializer depth");
+        self.tick(1, "instruction limit")?;
         let ty = self.get(codec)?.class.clone();
         if self.dex.derives(&ty, TRANSFORM) {
             let inner = self
-                .get(codec)?
-                .fields
-                .get("serializer")
-                .context("transform serializer")?
+                .field(codec, "serializer", "transform serializer")?
                 .clone();
             let element = self.json_element(data)?;
             let transformed =
@@ -153,10 +185,8 @@ impl Vm<'_> {
                     .as_str()
                     .context("missing class discriminator")?;
                 for codec in self.copy_items(codec)? {
-                    let (unit, f) = self
-                        .dex
-                        .find(&self.get(&codec)?.class, "getDescriptor")?
-                        .context("missing serializer descriptor")?;
+                    let (unit, f) =
+                        self.method(&codec, "getDescriptor", "missing serializer descriptor")?;
                     let descriptor =
                         self.execute(unit, f, std::slice::from_ref(&codec), depth + 1)?;
                     if self.get(&descriptor)?.fields.get("serialName") == Some(&S(name.into())) {
@@ -164,12 +194,7 @@ impl Vm<'_> {
                     }
                 }
                 if let Some(module) = self.get(config)?.fields.get("module").cloned() {
-                    let base = self
-                        .get(codec)?
-                        .fields
-                        .get("base")
-                        .context("sealed type")?
-                        .clone();
+                    let base = self.field(codec, "base", "sealed type")?.clone();
                     for registration in self.copy_items(&module)? {
                         if self.get(&registration)?.fields.get("base") != Some(&base) {
                             continue;
@@ -178,10 +203,8 @@ impl Vm<'_> {
                         else {
                             continue;
                         };
-                        let (unit, method) = self
-                            .dex
-                            .find(&self.get(&block)?.class, "invoke")?
-                            .context("default deserializer")?;
+                        let (unit, method) =
+                            self.method(&block, "invoke", "default deserializer")?;
                         let fallback =
                             self.execute(unit, method, &[block, S(name.into())], depth + 1)?;
                         if fallback != N(0) {
@@ -212,6 +235,20 @@ impl Vm<'_> {
                 depth + 1,
                 config,
             ),
+            PAIR | TRIPLE => {
+                let codecs = self.copy_items(codec)?;
+                let out = self.alloc(if &*ty == PAIR {
+                    "Lkotlin/Pair;"
+                } else {
+                    "Lkotlin/Triple;"
+                })?;
+                for (codec, (key, field)) in codecs.iter().zip(PARTS) {
+                    let part = data.get(key).context("missing tuple part")?.clone();
+                    let value = self.decode_json(codec, part, depth + 1, config)?;
+                    self.set(&out, field, value)?;
+                }
+                Ok(out)
+            }
             STRING => Ok(S(data.as_str().context("expected string")?.into())),
             FLOAT => {
                 let boxed = self.alloc("Ljava/lang/Float;")?;
@@ -232,7 +269,7 @@ impl Vm<'_> {
                 let n = if &*ty != BOOL {
                     data.as_i64().context("expected integer")?
                 } else {
-                    data.as_bool().context("expected bool")? as i64
+                    flag(&data).context("expected bool")? as i64
                 };
                 let boxed = self.alloc(if &*ty == LONG {
                     "Ljava/lang/Long;"
@@ -311,15 +348,12 @@ impl Vm<'_> {
     }
 
     fn encode_json(&mut self, codec: &V, value: &V, depth: usize, config: &V) -> Result<Value> {
-        ensure!(depth < 32, "serializer depth");
-        self.steps = self.steps.checked_sub(1).context("instruction limit")?;
+        ensure!(depth < crate::vm::DEPTH, "serializer depth");
+        self.tick(1, "instruction limit")?;
         let ty = self.get(codec)?.class.clone();
         if self.dex.derives(&ty, TRANSFORM) {
             let inner = self
-                .get(codec)?
-                .fields
-                .get("serializer")
-                .context("transform serializer")?
+                .field(codec, "serializer", "transform serializer")?
                 .clone();
             let data = self.encode_json(&inner, value, depth + 1, config)?;
             let element = self.json_element(data)?;
@@ -355,14 +389,21 @@ impl Vm<'_> {
                     .context("unknown enum value")?;
                 Ok(json!(entry[0].text()?))
             }
+            PAIR | TRIPLE => {
+                let codecs = self.copy_items(codec)?;
+                let mut out = serde_json::Map::new();
+                for (codec, (key, field)) in codecs.iter().zip(PARTS) {
+                    let part = self.field(value, field, "tuple part")?.clone();
+                    out.insert(
+                        key.into(),
+                        self.encode_json(codec, &part, depth + 1, config)?,
+                    );
+                }
+                Ok(Value::Object(out))
+            }
             STRING => Ok(json!(value.text()?)),
             INT | LONG | BOOL => {
-                let n = self
-                    .get(value)?
-                    .fields
-                    .get("value")
-                    .context("expected boxed value")?
-                    .num()?;
+                let n = self.field(value, "value", "expected boxed value")?.num()?;
                 Ok(if &*ty != BOOL {
                     json!(n)
                 } else {
@@ -383,6 +424,20 @@ impl Vm<'_> {
                 }
                 Ok(Value::Array(out))
             }
+            MAP => {
+                let [key, inner] = &self.copy_items(codec)?[..] else {
+                    bail!("map serializers");
+                };
+                let mut out = serde_json::Map::new();
+                for pair in self.map_pairs(value)?.chunks_exact(2) {
+                    let name = match self.encode_json(key, &pair[0], depth + 1, config)? {
+                        Value::String(text) => text,
+                        name => name.to_string(),
+                    };
+                    out.insert(name, self.encode_json(inner, &pair[1], depth + 1, config)?);
+                }
+                Ok(Value::Object(out))
+            }
             "Lkotlinx/serialization/json/JsonElementSerializer;"
             | "Lkotlinx/serialization/json/JsonObjectSerializer;"
             | "Lkotlinx/serialization/json/JsonArraySerializer;" => self
@@ -394,9 +449,8 @@ impl Vm<'_> {
                 let (unit, m) = self
                     .dex
                     .find(&ty, "serialize")?
-                    .context("missing serializer")?;
-                let encoder = self.alloc(ENCODER)?;
-                self.set(&encoder, "config", config.clone())?;
+                    .with_context(|| format!("missing serializer {ty}"))?;
+                let encoder = self.object(ENCODER, "config", config.clone())?;
                 self.serial.insert(encoder.index()?, json!({}));
                 self.execute(
                     unit,
@@ -426,12 +480,7 @@ impl Vm<'_> {
                     | "Ljava/lang/Byte;"
             ) =>
             {
-                json!(self
-                    .get(v)?
-                    .fields
-                    .get("value")
-                    .context("boxed number")?
-                    .num()?)
+                json!(self.field(v, "value", "boxed number")?.num()?)
             }
             _ => self
                 .serial
@@ -440,8 +489,7 @@ impl Vm<'_> {
                 .context("unsupported JSON value")?,
         })
     }
-    /// Which elements read as null when the JSON leaves them out: with
-    /// `explicitNulls = false`, those that may be null and have no default.
+    /// With `explicitNulls = false`, elements that may be null and have no default read as null when left out.
     // shortcut: looks at the first 64 elements; widen if a larger class
     // leaves a later one out.
     fn absent_as_null(&mut self, descriptor: &V, depth: usize) -> Result<u64> {
@@ -464,6 +512,39 @@ impl Vm<'_> {
         self.set(descriptor, "absentAsNull", N(bits as i64))?;
         Ok(bits)
     }
+    fn accept_other_names(&mut self, decoder: &V, descriptor: &V, depth: usize) -> Result<()> {
+        for i in 0..self.get(descriptor)?.items.len() {
+            let known = self
+                .get(descriptor)?
+                .fields
+                .get(format!("annotations{i}").as_str());
+            let Some(list) = known.cloned() else { continue };
+            for note in self.copy_items(&list)? {
+                let class = self.get(&note)?.class.clone();
+                if !self
+                    .dex
+                    .derives(&class, "Lkotlinx/serialization/json/JsonNames;")
+                {
+                    continue;
+                }
+                let (unit, method) = self.method(&note, "names", "missing JSON names")?;
+                let names = self.execute(unit, method, &[note], depth + 1)?;
+                let names = self.copy_items(&names)?;
+                let key = self.serial_key(descriptor, i as i64)?;
+                let Some(Value::Object(data)) = self.serial.get_mut(&decoder.index()?) else {
+                    continue;
+                };
+                for name in &names {
+                    if !data.contains_key(&key) {
+                        if let Some(value) = data.remove(name.text()?) {
+                            data.insert(key.clone(), value);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
     pub fn serialization(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {
         let value = match (&*m.class, &*m.name, args) {
             (
@@ -475,8 +556,7 @@ impl Vm<'_> {
                     !name.is_empty() && name.len() <= 512,
                     "invalid descriptor name"
                 );
-                let d = self.alloc(DESCRIPTOR)?;
-                self.set(&d, "serialName", S(name.clone()))?;
+                let d = self.object(DESCRIPTOR, "serialName", S(name.clone()))?;
                 self.set(&d, "kind", kind.clone())?;
                 d
             }
@@ -493,8 +573,7 @@ impl Vm<'_> {
                     self.get(parameters)?.items.is_empty(),
                     "descriptor type parameters"
                 );
-                let d = self.alloc(DESCRIPTOR)?;
-                self.set(&d, "serialName", S(name.clone()))?;
+                let d = self.object(DESCRIPTOR, "serialName", S(name.clone()))?;
                 let kind = self.alloc("Lkotlinx/serialization/descriptors/StructureKind$CLASS;")?;
                 self.set(&d, "kind", kind)?;
                 d
@@ -513,7 +592,7 @@ impl Vm<'_> {
                 S(text.into())
             }
             ("Lkotlinx/serialization/encoding/Encoder;", "encodeString", [r, S(text)]) => {
-                self.bytes = self.bytes.checked_sub(text.len()).context("JSON limit")?;
+                self.spend(text.len(), "JSON limit")?;
                 self.serial.insert(r.index()?, json!(&**text));
                 N(0)
             }
@@ -522,8 +601,7 @@ impl Vm<'_> {
                 "createAnnotatedEnumSerializer" | "createSimpleEnumSerializer",
                 [name, values, rest @ ..],
             ) => {
-                let codec = self.alloc(ENUM)?;
-                self.set(&codec, "serialName", name.clone())?;
+                let codec = self.object(ENUM, "serialName", name.clone())?;
                 let labels = if let Some(v @ R(_)) = rest.first() {
                     self.copy_items(v)?
                 } else {
@@ -568,10 +646,7 @@ impl Vm<'_> {
                     .get(&r.index()?)
                     .context("JSON value")?
                     .to_string();
-                self.bytes = self
-                    .bytes
-                    .checked_sub(text.len())
-                    .context("JSON output budget")?;
+                self.spend(text.len(), "JSON output budget")?;
                 S(text.into())
             }
             ("Lkotlinx/serialization/json/JsonElementKt;", "JsonPrimitive", [v]) => {
@@ -585,10 +660,7 @@ impl Vm<'_> {
             ("Lkotlinx/serialization/json/JsonElementBuildersKt;", "add", [r, v]) => {
                 let item = self.builder_value(v)?;
                 let room = self.room(4096);
-                self.bytes = self
-                    .bytes
-                    .checked_sub(item.to_string().len())
-                    .context("JSON budget")?;
+                self.spend(json_len(&item), "JSON budget")?;
                 let values = self
                     .serial
                     .get_mut(&r.index()?)
@@ -614,19 +686,13 @@ impl Vm<'_> {
                     };
                     let nested = self.alloc(kind)?;
                     self.serial.insert(nested.index()?, initial);
-                    let (unit, f) = self
-                        .dex
-                        .find(&self.get(v)?.class, "invoke")?
-                        .context("JSON builder lambda")?;
+                    let (unit, f) = self.method(v, "invoke", "JSON builder lambda")?;
                     self.execute(unit, f, &[v.clone(), nested.clone()], depth + 1)?;
                     self.serial
                         .remove(&nested.index()?)
                         .context("nested builder")?
                 };
-                self.bytes = self
-                    .bytes
-                    .checked_sub(key.len() + val.to_string().len())
-                    .context("JSON budget")?;
+                self.spend(key.len() + json_len(&val), "JSON budget")?;
                 let map = self
                     .serial
                     .get_mut(&r.index()?)
@@ -645,6 +711,7 @@ impl Vm<'_> {
             )?,
             (
                 "Lkotlinx/serialization/json/JsonBuilder;"
+                | "Lkotlinx/serialization/StringFormat;"
                 | JSON
                 | "Lkotlinx/serialization/json/Json$Default;",
                 "getSerializersModule",
@@ -706,10 +773,7 @@ impl Vm<'_> {
                 if let R(_) = base {
                     self.edit(&json)?.fields = self.get(base)?.fields.clone();
                 }
-                let (unit, method) = self
-                    .dex
-                    .find(&self.get(block)?.class, "invoke")?
-                    .context("missing Json configuration")?;
+                let (unit, method) = self.method(block, "invoke", "missing Json configuration")?;
                 self.execute(unit, method, &[block.clone(), json.clone()], depth + 1)?;
                 self.edit(&json)?.class = JSON.into();
                 json
@@ -735,8 +799,8 @@ impl Vm<'_> {
                 self.set(r, "serializer", codec.clone())?;
                 N(0)
             }
-            (ARRAY | MAP | OBJECT_ARRAY, "<init>", [r, codecs @ ..]) => {
-                ensure!((1..=2).contains(&codecs.len()), "bad serializer count");
+            (ARRAY | MAP | OBJECT_ARRAY | PAIR | TRIPLE, "<init>", [r, codecs @ ..]) => {
+                ensure!((1..=3).contains(&codecs.len()), "bad serializer count");
                 self.edit(r)?.items = codecs.to_vec();
                 N(0)
             }
@@ -744,11 +808,7 @@ impl Vm<'_> {
                 "Lkotlinx/serialization/builtins/BuiltinSerializersKt;",
                 "MapSerializer",
                 [key, value],
-            ) => {
-                let codec = self.alloc(MAP)?;
-                self.edit(&codec)?.items = vec![key.clone(), value.clone()];
-                codec
-            }
+            ) => self.collection(MAP, vec![key.clone(), value.clone()])?,
             (
                 "Lkotlinx/serialization/builtins/BuiltinSerializersKt;",
                 "serializer",
@@ -821,15 +881,10 @@ impl Vm<'_> {
             }
             (DESCRIPTOR, "getElementDescriptor", [r, N(index)]) => {
                 let owner = self
-                    .get(r)?
-                    .fields
-                    .get("serializer")
-                    .context("descriptor serializer")?
+                    .field(r, "serializer", "descriptor serializer")?
                     .clone();
-                let (unit, method) = self
-                    .dex
-                    .find(&self.get(&owner)?.class, "childSerializers")?
-                    .context("missing child serializers")?;
+                let (unit, method) =
+                    self.method(&owner, "childSerializers", "missing child serializers")?;
                 let children = self.execute(unit, method, &[owner], depth + 1)?;
                 let codec = self
                     .get(&children)?
@@ -852,7 +907,7 @@ impl Vm<'_> {
                 [json, codec, S(text)],
             )
             | (JSON, "decodeFromString", [json, codec, S(text)]) => {
-                self.bytes = self.bytes.checked_sub(text.len()).context("JSON size")?;
+                self.spend(text.len(), "JSON size")?;
                 self.decode_text(codec, text, depth + 1, json)?
             }
             (
@@ -871,10 +926,14 @@ impl Vm<'_> {
                     .clone();
                 self.decode_json(codec, data, depth + 1, json)?
             }
-            (JSON, "encodeToJsonElement" | "encodeToString", [config, codec, obj]) => {
+            (
+                JSON | "Lkotlinx/serialization/StringFormat;",
+                "encodeToJsonElement" | "encodeToString",
+                [config, codec, obj],
+            ) => {
                 let data = self.encode_json(codec, obj, depth + 1, config)?;
                 let text = data.to_string();
-                self.bytes = self.bytes.checked_sub(text.len()).context("JSON size")?;
+                self.spend(text.len(), "JSON size")?;
                 if &*m.name == "encodeToString" {
                     S(text.into())
                 } else {
@@ -889,7 +948,8 @@ impl Vm<'_> {
                 "beginStructure",
                 [r, descriptor],
             ) => {
-                let config = self.get(r)?.fields.get("config").context("json config")?;
+                self.accept_other_names(r, descriptor, depth)?;
+                let config = self.field(r, "config", "json config")?;
                 if let Some(strategy) = self
                     .get(config)?
                     .fields
@@ -897,10 +957,8 @@ impl Vm<'_> {
                     .cloned()
                     .filter(|s| *s != N(0))
                 {
-                    let (unit, method) = self
-                        .dex
-                        .find(&self.get(&strategy)?.class, "serialNameForJson")?
-                        .context("missing naming strategy")?;
+                    let (unit, method) =
+                        self.method(&strategy, "serialNameForJson", "missing naming strategy")?;
                     let names = self.copy_items(descriptor)?;
                     let mut seen = std::collections::HashSet::new();
                     let mut keys = Vec::with_capacity(names.len());
@@ -983,7 +1041,9 @@ impl Vm<'_> {
                     "decodeLongElement" | "decodeIntElement" => {
                         N(data.as_i64().context("expected integer")?)
                     }
-                    "decodeBooleanElement" => N(data.as_bool().context("expected boolean")? as i64),
+                    "decodeBooleanElement" => {
+                        N(flag(&data).with_context(|| format!("expected boolean {data}"))? as i64)
+                    }
                     "decodeStringElement" => S(data.as_str().context("expected string")?.into()),
                     "decodeNullableSerializableElement" if data.is_null() => N(0),
                     "decodeNullableSerializableElement" | "decodeSerializableElement" => self
@@ -991,12 +1051,7 @@ impl Vm<'_> {
                             rest.first().context("missing serializer")?,
                             data,
                             depth + 1,
-                            &self
-                                .get(r)?
-                                .fields
-                                .get("config")
-                                .context("json config")?
-                                .clone(),
+                            &self.field(r, "config", "json config")?.clone(),
                         )?,
                     _ => bail!("unsupported decoder {name}"),
                 }
@@ -1016,7 +1071,7 @@ impl Vm<'_> {
                     ("encodeBooleanElement", [N(n)]) => json!(*n != 0),
                     ("encodeIntElement", [N(n)]) | ("encodeLongElement", [N(n), _]) => json!(n),
                     ("encodeStringElement", [S(s)]) => {
-                        self.bytes = self.bytes.checked_sub(s.len()).context("JSON limit")?;
+                        self.spend(s.len(), "JSON limit")?;
                         json!(&**s)
                     }
                     ("encodeNullableSerializableElement", [_, N(0)]) => Value::Null,
@@ -1027,12 +1082,7 @@ impl Vm<'_> {
                         codec,
                         v,
                         depth + 1,
-                        &self
-                            .get(r)?
-                            .fields
-                            .get("config")
-                            .context("json config")?
-                            .clone(),
+                        &self.field(r, "config", "json config")?.clone(),
                     )?,
                     _ => bail!("unsupported encoder {name}"),
                 };
@@ -1043,4 +1093,12 @@ impl Vm<'_> {
         };
         Ok(Some(value))
     }
+}
+
+#[cfg(test)]
+#[test]
+fn the_json_budget_is_the_length_of_the_compact_text() {
+    let value = json!({"한글":"\"\\\n\u{1}😀","n":[1,-2.5,1e300,null,true,{"a":{}}],"":[]});
+    assert_eq!(json_len(&value), value.to_string().len());
+    assert_eq!(json_len(&Value::Null), 4);
 }

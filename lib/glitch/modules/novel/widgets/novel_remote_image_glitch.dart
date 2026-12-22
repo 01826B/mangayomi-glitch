@@ -159,31 +159,3 @@ Widget? novelRemoteImageGlitch(
   }
   return SizedBox(height: pageHeight, width: double.infinity, child: image);
 }
-
-class NovelImageScopeGlitch extends InheritedWidget {
-  const NovelImageScopeGlitch({
-    super.key,
-    required this.headers,
-    required super.child,
-  });
-
-  final Map<String, String> headers;
-
-  static Map<String, String>? of(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<NovelImageScopeGlitch>()
-      ?.headers;
-
-  @override
-  bool updateShouldNotify(NovelImageScopeGlitch oldWidget) =>
-      oldWidget.headers != headers;
-}
-
-Widget? novelScopedRemoteImageGlitch(
-  BuildContext context,
-  dom.Element element,
-) {
-  final headers = NovelImageScopeGlitch.of(context);
-  return headers == null
-      ? null
-      : novelRemoteImageGlitch(element, headers: headers);
-}

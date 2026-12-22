@@ -254,8 +254,7 @@ extension _BrowsePagingGlitch on _MangaHomeScreenState {
       _isLoading = false;
     });
     prepareListingGlitch(listingKeyGlitch, force: true);
-    // Let the widget subscribe to the new cancellation key before reading
-    // its auto-disposed future, even when a cached result completes at once.
+    // The widget subscribes to the new cancellation key before its auto-disposed future is read, even when a cached result completes at once.
     final request = listingCancellationGlitch;
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !identical(request, listingCancellationGlitch)) return;

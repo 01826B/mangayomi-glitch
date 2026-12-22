@@ -160,39 +160,4 @@ void main() {
             as Image;
     expect(flowing.fit, BoxFit.fitWidth);
   });
-
-  testWidgets('the shared widget draws remote images only inside a scope', (
-    tester,
-  ) async {
-    Widget? inside;
-    Widget? outside;
-    await tester.pumpWidget(
-      Column(
-        children: [
-          Builder(
-            builder: (context) {
-              outside = novelScopedRemoteImageGlitch(context, remote);
-              return const SizedBox();
-            },
-          ),
-          NovelImageScopeGlitch(
-            headers: const {'Authorization': 'Basic x'},
-            child: Builder(
-              builder: (context) {
-                inside = novelScopedRemoteImageGlitch(context, remote);
-                return const SizedBox();
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-    expect(outside, isNull);
-    expect(
-      (((inside as Padding).child as Image).image
-              as CustomExtendedNetworkImageProvider)
-          .headers,
-      {'Authorization': 'Basic x'},
-    );
-  });
 }

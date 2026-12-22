@@ -1,13 +1,11 @@
 import 'dart:async';
 
-/// No more than each count of requests starts within its period.
 class RequestPaceGlitch {
   RequestPaceGlitch(this.rules);
 
   final List<(int, Duration)> rules;
   final _starts = <Duration>[];
 
-  /// Books the next start and tells how long it is away.
   Duration reserve(Duration now) {
     var start = now;
     for (final (count, period) in rules) {
@@ -23,7 +21,7 @@ class RequestPaceGlitch {
 
 typedef PaceAskGlitch = Future<List<(int, Duration)>> Function(Uri url);
 
-/// The limits one extension declares, read once for each host.
+/// Read once for each host and first folder: extensions leave out covers or pages by their path.
 class SourcePaceGlitch {
   SourcePaceGlitch(this._ask);
 
@@ -33,11 +31,10 @@ class SourcePaceGlitch {
   static Future<void>? _turn;
 
   final PaceAskGlitch _ask;
-  final _hosts = <String, Future<RequestPaceGlitch?>>{};
+  final _places = <(String, String), Future<RequestPaceGlitch?>>{};
   final _paces = <String, RequestPaceGlitch>{};
 
-  /// Ties the limits to the header map itself, so nothing about them can
-  /// reach a site.
+  /// Tied to the header map itself, so nothing about the limits can reach a site.
   static Map<String, String> tie(
     Map<String, String> headers,
     Object key,
@@ -61,8 +58,7 @@ class SourcePaceGlitch {
     return to;
   }
 
-  /// One extension at a time: a wall of covers must not take the sessions the
-  /// reader needs.
+  /// One extension at a time: a wall of covers must not take the sessions the reader needs.
   Future<RequestPaceGlitch?> _read(Uri url) async {
     final last = _turn;
     final done = Completer<void>();
@@ -89,7 +85,8 @@ class SourcePaceGlitch {
   }
 
   Future<void> wait(Uri url) async {
-    final pace = await (_hosts[url.host] ??= _read(
+    final folder = url.pathSegments.length > 1 ? url.pathSegments.first : '';
+    final pace = await (_places[(url.host, folder)] ??= _read(
       url,
     )).timeout(const Duration(seconds: 5), onTimeout: () => null);
     final delay = pace?.reserve(_clock.elapsed) ?? Duration.zero;

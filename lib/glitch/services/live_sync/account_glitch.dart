@@ -1020,20 +1020,20 @@ class LiveSyncAccountGlitch extends Notifier<LiveSyncStateGlitch> {
               'linux',
             ].contains(device['name'])) {
           final name = await ref.read(liveSyncDeviceNameProviderGlitch.future);
-          await _authorized(
-            'devices/current',
-            method: 'PATCH',
-            body: {'name': name},
-          );
-          _set(
-            devices: [
-              for (final item in state.devices)
-                {...item, if (item['current'] == true) 'name': name},
-            ],
-          );
+          await _nameThisDevice(name);
         }
       }
     }
+  }
+
+  Future<void> _nameThisDevice(String name) async {
+    await _authorized('devices/current', method: 'PATCH', body: {'name': name});
+    _set(
+      devices: [
+        for (final item in state.devices)
+          {...item, if (item['current'] == true) 'name': name},
+      ],
+    );
   }
 
   Future<void> renameAccount(String username, String password) =>
@@ -1083,17 +1083,7 @@ class LiveSyncAccountGlitch extends Notifier<LiveSyncStateGlitch> {
       if (!_capabilities.contains('device_names')) {
         throw const LiveSyncErrorGlitch('device_names_unavailable');
       }
-      await _authorized(
-        'devices/current',
-        method: 'PATCH',
-        body: {'name': name},
-      );
-      _set(
-        devices: [
-          for (final item in state.devices)
-            {...item, if (item['current'] == true) 'name': name},
-        ],
-      );
+      await _nameThisDevice(name);
     }
     await ref.read(liveSyncDeviceNameProviderGlitch.notifier).save(name);
   }, needsSecrets: false);

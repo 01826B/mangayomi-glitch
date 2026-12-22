@@ -45,6 +45,23 @@ void main() {
     });
   });
 
+  test('covers left out of a limit do not free the pages', () async {
+    final asked = <String>[];
+    final pace = SourcePaceGlitch((url) async {
+      asked.add(url.path);
+      return url.path.startsWith('/covers/')
+          ? []
+          : [(1, const Duration(milliseconds: 200))];
+    });
+    await pace.wait(Uri.https('a', '/covers/1.png'));
+    await pace.wait(Uri.https('a', '/covers/2.png'));
+    final clock = Stopwatch()..start();
+    await pace.wait(Uri.https('a', '/media/1/1.png'));
+    await pace.wait(Uri.https('a', '/media/1/2.png'));
+    expect(clock.elapsedMilliseconds, greaterThanOrEqualTo(190));
+    expect(asked, ['/covers/1.png', '/media/1/1.png']);
+  });
+
   test('sources are asked one after another', () async {
     var active = 0, most = 0;
     Future<List<(int, Duration)>> ask(Uri url) async {

@@ -207,4 +207,42 @@ void main() {
       }
     },
   );
+
+  test('the Linux package stops when a library needs a newer glibc', () async {
+    final check = File('tool/package_linux_glitch.sh')
+        .readAsLinesSync()
+        .singleWhere((line) => line.contains('GLIBC_2'));
+    final directory = await Directory.systemTemp.createTemp('linux-glibc-');
+    try {
+      File('${directory.path}/app/a.so').createSync(recursive: true);
+      final objdump = File('${directory.path}/bin/objdump')
+        ..createSync(recursive: true);
+      Process.runSync('chmod', ['+x', objdump.path]);
+      Future<int> run(String version) async {
+        objdump.writeAsStringSync(
+          '#!/bin/sh\necho "0 DF *UND* ($version) x"\n',
+        );
+        final result = await Process.run(
+          'sh',
+          ['-euc', 'app=app\n$check\necho packaged'],
+          workingDirectory: directory.path,
+          environment: {
+            'PATH': '${directory.path}/bin:${Platform.environment['PATH']}',
+          },
+        );
+        expect(
+          result.stdout,
+          result.exitCode == 0
+              ? endsWith('packaged\n')
+              : isNot(contains('packaged')),
+        );
+        return result.exitCode;
+      }
+
+      expect(await run('GLIBC_2.39'), 0);
+      expect(await run('GLIBC_2.40'), 1);
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
 }

@@ -130,9 +130,17 @@ class MihonRuntimeGlitch {
       digest = (apk, sha256.convert(bytes).toString());
       _digests[source] = digest;
     }
-    final savedTitle = body['method'] == 'getDetailsManga'
-        ? storedMihonTitleGlitch(source, body['mangaData']['url'] as String)
+    final work = body['mangaData'];
+    String? stored({required bool favorite}) => work is Map
+        ? storedMihonTitleGlitch(
+            source,
+            work['url'] as String,
+            favorite: favorite,
+          )
         : null;
+    final saved = stored(favorite: true);
+    final savedTitle = body['method'] == 'getDetailsManga' ? saved : null;
+    final title = saved ?? stored(favorite: false);
     final approval = await jellyfinRequestApprovalGlitch(
       source,
       digest.$2,
@@ -143,6 +151,7 @@ class MihonRuntimeGlitch {
     await webviewAgentGlitch.load();
     final payload = jsonEncode({
       ...body,
+      if (title != null) 'mangaData': {...work as Map, 'title': title},
       if (savedTitle != null) 'allowPartialDetails': true,
       'digest': digest.$2,
       'supportDirectory': (await getApplicationSupportDirectory()).path,
@@ -160,10 +169,7 @@ class MihonRuntimeGlitch {
             if (entry.host != null && entry.cookie != null)
               [entry.host, entry.cookie],
         ],
-        'userAgent': pairedUserAgentGlitch(
-          'cf_clearance=',
-          settings?.userAgent,
-        ),
+        'userAgent': clearanceUserAgentGlitch(settings?.userAgent),
       },
     });
     final token = _begin();

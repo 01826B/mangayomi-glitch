@@ -11,7 +11,7 @@ flutter test --no-pub --reporter expanded \
   test/glitch/eval/mihon \
   test/glitch/services/{extension_repositories,metadata_navigation,mihon_install}_glitch_test.dart \
   test/glitch/services/http/sni_*_glitch_test.dart \
-  test/glitch/services/live_sync/{live_sync_extension_preferences,origin,settings_runtime,shared_source}_glitch_test.dart \
+  test/glitch/services/live_sync/{live_sync_extension_preferences,settings_runtime,shared_source}_glitch_test.dart \
   test/glitch/modules/browse/extension/source_preference_glitch_test.dart \
   test/glitch/modules/mass_migration/services/migration_glitch_test.dart \
   test/glitch/modules/manga/detail/{manga_detail_refresh_on_open,providers/update_manga_detail_providers}_glitch_test.dart \

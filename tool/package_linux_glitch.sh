@@ -57,6 +57,6 @@ set -- "$@" --library "$avif"
 for bundled in "$app"/usr/bin/lib/*.so*; do
   set -- "$@" --exclude-library "${bundled##*/}"
 done
-! find "$app" -type f -name '*.so*' -exec objdump -T {} + 2> /dev/null | grep -o 'GLIBC_2\.[0-9]*' | awk -F. '$2 > 39' | grep -m 1 .
+if find "$app" -type f -name '*.so*' -exec objdump -T {} + 2> /dev/null | grep -o 'GLIBC_2\.[0-9]*' | awk -F. '$2 > 39' | grep -m 1 .; then exit 1; fi
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 LDAI_OUTPUT="$output" "$tool" "$@"
 ls -la "$output"

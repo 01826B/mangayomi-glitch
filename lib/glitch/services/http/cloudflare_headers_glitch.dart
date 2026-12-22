@@ -20,10 +20,14 @@ Future<bool> keepWebviewAgentGlitch(String userAgent) async {
   return true;
 }
 
-String pairedUserAgentGlitch(String? cookies, String? chosen) =>
-    (cookies ?? '').contains('cf_clearance=') &&
-        webviewAgentGlitch.current.isNotEmpty
+String clearanceUserAgentGlitch(String? chosen) =>
+    webviewAgentGlitch.current.isNotEmpty
     ? webviewAgentGlitch.current
+    : userAgentGlitch(chosen);
+
+String pairedUserAgentGlitch(String? cookies, String? chosen) =>
+    (cookies ?? '').contains('cf_clearance=')
+    ? clearanceUserAgentGlitch(chosen)
     : userAgentGlitch(chosen);
 
 bool applyStoredRequestHeadersGlitch(

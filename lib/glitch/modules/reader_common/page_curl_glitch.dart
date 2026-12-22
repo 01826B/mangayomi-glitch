@@ -225,8 +225,7 @@ class PageCurlItemGlitch extends StatefulWidget {
   final bool on;
   final bool spread;
 
-  /// The colour the reader draws its pages on, for pages that paint none of their own: a page of text.
-  /// It fills the page and the back of the sheet. Without it the back is paper white, as for a page that is an image.
+  /// A page of text paints no colour of its own: this fills it and the back of its sheet, which is otherwise paper white.
   final Color? paper;
   final Widget child;
 

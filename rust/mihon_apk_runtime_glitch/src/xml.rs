@@ -3,14 +3,13 @@ use anyhow::{ensure, Context, Result};
 use xml::reader::{ParserConfig, XmlEvent};
 
 impl Vm<'_> {
-    // InputStream bodies have already been decoded by the host. XML must retain
-    // namespaced tags, CDATA and non-void <link> elements that HTML would lose.
+    // The host already decoded the body; XML keeps namespaced tags, CDATA and non-void <link> that HTML would lose.
     pub(crate) fn xml_document(&mut self, text: &str, base: &V) -> Result<V> {
         ensure!(
             !text.contains("<!DOCTYPE") && !text.contains("<!ENTITY"),
             "XML DTD denied"
         );
-        self.bytes = self.bytes.checked_sub(text.len()).context("XML budget")?;
+        self.spend(text.len(), "XML budget")?;
         let mut config = ParserConfig::new();
         config.max_name_length = 256;
         config.max_attributes = 64;
@@ -18,19 +17,17 @@ impl Vm<'_> {
         config.max_data_length = 1 << 20;
         config.allow_multiple_root_elements = false;
         config.override_encoding = Some(xml::Encoding::Utf8);
-        let doc = self.alloc("Lorg/jsoup/nodes/Document;")?;
-        self.set(&doc, "xml", N(1))?;
+        let doc = self.object("Lorg/jsoup/nodes/Document;", "xml", N(1))?;
         self.set(&doc, "base", base.clone())?;
         let mut stack = vec![(doc.clone(), String::new(), String::new())];
         for event in config.create_reader(text.as_bytes()) {
-            self.steps = self.steps.checked_sub(1).context("XML limit")?;
+            self.tick(1, "XML limit")?;
             match event.context("invalid XML")? {
                 XmlEvent::StartElement {
                     name, attributes, ..
                 } => {
                     ensure!(stack.len() <= 64, "XML depth");
-                    let node = self.alloc("Lorg/jsoup/nodes/Element;")?;
-                    self.set(&node, "xml", N(1))?;
+                    let node = self.object("Lorg/jsoup/nodes/Element;", "xml", N(1))?;
                     self.set(&node, "base", base.clone())?;
                     self.set(&node, "tagName", S(name.borrow().to_repr().into()))?;
                     for attr in attributes {
@@ -51,10 +48,7 @@ impl Vm<'_> {
                 }
                 XmlEvent::EndElement { .. } | XmlEvent::EndDocument => {
                     let (node, all, own) = stack.pop().context("XML end")?;
-                    self.bytes = self
-                        .bytes
-                        .checked_sub(all.len() + own.len())
-                        .context("XML text budget")?;
+                    self.spend(all.len() + own.len(), "XML text budget")?;
                     if let Some((_, parent, _)) = stack.last_mut() {
                         parent.push_str(&all);
                     }
@@ -87,7 +81,7 @@ impl Vm<'_> {
         let mut todo = self.copy_items(doc)?;
         todo.reverse();
         while let Some(node) = todo.pop() {
-            self.steps = self.steps.checked_sub(1).context("XML limit")?;
+            self.tick(1, "XML limit")?;
             let tag = self.get(&node)?.fields["tagName"].text()?;
             if name == "*" || tag.eq_ignore_ascii_case(&name) {
                 if first {

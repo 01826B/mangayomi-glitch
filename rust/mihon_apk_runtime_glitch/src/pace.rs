@@ -1,4 +1,3 @@
-//! Reads how far apart an extension's own interceptors keep its requests.
 use crate::{
     dex::HTTP,
     vm::{Vm, V, V::*},
@@ -10,7 +9,6 @@ use std::{sync::atomic::Ordering, time::Duration};
 const MILLI: i64 = 1_000_000;
 const PROBES: usize = 128;
 
-/// The fewest limits that explain when each of a run of requests started.
 fn limits(waits: &[i64]) -> Vec<(usize, i64)> {
     let mut rules: Vec<(usize, i64)> = vec![];
     for (sent, wait) in waits.iter().enumerate() {
@@ -23,10 +21,7 @@ fn limits(waits: &[i64]) -> Vec<(usize, i64)> {
 }
 
 impl Vm<'_> {
-    /// Sends the same address again and again through the client's interceptors
-    /// on a clock that only their waits move, and stops short of the network.
-    /// Answers `[requests, milliseconds]` pairs: no more than that many
-    /// requests may start within that long.
+    /// Runs on a clock only the interceptors' waits move and stops short of the network; answers `[requests, milliseconds]` limits.
     pub(crate) fn request_pace(&mut self, source: &V, req: &Value) -> Result<Value> {
         let image = req["pageData"]["imageUrl"].as_str().context("image")?;
         ensure!(image.len() <= 65536, "image size");
@@ -62,7 +57,6 @@ impl Vm<'_> {
         Ok(json!(limits(&waits)))
     }
 
-    /// Nanoseconds that passed since the first question, or the probe's clock.
     pub(crate) fn clock(&self) -> i64 {
         static START: std::sync::LazyLock<std::time::Instant> =
             std::sync::LazyLock::new(std::time::Instant::now);
@@ -102,7 +96,6 @@ impl std::error::Error for Paced {}
 fn limits_follow_the_waits() {
     assert!(limits(&[0, 0, 0]).is_empty());
     assert_eq!(limits(&[0, 0, 1000, 1000, 2000]), [(2, 1000)]);
-    // One each second, and three in ten.
     assert_eq!(
         limits(&[0, 1000, 2000, 10_000, 11_000]),
         [(1, 1000), (3, 10_000)]

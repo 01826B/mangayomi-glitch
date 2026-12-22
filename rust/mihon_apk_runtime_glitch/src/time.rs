@@ -3,14 +3,18 @@ use anyhow::{bail, ensure, Context, Result};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 
-fn pattern(src: &str) -> Result<String> {
+pub(crate) fn chrono_pattern(
+    src: &str,
+    strict: bool,
+    token: fn(char, usize) -> Result<&'static str>,
+) -> Result<String> {
     ensure!(src.len() <= 128, "date pattern length");
     let mut chars = src.chars().peekable();
     let mut out = String::new();
     let mut quoted = false;
     while let Some(c) = chars.next() {
         if c == '\'' {
-            if chars.next_if_eq(&c).is_some() {
+            if (strict || !quoted) && chars.next_if_eq(&c).is_some() {
                 out.push(c)
             } else {
                 quoted = !quoted
@@ -25,30 +29,36 @@ fn pattern(src: &str) -> Result<String> {
             while chars.next_if_eq(&c).is_some() {
                 width += 1
             }
-            out.push_str(match (c, width) {
-                ('y' | 'u', 4) => "%Y",
-                ('y', 2) => "%y",
-                ('M', 1) => "%-m",
-                ('M', 2) => "%m",
-                ('M', 3) => "%b",
-                ('M', 4) => "%B",
-                ('d', 1) => "%-d",
-                ('d', 2) => "%d",
-                ('H', 1 | 2) => "%H",
-                ('h', 1 | 2) => "%I",
-                ('m', 2) => "%M",
-                ('s', 2) => "%S",
-                ('a', 1) => "%p",
-                ('X', 1..=3) => "%#z",
-                ('S', 3) => "%3f",
-                ('E', 3) => "%a",
-                ('E', 4) => "%A",
-                _ => bail!("unsupported date token {c}"),
-            })
+            out.push_str(token(c, width)?)
         }
     }
-    ensure!(!quoted, "invalid date pattern");
+    ensure!(!strict || !quoted, "invalid date pattern");
     Ok(out)
+}
+
+fn pattern(src: &str) -> Result<String> {
+    chrono_pattern(src, true, |c, width| {
+        Ok(match (c, width) {
+            ('y' | 'u', 4) => "%Y",
+            ('y', 2) => "%y",
+            ('M', 1) => "%-m",
+            ('M', 2) => "%m",
+            ('M', 3) => "%b",
+            ('M', 4) => "%B",
+            ('d', 1) => "%-d",
+            ('d', 2) => "%d",
+            ('H', 1 | 2) => "%H",
+            ('h', 1 | 2) => "%I",
+            ('m', 2) => "%M",
+            ('s', 2) => "%S",
+            ('a', 1) => "%p",
+            ('X', 1..=3) => "%#z",
+            ('S', 3) => "%3f",
+            ('E', 3) => "%a",
+            ('E', 4) => "%A",
+            _ => bail!("unsupported date token {c}"),
+        })
+    })
 }
 
 fn parse_local(text: &str, fmt: &str, date: bool) -> Result<i64> {
@@ -97,6 +107,10 @@ impl Vm<'_> {
                 .parse::<Tz>()
                 .context("unknown time zone")
         };
+        let now_in = |z: Option<&V>| {
+            let tz = z.map(zone).transpose()?.unwrap_or(chrono_tz::UTC);
+            anyhow::Ok(DateTime::<Utc>::from(std::time::SystemTime::now()).with_timezone(&tz))
+        };
         let (kind, ms) = match (class, method, args) {
             ("Ljava/time/format/DateTimeFormatterBuilder;", "<init>", [r]) => {
                 self.set(r, "pattern", S("".into()))?;
@@ -119,26 +133,25 @@ impl Vm<'_> {
                     field(r, "pattern")?.text()?
                 };
                 let fmt = pattern(p)?;
-                let f = self.alloc("Ljava/time/format/DateTimeFormatter;")?;
-                self.set(&f, "pattern", S(fmt.into()))?;
-                return Ok(f);
+                return self.object(
+                    "Ljava/time/format/DateTimeFormatter;",
+                    "pattern",
+                    S(fmt.into()),
+                );
             }
             ("Ljava/time/format/DateTimeFormatter;", "withZone", [r, z]) => {
                 zone(z)?;
-                let fmt = self.alloc(class)?;
-                self.edit(&fmt)?.fields = self.get(r)?.fields.clone();
+                let fmt = self.with_fields(class, r)?;
                 self.set(&fmt, "zone", z.clone())?;
                 return Ok(fmt);
             }
             ("Ljava/time/format/DateTimeFormatter;", "getZone", [r]) => {
-                return Ok(self.get(r)?.fields.get("zone").cloned().unwrap_or(N(0)))
+                return self.nullable(r, "zone")
             }
             ("Ljava/time/ZoneId;", "of", [S(_)]) | ("Ljava/time/ZoneId;", "systemDefault", []) => {
                 let name = args.first().map(V::text).transpose()?.unwrap_or("UTC");
                 let tz = name.parse::<Tz>().context("unknown time zone")?;
-                let r = self.alloc(class)?;
-                self.set(&r, "name", S(tz.name().into()))?;
-                return Ok(r);
+                return self.object(class, "name", S(tz.name().into()));
             }
             ("Ljava/time/LocalDate;" | "Ljava/time/LocalDateTime;", "parse", [S(s), fmt]) => {
                 ensure!(s.len() <= 256, "date text length");
@@ -153,12 +166,7 @@ impl Vm<'_> {
                 )
             }
             ("Ljava/time/LocalDate;", "now", []) | ("Ljava/time/LocalDate;", "now", [_]) => {
-                let tz = args
-                    .first()
-                    .map(zone)
-                    .transpose()?
-                    .unwrap_or(chrono_tz::UTC);
-                let now = DateTime::<Utc>::from(std::time::SystemTime::now()).with_timezone(&tz);
+                let now = now_in(args.first())?;
                 (
                     class,
                     now.date_naive()
@@ -217,10 +225,7 @@ impl Vm<'_> {
                     local(r)?.format(&fmt.replace(['[', ']'], ""))
                 )
                 .context("invalid date output")?;
-                self.bytes = self
-                    .bytes
-                    .checked_sub(text.len())
-                    .context("date output limit")?;
+                self.spend(text.len(), "date output limit")?;
                 return Ok(S(text.into()));
             }
             ("Ljava/time/LocalDate;", "atStartOfDay", [r, z])
@@ -230,8 +235,11 @@ impl Vm<'_> {
                     .earliest()
                     .context("time zone gap")?;
                 let local_ms = millis(r)?;
-                let out = self.alloc("Ljava/time/ZonedDateTime;")?;
-                self.set(&out, "instant", N(dt.timestamp_millis()))?;
+                let out = self.object(
+                    "Ljava/time/ZonedDateTime;",
+                    "instant",
+                    N(dt.timestamp_millis()),
+                )?;
                 self.set(&out, "ms", N(local_ms))?;
                 return Ok(out);
             }
@@ -248,14 +256,8 @@ impl Vm<'_> {
             }
             ("Ljava/time/ZonedDateTime;", "now", [])
             | ("Ljava/time/ZonedDateTime;", "now", [_]) => {
-                let tz = args
-                    .first()
-                    .map(zone)
-                    .transpose()?
-                    .unwrap_or(chrono_tz::UTC);
-                let now = DateTime::<Utc>::from(std::time::SystemTime::now()).with_timezone(&tz);
-                let out = self.alloc(class)?;
-                self.set(&out, "instant", N(now.timestamp_millis()))?;
+                let now = now_in(args.first())?;
+                let out = self.object(class, "instant", N(now.timestamp_millis()))?;
                 self.set(
                     &out,
                     "ms",
@@ -305,8 +307,7 @@ impl Vm<'_> {
                     Some(at) => Some(at.num()?.checked_add(delta).context("time range")?),
                     None => None,
                 };
-                let out = self.alloc(class)?;
-                self.set(&out, "ms", N(ms))?;
+                let out = self.object(class, "ms", N(ms))?;
                 if let Some(at) = instant {
                     self.set(&out, "instant", N(at))?;
                 }
@@ -314,8 +315,11 @@ impl Vm<'_> {
             }
             ("Ljava/time/Instant;", "atZone", [r, z]) => {
                 let dt = local(r)?.and_utc().with_timezone(&zone(z)?);
-                let out = self.alloc("Ljava/time/ZonedDateTime;")?;
-                self.set(&out, "instant", N(dt.timestamp_millis()))?;
+                let out = self.object(
+                    "Ljava/time/ZonedDateTime;",
+                    "instant",
+                    N(dt.timestamp_millis()),
+                )?;
                 self.set(
                     &out,
                     "ms",
@@ -382,8 +386,15 @@ impl Vm<'_> {
             _ => bail!("unsupported host call {class}.{method}"),
         };
         DateTime::from_timestamp_millis(ms).context("date range")?;
-        let out = self.alloc(kind)?;
-        self.set(&out, "ms", N(ms))?;
-        Ok(out)
+        self.object(kind, "ms", N(ms))
     }
+}
+
+#[test]
+fn quotes_follow_each_formatter() -> Result<()> {
+    assert_eq!(pattern("yyyy 'a''b' ''")?, "%Y a'b '");
+    assert!(pattern("yyyy 'open").is_err() && pattern("yyy").is_err());
+    let lenient = |src| chrono_pattern(src, false, |_, _| Ok("%Y"));
+    assert_eq!(lenient("y 'a''b' '' 'open 5%")?, "%Y ab ' open 5%%");
+    Ok(())
 }

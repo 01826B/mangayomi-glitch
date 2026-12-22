@@ -88,8 +88,7 @@ impl Vm<'_> {
         Ok(json!({"layouts":drawing.layouts,"canvas":drawing.canvas}))
     }
 
-    // A draw operation cannot use a different address, submit a form, or see
-    // pixel bytes. The app fetches the original once and returns its dimensions.
+    // A draw cannot change the address, submit a form or see pixel bytes: the app fetches once and returns dimensions.
     pub(crate) fn drawing_input(&mut self, request: &V, url: &url::Url) -> Result<V> {
         ensure!(
             self.calls == 1 && !self.get(request)?.fields.contains_key("post"),
@@ -102,11 +101,9 @@ impl Vm<'_> {
             return Err(DrawRequest.into());
         }
         let headers = g.headers.clone().context("missing image headers")?;
-        let response = self.alloc("Lokhttp3/Response;")?;
-        self.set(&response, "headers", headers)?;
+        let response = self.object("Lokhttp3/Response;", "headers", headers)?;
         let stream = self.alloc("Ljava/io/InputStream;")?;
-        let body = self.alloc("Lokhttp3/ResponseBody;")?;
-        self.set(&body, "string", stream)?;
+        let body = self.object("Lokhttp3/ResponseBody;", "string", stream)?;
         self.set(&response, "body", body)?;
         self.set(&response, "code", N(200))?;
         self.set(&response, "request", request.clone())?;
@@ -114,13 +111,8 @@ impl Vm<'_> {
     }
 
     pub(crate) fn draw(&mut self, class: &str, name: &str, args: &[V]) -> Result<Option<V>> {
-        let field = |o: &V, k: &str| -> Result<V> {
-            self.get(o)?
-                .fields
-                .get(k)
-                .cloned()
-                .context("missing drawing property")
-        };
+        let field =
+            |o: &V, k: &str| -> Result<V> { self.field(o, k, "missing drawing property").cloned() };
         let out = match (class, name, args) {
             ("Lokio/Buffer;", "outputStream", [r]) => r.clone(),
             ("Landroid/text/TextPaint;", "<init>", [r, flags]) => {
@@ -147,8 +139,7 @@ impl Vm<'_> {
                         && *end == text.encode_utf16().count() as i64,
                     "invalid text bounds"
                 );
-                let builder = self.alloc(class)?;
-                self.set(&builder, "text", S(text.clone()))?;
+                let builder = self.object(class, "text", S(text.clone()))?;
                 self.set(&builder, "paint", paint.clone())?;
                 self.set(&builder, "width", N(*width))?;
                 builder
@@ -180,17 +171,12 @@ impl Vm<'_> {
                 let row = json!({"text":field(r,"text")?.text()?,"width":field(r,"width")?.num()?,"color":field(&paint,"setColor")?.num()? as u32,
                 "size":size,"pad":field(r,"setIncludePad")?==N(1),"height":mult,"style":self.get(&face)?.fields.get("style").map(V::num).transpose()?.unwrap_or(0),
                 "family":field(&face,"name")?.text()?,"align":field(&field(r,"setAlignment")?,"name")?.text()?});
-                self.bytes = self
-                    .bytes
-                    .checked_sub(row.to_string().len())
-                    .context("drawing budget")?;
+                self.spend(row.to_string().len(), "drawing budget")?;
                 let g = self.graphics.as_mut().context("no drawing")?;
                 let index = g.layouts.len();
                 ensure!(index < 128, "layout count");
                 g.layouts.push(row);
-                let layout = self.alloc("Landroid/text/StaticLayout;")?;
-                self.set(&layout, "index", N(index as i64))?;
-                layout
+                self.object("Landroid/text/StaticLayout;", "index", N(index as i64))?
             }
             ("Landroid/text/Layout;", "getHeight", [r]) => {
                 let i = field(r, "index")?.num()? as usize;
@@ -212,8 +198,7 @@ impl Vm<'_> {
                     .as_ref()
                     .and_then(|g| g.bitmap)
                     .context("missing bitmap")?;
-                let bitmap = self.alloc("Landroid/graphics/Bitmap;")?;
-                self.set(&bitmap, "width", N(w))?;
+                let bitmap = self.object("Landroid/graphics/Bitmap;", "width", N(w))?;
                 self.set(&bitmap, "height", N(h))?;
                 self.set(&bitmap, "input", N(1))?;
                 bitmap
@@ -240,8 +225,7 @@ impl Vm<'_> {
                         && field(format, "name")?.text()? == "ARGB_8888",
                     "invalid bitmap"
                 );
-                let bitmap = self.alloc(class)?;
-                self.set(&bitmap, "width", N(*w))?;
+                let bitmap = self.object(class, "width", N(*w))?;
                 self.set(&bitmap, "height", N(*h))?;
                 bitmap
             }

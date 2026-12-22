@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/glitch/eval/mihon/page_glitch.dart';
+import 'package:mangayomi/glitch/eval/mihon/source_glitch.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/download.dart';
 import 'package:mangayomi/models/history.dart';
@@ -89,4 +90,51 @@ void main() {
       isEmpty,
     );
   });
+
+  test(
+    'the title of a work outside the library is found by its link',
+    () async {
+      await Isar.initializeIsarCore(download: true);
+      final dir = Directory.systemTemp.createTempSync('mihon_title');
+      final db = await Isar.open(
+        [
+          ChapterSchema,
+          MangaSchema,
+          HistorySchema,
+          UpdateSchema,
+          DownloadSchema,
+        ],
+        directory: dir.path,
+        name: 'mangayomiDb',
+      );
+      addTearDown(() async {
+        await db.close();
+        dir.deleteSync(recursive: true);
+      });
+      db.writeTxnSync(
+        () => db.mangas.putSync(
+          Manga(
+            source: 'Site',
+            author: '',
+            artist: '',
+            genre: [],
+            imageUrl: '',
+            lang: 'en',
+            link: '12815',
+            sourceId: 7,
+            name: 'Shown title',
+            status: Status.ongoing,
+            description: '',
+          ),
+        ),
+      );
+      final source = Source(id: 7, lang: 'en', itemType: ItemType.manga)
+        ..sourceCodeLanguage = SourceCodeLanguage.mihon;
+      expect(storedMihonTitleGlitch(source, '12815'), isNull);
+      expect(
+        storedMihonTitleGlitch(source, '12815', favorite: false),
+        'Shown title',
+      );
+    },
+  );
 }

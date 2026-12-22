@@ -4,9 +4,9 @@ mod cache;
 mod decimal;
 mod dex;
 mod graphics;
-mod pace;
 mod heap;
 mod http;
+mod pace;
 mod preferences;
 mod rx;
 mod serialization;
@@ -29,11 +29,9 @@ use vm::{
 
 pub const MEMO_LIMIT: usize = 1 << 20;
 pub const BODY_LIMIT: usize = 20 << 20;
-/// Text one request may make before any answer earns it more.
 const TEXT_LIMIT: usize = 40 << 20;
 
-/// Takes each chapter's memo out of a chapter list, so the list the app
-/// stores and syncs is the addresses alone, and remembers the memo here.
+/// The list the app stores and syncs is the addresses alone, so each chapter's memo is taken out and kept here.
 fn keep_chapter_memos(
     kept: &mut std::collections::HashMap<(i64, String), Value>,
     id: i64,
@@ -96,9 +94,7 @@ pub struct Session {
     sources: Vec<(i64, V, Value)>,
     recent: std::collections::VecDeque<(i64, Value)>,
     memos: std::collections::VecDeque<(i64, Value)>,
-    /// What each chapter needs back to open its pages, by source and chapter
-    /// address. The app stores a chapter as its address alone and tells
-    /// chapters apart by it, so this never travels in the address.
+    /// The app stores a chapter as its address alone and tells chapters apart by it, so this never travels in the address.
     chapters: std::collections::HashMap<(i64, String), Value>,
     responses: std::cell::RefCell<cache::Cache>,
 }
@@ -110,8 +106,7 @@ impl Session {
     pub fn preferences_snapshot(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(&self.store)?)
     }
-    /// Opaque local data needed to reopen anime and episode URLs. Keep this
-    /// private to the installed APK and source, outside backups and sync.
+    /// Private to the installed APK and source: keep it outside backups and sync.
     pub fn memo_snapshot(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(&self.memos)?)
     }
@@ -148,6 +143,8 @@ impl Session {
             graphics: None,
             pace: None,
             cache: Default::default(),
+            pages: Default::default(),
+            patterns: Default::default(),
             store: serde_json::from_slice(snapshot)?,
             serial: Default::default(),
             gc: Default::default(),
@@ -222,8 +219,7 @@ impl Session {
             let meta = json!({"id":id.to_string(),"name":name.text()?,"lang":lang.text()?,"supportsLatest":latest});
             sources.push((id, r, meta))
         }
-        // Discovery has no user settings. A delegated base URL may cache its
-        // first read, so keep those lazy values out of the request template.
+        // Discovery has no user settings, and a delegated base URL may cache its first read: keep lazy values out of the template.
         let heap = vm.heap.clone();
         let statics = vm.statics.clone();
         let class_tokens = vm.class_tokens.clone();
@@ -250,8 +246,6 @@ impl Session {
     pub fn sources(&self) -> Vec<Value> {
         self.sources.iter().map(|(_, _, m)| m.clone()).collect()
     }
-    /// Every string constant in the package, for hosts that decide which
-    /// addresses the package itself names.
     pub fn strings(&self) -> impl Iterator<Item = &str> {
         let units = self.dex.units.iter();
         units.flat_map(|unit| unit.strings.iter().map(|text| &**text))
@@ -266,8 +260,7 @@ impl Session {
         host: Option<&dyn Host>,
     ) -> Result<Value> {
         let mut result = self.request_once(request, cancel, host);
-        // Chapter memos live only while the package is loaded. When a page
-        // list fails without one, the chapter list of its work brings it back.
+        // Memos live only while the package is loaded; the chapter list of the work brings a missing one back.
         if result.is_err()
             && request["method"] == "getPageList"
             && request["mangaData"]["url"].is_string()
@@ -286,9 +279,7 @@ impl Session {
         }
         result
     }
-    /// Asks the extension for its image requests while the list is fresh. A
-    /// page whose address stays the same only needs the headers it was given;
-    /// any other one keeps its mark and is asked again when it is shown.
+    /// A page whose address stays the same only needs its headers; any other keeps its mark and is asked again when shown.
     fn settle_images(&mut self, request: &Value, pages: &mut Value, cancel: &AtomicBool) {
         let mut ask = request.clone();
         let named = |headers: &Value| {
@@ -348,6 +339,8 @@ impl Session {
             graphics: None,
             pace: None,
             cache: Default::default(),
+            pages: Default::default(),
+            patterns: Default::default(),
             store: self.store.clone(),
             dex: &self.dex,
             serial: Default::default(),
@@ -376,7 +369,7 @@ impl Session {
             heap: self.heap.clone(),
             statics: self.statics.clone(),
             cancel,
-            steps: 50000,
+            steps: 150000,
             bytes: TEXT_LIMIT,
         };
         // Settings can move a source, so the host hears the address in use now.
@@ -404,8 +397,7 @@ impl Session {
             .and_then(|url| self.chapters.get(&(id, url.to_owned())));
         let cached = cached.or(chapter);
         let mut response = vm.request(source, meta, request, cached)?;
-        // Measuring and painting replay the same interceptor. Neither pass
-        // may commit guest edits or leave a half-executed request in the cache.
+        // Measuring and painting replay the same interceptor: neither may commit guest edits or leave a half-run request cached.
         if request["method"] == "renderPage"
             || request["method"] == "requestPace"
             || (request["method"] == "changeTextPreference" && response["jobFailed"] == true)
@@ -734,7 +726,7 @@ impl Vm<'_> {
                             .get("getVideoList")
                             .cloned()
                             .unwrap_or(N(0));
-                        let list = if videos == N(0) || self.get(&videos)?.items.is_empty() {
+                        let list = if videos == N(0) {
                             self.call(r, "getVideoList", &[hoster, N(0)])?
                         } else {
                             videos
@@ -813,8 +805,7 @@ impl Vm<'_> {
                             }
                         }
                     }
-                    // The extension writes its own image requests: the address
-                    // or headers of the page alone may not reach the picture.
+                    // The extension writes its own image requests: the page's address or headers alone may not reach the picture.
                     let class = &self.get(r)?.class;
                     if method == "getPageList" && self.dex.find(class, "imageRequest")?.is_some() {
                         for page in items.as_array_mut().into_iter().flatten() {
@@ -831,8 +822,11 @@ impl Vm<'_> {
         let path = data["url"].as_str().unwrap_or_default();
         ensure!(path.len() <= 16384, "invalid page path");
         let index = i32::try_from(data["index"].as_u64().context("page index")?)?;
-        let page = self.alloc("Leu/kanade/tachiyomi/source/model/Page;")?;
-        self.set(&page, "index", N(index.into()))?;
+        let page = self.object(
+            "Leu/kanade/tachiyomi/source/model/Page;",
+            "index",
+            N(index.into()),
+        )?;
         self.set(&page, "url", S(path.into()))?;
         self.set(&page, "imageUrl", image)?;
         Ok(page)
@@ -940,12 +934,9 @@ impl Vm<'_> {
                     *budget = budget.checked_sub(s.len()).context("response too large")?;
                     json!(&**s)
                 }
-                R(_) if &**key == "fetch_type" => json!(self
-                    .get(v)?
-                    .fields
-                    .get("name")
-                    .context("fetch type")?
-                    .text()?),
+                R(_) if &**key == "fetch_type" => {
+                    json!(self.field(v, "name", "fetch type")?.text()?)
+                }
                 N(n) if &**key == "season_number" => json!(f64::from_bits(*n as u64)),
                 N(n) if matches!(&**key, "chapter_number" | "episode_number") => {
                     json!(f32::from_bits(*n as u32))

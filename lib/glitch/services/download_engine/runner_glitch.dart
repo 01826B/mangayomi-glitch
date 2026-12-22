@@ -7,6 +7,7 @@ import 'package:mangayomi/glitch/models/download_plan_glitch.dart';
 import 'package:mangayomi/glitch/services/http/cloudflare_headers_glitch.dart';
 import 'package:mangayomi/glitch/services/http/request_pace_glitch.dart';
 import 'package:mangayomi/glitch/services/download_manager/archive_upscale_glitch.dart';
+import 'package:mangayomi/glitch/services/download_manager/download_receipt_glitch.dart';
 import 'package:mangayomi/glitch/services/download_manager/upscale_download_glitch.dart';
 import 'package:mangayomi/glitch/services/download_manager/video_download_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
@@ -88,6 +89,7 @@ class DownloadEnvironmentGlitch {
     int mode, {
     required bool Function() cancelled,
     required Future<void> Function(int) onPage,
+    Future<void> Function(int)? arrived,
   })
   pageUpscale;
   final Future<DownloadTranslateRequestGlitch?> Function(Chapter, Manga)
@@ -114,9 +116,10 @@ class DownloadEnvironmentGlitch {
     int mode, {
     required bool Function() cancelled,
     required Future<void> Function(int) onPage,
+    Future<void> Function(int)? arrived,
   }) =>
       DownloadUpscalerGlitch(cancelled: cancelled)
-          .process(directory, count, mode, onPage: onPage);
+          .process(directory, count, mode, onPage: onPage, arrived: arrived);
 }
 
 class DownloadRunnerGlitch {
@@ -262,31 +265,79 @@ class DownloadRunnerGlitch {
     final batch = upscale && !mode.localOnly && config!.active;
     final share = upscale && (batch || !archived) ? 0.5 : 1.0;
     final count = plan.pages.length;
-    if (!archived) {
-      await _transfer(
-        run,
-        DownloadTransferGlitch(
-          kind: 'images',
-          identity: identity,
-          id: chapter.id!,
-          generation: run.job.generation,
-          title: chapter.name!,
-          translate: await env.translate(chapter, manga),
-          files: [
-            for (var index = 0; index < count; index++)
-              PageUrl(
-                plan.pages[index].url,
-                headers: plan.pages[index].headers,
-                fileName: p.join(folders.chapter.path, padIndex(index)),
-              ),
-          ],
+    var received = archived ? 1.0 : 0.0;
+    var done = 0;
+    void report() =>
+        run.progress(share * received + (1 - share) * done / count);
+    var arrival = Completer<bool>();
+    void signal(bool more) {
+      if (arrival.isCompleted) return;
+      arrival.complete(more);
+      if (more) arrival = Completer<bool>();
+    }
+
+    final files = [
+      for (var index = 0; index < count; index++)
+        PageUrl(
+          plan.pages[index].url,
+          headers: plan.pages[index].headers,
+          fileName: p.join(folders.chapter.path, padIndex(index)),
         ),
-        (fraction) => run.progress(fraction * share),
-        SourcePaceGlitch.of(env.headers(manga)),
-      );
+    ];
+    var failed = false;
+    Future<void>? upscaling;
+    if (!archived) {
+      if (upscale && !batch) {
+        upscaling = env.pageUpscale(
+          folders.chapter,
+          count,
+          mode.nativeMode,
+          cancelled: () => failed || run.cancelled,
+          onPage: (pages) async {
+            done = pages;
+            report();
+          },
+          arrived: (index) async {
+            while (true) {
+              final more = arrival.future;
+              if (verifiedDownloadImageGlitch(files[index]) != null ||
+                  !await more) {
+                return;
+              }
+            }
+          },
+        )..ignore();
+      }
+      try {
+        await _transfer(
+          run,
+          DownloadTransferGlitch(
+            kind: 'images',
+            identity: identity,
+            id: chapter.id!,
+            generation: run.job.generation,
+            title: chapter.name!,
+            translate: await env.translate(chapter, manga),
+            files: files,
+          ),
+          (fraction) {
+            received = fraction;
+            report();
+            signal(true);
+          },
+          SourcePaceGlitch.of(env.headers(manga)),
+        );
+      } catch (_) {
+        failed = true;
+        signal(false);
+        await upscaling?.catchError((_) {});
+        rethrow;
+      }
+      signal(false);
     }
     await run.stage(DownloadStageGlitch.finalizing);
-    run.progress(share);
+    received = 1;
+    report();
     if (batch) {
       if (!archived) await env.writeArchive(chapter, folders, count);
       if (!archive.existsSync()) {
@@ -308,15 +359,8 @@ class DownloadRunnerGlitch {
       return;
     }
     if (archived) return;
-    if (upscale) {
-      await env.pageUpscale(
-        folders.chapter,
-        count,
-        mode.nativeMode,
-        cancelled: () => run.cancelled,
-        onPage: (done) async =>
-            run.progress(share + (1 - share) * done / count),
-      );
+    if (upscaling != null) {
+      await upscaling;
       run.check();
     }
     await env.finishImages(chapter, folders, plan.pages);

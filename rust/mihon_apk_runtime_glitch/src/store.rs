@@ -16,12 +16,7 @@ impl Vm<'_> {
         args: &[V],
     ) -> Result<Option<V>> {
         let (r, params) = args.split_first().context("preferences receiver")?;
-        let namespace = self
-            .get(r)?
-            .fields
-            .get("namespace")
-            .context("preferences name")?
-            .clone();
+        let namespace = self.field(r, "namespace", "preferences name")?.clone();
         let name = namespace.text()?;
         if let (PREF, "getString" | "contains", [key, ..], Some(edit)) = (
             class,
@@ -65,11 +60,7 @@ impl Vm<'_> {
                 }
                 result
             }
-            (PREF, "edit", []) => {
-                let editor = self.alloc(EDIT)?;
-                self.set(&editor, "namespace", namespace)?;
-                editor
-            }
+            (PREF, "edit", []) => self.object(EDIT, "namespace", namespace)?,
             (EDIT, "clear", []) => {
                 self.set(r, "clear", N(1))?;
                 r.clone()
@@ -146,7 +137,7 @@ impl Vm<'_> {
                 ensure!(map.len() <= 256 && next.len() <= 64, "preference count");
                 let size = serde_json::to_vec(&next)?.len();
                 ensure!(size <= STORE_LIMIT, "preference size");
-                self.bytes = self.bytes.checked_sub(size).context("preference budget")?;
+                self.spend(size, "preference budget")?;
                 self.store = next;
                 self.edit(r)?.items.clear();
                 self.edit(r)?.fields.remove("clear");
@@ -194,9 +185,7 @@ impl Vm<'_> {
                                 .context("preference budget")?;
                             values.push(S(text.into()));
                         }
-                        let set = self.alloc("Ljava/util/Set;")?;
-                        self.edit(&set)?.items = values;
-                        set
+                        self.collection("Ljava/util/Set;", values)?
                     }
                     _ => N(value.as_i64().context("numeric preference")?),
                 }

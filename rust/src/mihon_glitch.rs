@@ -544,7 +544,6 @@ struct PublicWeb<'a> {
     sni: bool,
     media_only: bool,
     drawing: bool,
-    episode_id: Option<u32>,
     jellyfin: bool,
     failure: std::cell::RefCell<Option<String>>,
     cookies: std::cell::RefCell<Vec<Cookie>>,
@@ -568,14 +567,6 @@ impl<'a> PublicWeb<'a> {
             req["episodeData"]["url"].as_str().unwrap_or_default()
         } else {
             base
-        };
-        let episode_id = if req["method"] == "getEpisodeList" {
-            req["animeData"]["url"]
-                .as_str()
-                .and_then(|id| id.parse::<u32>().ok())
-                .filter(|id| *id > 0)
-        } else {
-            None
         };
         Self {
             jellyfin: approved.is_some(),
@@ -614,7 +605,6 @@ impl<'a> PublicWeb<'a> {
             sni: req["managedSni"] == true,
             media_only,
             drawing: req["method"] == "renderPage",
-            episode_id,
         }
     }
 
@@ -633,24 +623,6 @@ impl<'a> PublicWeb<'a> {
                 }
             }
         }
-    }
-
-    fn episode_metadata(&self, url: &url::Url) -> bool {
-        if self.jellyfin {
-            return false;
-        }
-        let Some(id) = self.episode_id else {
-            return false;
-        };
-        let Some(page) = url
-            .query()
-            .and_then(|q| q.strip_prefix("page="))
-            .and_then(|v| v.parse::<u16>().ok())
-        else {
-            return false;
-        };
-        page > 0
-            && url.as_str() == format!("https://api.tenrai.org/v1/anime/{id}/episodes?page={page}")
     }
 
     fn allow_ajax(&self, url: &url::Url, value: &str, post: bool) -> bool {
@@ -797,10 +769,9 @@ impl PublicWeb<'_> {
         headers: &Headers,
         hop: usize,
         post: bool,
-        metadata: bool,
     ) -> Result<Outgoing> {
         let zone = self.authorize(url)?;
-        let site = !metadata && zone == Zone::Site;
+        let site = zone == Zone::Site;
         let mut out = vec![];
         let stored = if site && !self.jellyfin {
             self.matching(url.host_str().unwrap_or_default())
@@ -811,7 +782,7 @@ impl PublicWeb<'_> {
         let paired = clearance.is_some() && !self.agent.is_empty();
         let mut cookie = None;
         let mut agent = "";
-        for (key, val) in headers.iter().filter(|_| !metadata) {
+        for (key, val) in headers {
             let lower = key.to_ascii_lowercase();
             match lower.as_str() {
                 name if self.jellyfin => ensure!(
@@ -1034,11 +1005,9 @@ impl PublicWeb<'_> {
         follow: bool,
         mut post: Option<(&str, &str)>,
     ) -> Result<Response> {
-        let metadata = self.episode_metadata(&url);
-        ensure!(!metadata || post.is_none(), "episode metadata requires GET");
         let learning = self.learns(&url);
         for hop in 0..4 {
-            let out = self.outgoing(&url, headers, hop, post.is_some(), metadata)?;
+            let out = self.outgoing(&url, headers, hop, post.is_some())?;
             let name = url.host_str().context("host required")?;
             let port = url.port_or_known_default().unwrap_or(443);
             let addresses = tokio::net::lookup_host((name.trim_matches(['[', ']']), port))
@@ -1073,11 +1042,9 @@ impl PublicWeb<'_> {
                 request = request.header(key.as_str(), val.as_str());
             }
             let mut res = request.send().await.map_err(reqwest::Error::without_url)?;
-            if !metadata {
-                for value in res.headers().get_all("set-cookie") {
-                    if let Ok(header) = value.to_str() {
-                        self.receive(&url, header);
-                    }
+            for value in res.headers().get_all("set-cookie") {
+                if let Ok(header) = value.to_str() {
+                    self.receive(&url, header);
                 }
             }
             let family = match res.remote_addr() {
@@ -1111,7 +1078,6 @@ impl PublicWeb<'_> {
                 res.headers().contains_key("cf-mitigated") as u8,
             );
             if follow && matches!(status, 301 | 302 | 303 | 307 | 308) {
-                ensure!(!metadata, "episode metadata redirect denied");
                 let next = self.redirect(
                     &url,
                     res.headers()
@@ -1323,12 +1289,6 @@ mod tests {
     fn jellyfin_requires_bound_identity_and_exact_public_origin() {
         let req = approved_jellyfin();
         assert!(jellyfin_approval(&req).is_some());
-        let mut episode = req.clone();
-        episode["method"] = json!("getEpisodeList");
-        episode["animeData"] = json!({"url":"42"});
-        assert!(!PublicWeb::for_request(&episode).episode_metadata(
-            &url::Url::parse("https://api.tenrai.org/v1/anime/42/episodes?page=1").unwrap()
-        ));
         let web = PublicWeb::for_request(&req);
         assert!(web
             .authorize(&url::Url::parse("https://a.invalid/Users").unwrap())
@@ -1448,7 +1408,9 @@ mod tests {
             "https://api.partner.net:8443",
             "https://10.0.0.1/x",
             "https://127.0.0.1",
+            "https://[::1]",
             "https://reader.local",
+            "https://notexample.org",
         ] {
             assert_eq!(zone(denied), None, "{denied}");
         }
@@ -1612,7 +1574,7 @@ mod tests {
             ("X-Token".into(), "secret".into()),
             ("User-Agent".into(), "Extension/1".into()),
         ]);
-        let sent = web.outgoing(&home, &own, 0, false, false).unwrap().headers;
+        let sent = web.outgoing(&home, &own, 0, false).unwrap().headers;
         assert_eq!(sent, [("User-Agent".to_owned(), "Extension/1".to_owned())]);
         assert!(Host::cookies(&web, &home).is_none());
         web.receive(&home, "c=3");
@@ -1647,7 +1609,7 @@ mod tests {
             ("User-Agent".into(), "Extension/1".into()),
         ]);
         let send = |text: &str, hop| {
-            web.outgoing(&link(text), &own, hop, false, false)
+            web.outgoing(&link(text), &own, hop, false)
                 .map(|out| out.headers)
         };
         let pair = |key: &str, value: &str| (key.to_owned(), value.to_owned());
@@ -1675,21 +1637,26 @@ mod tests {
             ]
         );
         assert!(send("https://unknown.test/a", 1).is_err());
-        let plain = web.outgoing(
-            &link("https://api.partner.net"),
-            &Headers::new(),
+        let site = Headers::from([
+            ("Origin".into(), "https://example.org".into()),
+            ("Referer".into(), "https://example.org/".into()),
+        ]);
+        let named_only = web.outgoing(
+            &link("https://api.partner.net/v1/a?page=1"),
+            &site,
             0,
             false,
-            false,
         );
+        assert_eq!(
+            named_only.unwrap().headers,
+            [
+                pair("Origin", "https://example.org"),
+                pair("Referer", "https://example.org/"),
+            ]
+        );
+        let plain = web.outgoing(&link("https://api.partner.net"), &Headers::new(), 0, false);
         assert!(plain.unwrap().headers.is_empty());
-        let plain = web.outgoing(
-            &link("https://example.org"),
-            &Headers::new(),
-            0,
-            false,
-            false,
-        );
+        let plain = web.outgoing(&link("https://example.org"), &Headers::new(), 0, false);
         assert_eq!(plain.unwrap().headers, [pair("cookie", "a=1")]);
     }
 
@@ -1703,7 +1670,7 @@ mod tests {
             ("User-Agent".into(), "Extension/1".into()),
         ]);
         let out = web
-            .outgoing(&link("https://example.org"), &own, 0, false, false)
+            .outgoing(&link("https://example.org"), &own, 0, false)
             .unwrap();
         assert!(out.clearance && out.paired);
         assert_eq!(
@@ -1714,13 +1681,7 @@ mod tests {
             ]
         );
         let out = web
-            .outgoing(
-                &link("https://example.org"),
-                &Headers::new(),
-                0,
-                false,
-                false,
-            )
+            .outgoing(&link("https://example.org"), &Headers::new(), 0, false)
             .unwrap();
         assert_eq!(out.headers[1].1, "cf_clearance=pass");
     }
@@ -1761,7 +1722,7 @@ mod tests {
         let web = PublicWeb::for_request(&req);
         let url = link("https://example.org/a");
         let headers = Headers::from([("X-Extra".into(), "1".into())]);
-        let out = web.outgoing(&url, &headers, 0, true, false).unwrap();
+        let out = web.outgoing(&url, &headers, 0, true).unwrap();
         assert!(out.clearance);
         let form = Some(("application/x-www-form-urlencoded", "q=a"));
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -1926,31 +1887,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_guest_requests_on_the_source_domain() {
-        let req = json!({"baseUrl":"https://example.org/catalogue"});
-        let web = PublicWeb::for_request(&req);
-        assert!(web
-            .authorize(&url::Url::parse("https://example.org/list").unwrap())
-            .is_ok());
-        assert!(web
-            .authorize(&url::Url::parse("https://api.example.org/").unwrap())
-            .is_ok());
-        for target in [
-            "https://notexample.org/",
-            "https://api.example.org.attacker.invalid/",
-            "http://example.org/",
-            "https://example.org:4433/",
-            "https://example.org.invalid",
-            "https://a@example.org/",
-            "https://127.0.0.1",
-            "https://[::1]",
-            "https://reader.local/",
-        ] {
-            assert!(
-                web.authorize(&url::Url::parse(target).unwrap()).is_err(),
-                "{target}"
-            );
-        }
+    fn only_public_addresses_are_destinations() {
         for ip in [
             "0.0.0.0",
             "127.0.0.1",
@@ -2033,32 +1970,6 @@ mod tests {
         req["method"] = json!("getPopularAnime");
         assert!(PublicWeb::for_request(&req).authorize(&view).is_err());
     }
-    #[test]
-    fn episode_metadata_is_read_only_and_bound_to_the_current_id() {
-        let req = json!({"method":"getEpisodeList","animeData":{"url":"42"}});
-        let web = PublicWeb::for_request(&req);
-        let endpoint = "https://api.tenrai.org/v1/anime/42/episodes?page=1";
-        let url = url::Url::parse(endpoint).unwrap();
-        assert!(web.episode_metadata(&url));
-        assert!(web
-            .post_json(&url, &Headers::new(), "{}", &AtomicBool::new(false))
-            .is_err());
-        for wrong in [
-            endpoint.replace("42", "43"),
-            endpoint.replace("https", "http"),
-            endpoint.replace(".org", ".org.evil.test"),
-            endpoint.replace("/episodes", "/account"),
-            format!("{endpoint}&extra=1"),
-            endpoint.replace("api.", "user@api."),
-        ] {
-            assert!(!web.episode_metadata(&url::Url::parse(&wrong).unwrap()));
-        }
-        assert!(!PublicWeb::for_request(
-            &json!({"method":"getDetailsAnime","animeData":{"url":"42"}})
-        )
-        .episode_metadata(&url));
-    }
-
     #[test]
     fn redirects_are_revalidated_and_never_request_plaintext() {
         let req = json!({"baseUrl":"https://example.org"});

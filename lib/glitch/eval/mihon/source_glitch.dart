@@ -109,7 +109,11 @@ bool recoverMihonIdGlitch(Source stored, Source listing) {
   return true;
 }
 
-String? storedMihonTitleGlitch(Source source, String url) {
+String? storedMihonTitleGlitch(
+  Source source,
+  String url, {
+  bool favorite = true,
+}) {
   final db = Isar.getInstance('mangayomiDb');
   final id = source.id;
   final original = mihonIdGlitch(source);
@@ -124,7 +128,7 @@ String? storedMihonTitleGlitch(Source source, String url) {
   }
   final rows = db.mangas
       .where()
-      .favoriteItemTypeEqualTo(true, ItemType.manga)
+      .favoriteItemTypeEqualTo(favorite, ItemType.manga)
       .filter()
       .sourceIdEqualTo(id)
       .linkEqualTo(url)

@@ -1,4 +1,3 @@
-//! What OkHttp's response cache does for an extension that installed one.
 use crate::vm::{Vm, V, V::*};
 use anyhow::{ensure, Context, Result};
 use flate2::{read::DeflateDecoder, write::DeflateEncoder, Compression};
@@ -9,12 +8,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Compressed answers one loaded package may keep, whatever size it asked for.
 const CACHE_LIMIT: usize = 8 << 20;
 
 struct Stored {
-    /// Address, request headers and cookies. Answers that vary by any of them
-    /// are separate entries.
+    /// Address, request headers and cookies: answers that vary by any of them are separate entries.
     key: String,
     url: V,
     headers: Vec<(Arc<str>, V)>,
@@ -23,13 +20,11 @@ struct Stored {
     /// When the server made the answer, by this device's clock.
     born: i64,
     fresh: i64,
-    /// Whether the extension may use it past its time.
     stale: bool,
 }
 #[derive(Default)]
 pub struct Cache(VecDeque<Stored>);
 
-/// What one request allows, in seconds.
 #[derive(Default)]
 struct Wanted {
     no_store: bool,
@@ -99,9 +94,7 @@ impl Vm<'_> {
         }
         Ok(Some(key))
     }
-    /// Answers from what an earlier request kept, or asks the network and
-    /// keeps the answer. Runs where OkHttp has its cache: inside the
-    /// application interceptors, outside the network ones.
+    /// Runs where OkHttp has its cache: inside the application interceptors, outside the network ones.
     // shortcut: an entry past its time is fetched whole, without asking the
     // server whether it changed; add ETag support if a site sends one for a
     // large answer that rarely changes.
@@ -202,7 +195,7 @@ impl Vm<'_> {
         packed.write_all(text.as_bytes())?;
         Ok(Some(Stored {
             key,
-            url: self.get(asked)?.fields.get("url").context("URL")?.clone(),
+            url: self.field(asked, "url", "URL")?.clone(),
             headers: headers.map(|(k, v)| (k.clone(), v.clone())).collect(),
             body: packed.finish()?,
             size: text.len(),
@@ -218,17 +211,13 @@ impl Vm<'_> {
         headers: V,
         body: String,
     ) -> Result<V> {
-        let value = self.alloc("Lokhttp3/Response;")?;
-        self.set(&value, "request", request)?;
+        let value = self.object("Lokhttp3/Response;", "request", request)?;
         self.set(&value, "headers", headers)?;
         self.set(&value, "code", N(code))?;
-        let data = self.alloc("Lokhttp3/ResponseBody;")?;
-        self.set(&data, "string", S(body.into()))?;
+        let data = self.object("Lokhttp3/ResponseBody;", "string", S(body.into()))?;
         self.set(&value, "body", data)?;
         Ok(value)
     }
-    /// How long a request accepts an answer, from either form Kotlin offers:
-    /// a `Duration` or a count of a `TimeUnit`.
     pub(crate) fn cache_seconds(&self, method: &str, value: i64, unit: &V) -> Result<i64> {
         ensure!(value >= 0, "negative cache age");
         if method.contains('-') {

@@ -52,8 +52,7 @@ impl Vm<'_> {
                     &[item.clone(), S(value.into())],
                 )?;
                 anyhow::ensure!(accepted.num()? != 0, "preference rejected");
-                // Android persists accepted edits before posted callbacks run.
-                // Keep the new text local to this request, outside the guest store.
+                // Android persists accepted edits before posted callbacks run; the new text stays local to this request.
                 self.cache.remove("androidx.preference.changing");
                 self.set(&item, "setText", S(value.into()))?;
                 self.pin();

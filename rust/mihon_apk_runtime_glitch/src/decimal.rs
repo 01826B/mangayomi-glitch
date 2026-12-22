@@ -1,5 +1,4 @@
-// Exact decimal arithmetic within a bounded coefficient and scale. No binary
-// floating point conversion when a source rounds a displayed rating or price.
+// Decimal text arithmetic, so a displayed rating or price never passes through binary floating point.
 use anyhow::{ensure, Context, Result};
 
 pub(crate) fn plain(input: &str, scale: Option<i64>, strip: bool) -> Result<String> {
@@ -58,7 +57,6 @@ pub(crate) fn plain(input: &str, scale: Option<i64>, strip: bool) -> Result<Stri
     Ok(text)
 }
 
-/// `a / b` rounded half up to `scale` places. Both are plain decimal text.
 pub(crate) fn divide(a: &str, b: &str, scale: i64) -> Result<String> {
     ensure!((0..=18).contains(&scale), "decimal scale");
     let parts = |text: &str| -> Result<(bool, u128, u32)> {

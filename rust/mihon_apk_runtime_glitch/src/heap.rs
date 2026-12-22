@@ -1,20 +1,18 @@
-//! Compact objects and the reclaiming of what a finished call left behind.
 use crate::{
     dex::{Dex, Member},
-    vm::{Object, Vm, V, V::*},
+    vm::{GuestException, Object, Vm, V, V::*},
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::{cmp::Ordering, collections::HashSet, sync::Arc};
 
-/// Object structures one request may hold, whatever the size of its answers.
 const HEAP_LIMIT: usize = 128 << 20;
-/// All the answers of one request together, and so the most any limit grows by.
 const RECEIVED_LIMIT: usize = 40 << 20;
 /// Answers up to this size keep the fixed limits.
 const SMALL: usize = 256 << 10;
+/// Steps a received byte earns: unpacking a page of scripts takes about twenty.
+const STEPS: usize = 24;
 
-/// Fields sorted by name. A list of a hundred thousand rows has as many of
-/// these, which a hash table each cannot afford.
+/// Sorted by name: a list of a hundred thousand rows cannot afford a hash table per row.
 #[derive(Clone, Default, PartialEq)]
 pub struct Fields(Vec<(Arc<str>, V)>);
 impl Fields {
@@ -77,7 +75,6 @@ impl<'a> IntoIterator for &'a Fields {
     }
 }
 
-/// The JSON behind an object, by object index.
 #[derive(Default)]
 pub struct Serial(Vec<Option<Box<serde_json::Value>>>);
 impl Serial {
@@ -126,8 +123,9 @@ pub struct Reclaim {
     pinned: bool,
     /// Everything below this index was in use when it was last looked at.
     clean: usize,
-    /// Bytes this request has been answered with.
     pub received: usize,
+    /// How long this request has been matching patterns.
+    pub(crate) matching: std::time::Duration,
     audit: usize,
     /// The two sides of the last comparison, while sort keys are collected.
     compared: Option<Option<(Key, Key)>>,
@@ -157,7 +155,38 @@ impl Key {
     }
 }
 
-impl Vm<'_> {
+impl<'a> Vm<'a> {
+    pub(crate) fn method(
+        &self,
+        r: &V,
+        name: &str,
+        missing: &'static str,
+    ) -> Result<(&'a crate::dex::Dex, &'a crate::dex::Member)> {
+        self.dex.find(&self.get(r)?.class, name)?.context(missing)
+    }
+    pub(crate) fn collection(&mut self, class: &str, items: Vec<V>) -> Result<V> {
+        let out = self.alloc(class)?;
+        self.edit(&out)?.items = items;
+        Ok(out)
+    }
+    pub(crate) fn object(&mut self, class: &str, key: &str, value: V) -> Result<V> {
+        let out = self.alloc(class)?;
+        self.set(&out, key, value)?;
+        Ok(out)
+    }
+    pub(crate) fn pair(&mut self, first: V, second: V) -> Result<V> {
+        let out = self.object("Lkotlin/Pair;", "getFirst", first)?;
+        self.set(&out, "getSecond", second)?;
+        Ok(out)
+    }
+    pub(crate) fn nullable(&self, r: &V, key: &str) -> Result<V> {
+        Ok(self.get(r)?.fields.get(key).cloned().unwrap_or(V::N(0)))
+    }
+    pub(crate) fn with_fields(&mut self, class: &str, from: &V) -> Result<V> {
+        let out = self.alloc(class)?;
+        self.edit(&out)?.fields = self.get(from)?.fields.clone();
+        Ok(out)
+    }
     pub(crate) fn name(&mut self, text: &str) -> Arc<str> {
         if let Some(known) = self.gc.names.get(text) {
             return known.clone();
@@ -166,13 +195,16 @@ impl Vm<'_> {
         self.gc.names.insert(name.clone());
         name
     }
-    /// A fixed limit, or room in proportion to what the site really sent.
     pub(crate) fn room(&self, base: usize) -> usize {
         if self.gc.received <= SMALL {
             base
         } else {
             base.max(self.gc.received / 64)
         }
+    }
+    /// One piece of text put together from an answer is no longer than what was received.
+    pub(crate) fn text_room(&self) -> usize {
+        16384.max(self.gc.received)
     }
     pub(crate) fn object_room(&self) -> usize {
         if self.calls == 0 && self.gc.received == 0 {
@@ -181,18 +213,16 @@ impl Vm<'_> {
             81920.max(self.gc.received / 32)
         }
     }
-    /// Grants the work and memory one answer may cost.
     pub(crate) fn receive(&mut self, size: usize) -> Result<()> {
         self.gc.received += size;
         ensure!(self.gc.received <= RECEIVED_LIMIT, "response limit");
-        self.steps = (self.steps + size * 6).min(1_500_000.max(self.gc.received * 4));
+        self.steps = (self.steps + size * STEPS).min((SMALL * STEPS).max(self.gc.received * 4));
         if size > SMALL {
             self.bytes += size * 4;
         }
-        self.bytes = self.bytes.checked_sub(size).context("response limit")?;
+        self.spend(size, "response limit")?;
         Ok(())
     }
-    /// Library calls that walk a long list cost what they walk.
     pub(crate) fn charge_walk(&mut self, method: &str, args: &[V]) -> Result<()> {
         let direct = matches!(
             method,
@@ -202,10 +232,7 @@ impl Vm<'_> {
             let longest = args.iter().filter_map(|v| self.get(v).ok());
             let longest = longest.map(|o| o.items.len()).max().unwrap_or(0);
             if longest > 4096 {
-                self.steps = self
-                    .steps
-                    .checked_sub(longest / 64)
-                    .context("collection budget")?;
+                self.tick(longest / 64, "collection budget")?;
             }
         }
         Ok(())
@@ -224,8 +251,7 @@ impl Vm<'_> {
         }
         Ok(())
     }
-    /// Parses text whose tree is known to fit: small objects take a hundred
-    /// times the room of the text they are written in.
+    /// Small objects take a hundred times the room of their text, so the tree is costed before it is built.
     pub(crate) fn parse_json(text: &str) -> Result<serde_json::Value> {
         let cost = |b| match b {
             b'{' => 640,
@@ -236,17 +262,30 @@ impl Vm<'_> {
             text.bytes().map(cost).sum::<usize>() <= HEAP_LIMIT,
             "memory limit"
         );
-        Ok(serde_json::from_str(text)?)
+        Ok(serde_json::from_str(text).map_err(GuestException::bad_json)?)
+    }
+    pub(crate) fn string(&mut self, text: impl AsRef<str> + Into<Arc<str>>) -> Result<V> {
+        self.spend(text.as_ref().len(), "text limit")?;
+        Ok(V::S(text.into()))
+    }
+    pub(crate) fn field(&self, r: &V, key: &str, missing: &'static str) -> Result<&V> {
+        self.get(r)?.fields.get(key).context(missing)
+    }
+    pub(crate) fn spend(&mut self, size: usize, limit: &'static str) -> Result<()> {
+        self.bytes = self.bytes.checked_sub(size).context(limit)?;
+        Ok(())
+    }
+    pub(crate) fn tick(&mut self, steps: usize, limit: &'static str) -> Result<()> {
+        self.steps = self.steps.checked_sub(steps).context(limit)?;
+        Ok(())
     }
     pub(crate) fn wrote(&mut self, index: usize) {
         self.gc.low = self.gc.low.min(index);
     }
-    /// Keeps everything alive that a map outside the heap now refers to.
     pub(crate) fn pin(&mut self) {
         self.gc.pinned = true;
     }
-    /// Runs one call and drops the objects it made that nothing can reach any
-    /// more: no older object was written to, so only the result refers to them.
+    /// Drops what the call made and nothing reaches: no older object was written to, so only the result can refer to it.
     pub(crate) fn scoped(&mut self, run: impl FnOnce(&mut Self) -> Result<V>) -> Result<V> {
         let mark = self.heap.len();
         let outer = std::mem::replace(&mut self.gc.low, usize::MAX);
@@ -353,7 +392,6 @@ impl Vm<'_> {
         }
         Ok(order as i64)
     }
-    /// Stable order of `items` under a comparator written in the package.
     pub(crate) fn sort_guest(
         &mut self,
         unit: &Dex,
@@ -380,7 +418,6 @@ impl Vm<'_> {
             Ok(self.execute(unit, method, &args, depth + 1)?.num()?.cmp(&0))
         })
     }
-    /// Each item's own side of the comparison, by comparing it with itself.
     fn sort_keys(
         &mut self,
         unit: &Dex,
@@ -409,9 +446,7 @@ impl Vm<'_> {
         // A key that changes something is not a key.
         Ok((keys.len() == items.len() && low >= mark && calls == self.calls).then_some(keys))
     }
-    /// Whether `compare(a, b)` only ever returns `compareValues` of something
-    /// taken from `a` alone and something taken from `b` alone, the shape of
-    /// Kotlin's `compareBy`. Answers whether the sides are swapped.
+    /// Whether `compare(a, b)` is `compareValues` of a part of `a` alone and a part of `b` alone, like `compareBy`; says if the sides are swapped.
     fn compares_keys(&self, unit: &Dex, m: &Member, comparator: &V) -> Result<Option<bool>> {
         #[derive(Clone, PartialEq)]
         enum From {
@@ -493,13 +528,7 @@ impl Vm<'_> {
                 0x52..=0x58 => {
                     let field = unit.fields.get(word(1)?).context("bad field")?;
                     let value = match at!(b) {
-                        From::Known(object) => From::Known(
-                            self.get(&object)?
-                                .fields
-                                .get(&field.key)
-                                .cloned()
-                                .unwrap_or(N(0)),
-                        ),
+                        From::Known(object) => From::Known(self.nullable(&object, &field.key)?),
                         From::Order(_) => return Ok(None),
                         side => side,
                     };
@@ -556,7 +585,6 @@ impl Vm<'_> {
     }
 }
 
-/// Where a packed or sparse switch goes for `key`, if it has such a case.
 pub(crate) fn switch_target(
     words: &[u8],
     size: usize,
@@ -602,8 +630,7 @@ pub(crate) fn sorted(
     Ok(places.into_iter().map(|i| items[i].clone()).collect())
 }
 
-/// Positions in order. An item moves ahead of an earlier one only when it is
-/// strictly less, so equal items keep their order.
+/// An item moves ahead of an earlier one only when strictly less, so equal items keep their order.
 fn merge_sort(
     len: usize,
     mut order: impl FnMut(usize, usize) -> Result<Ordering>,

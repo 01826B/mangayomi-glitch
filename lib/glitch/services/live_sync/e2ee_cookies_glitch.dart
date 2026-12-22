@@ -455,20 +455,8 @@ class E2eeCookiesGlitch {
       }
       return next;
     });
-    Future<void> inject(
-      String host,
-      Set<String> remove,
-      Map<String, (String value, int? expires)> add,
-    ) async {
-      try {
-        await webview(host, remove, add);
-      } catch (error) {
-        recordError(error.runtimeType, source: 'cookie webview');
-      }
-    }
-
     for (final MapEntry(key: host, value: names) in removed.entries) {
-      await inject(host, {
+      await _inject(host, {
         ...names,
         ...cookiePairsGlitch(sites[host]![1] as String).keys,
       }, const {});
@@ -480,7 +468,7 @@ class E2eeCookiesGlitch {
           e.key: (e.value, (entry[2] as Map)[e.key] as int?),
       };
       await noteCookieExpiryGlitch(host, add);
-      if (add.isNotEmpty) await inject(host, const {}, add);
+      if (add.isNotEmpty) await _inject(host, const {}, add);
     }
     return skipped;
   }
@@ -568,15 +556,23 @@ class E2eeCookiesGlitch {
   static Future<void> clearWebview(String host) async {
     for (final entry in read()) {
       if (!sameSite(host, cookieHostGlitch(entry.host ?? ''))) continue;
-      try {
-        await webview(
-          entry.host!,
-          cookiePairsGlitch(entry.cookie).keys.toSet(),
-          const {},
-        );
-      } catch (error) {
-        recordError(error.runtimeType, source: 'cookie webview');
-      }
+      await _inject(
+        entry.host!,
+        cookiePairsGlitch(entry.cookie).keys.toSet(),
+        const {},
+      );
+    }
+  }
+
+  static Future<void> _inject(
+    String host,
+    Set<String> remove,
+    Map<String, (String value, int? expires)> add,
+  ) async {
+    try {
+      await webview(host, remove, add);
+    } catch (error) {
+      recordError(error.runtimeType, source: 'cookie webview');
     }
   }
 

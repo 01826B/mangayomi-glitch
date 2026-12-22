@@ -33,10 +33,7 @@ impl Vm<'_> {
                 vec![list]
             }
             ("map" | "filter" | "flatMap" | "concatMap", [r, f]) => {
-                let (unit, callback) = self
-                    .dex
-                    .find(&self.get(f)?.class, "call")?
-                    .context("missing Rx callback")?;
+                let (unit, callback) = self.method(f, "call", "missing Rx callback")?;
                 let mut out = vec![];
                 for v in self.copy_items(r)? {
                     let mapped =
@@ -60,8 +57,6 @@ impl Vm<'_> {
             _ => bail!("unsupported Rx method {method}"),
         };
         ensure!(items.len() <= self.room(4096), "observable limit");
-        let obs = self.alloc(OBS)?;
-        self.edit(&obs)?.items = items;
-        Ok(obs)
+        self.collection(OBS, items)
     }
 }

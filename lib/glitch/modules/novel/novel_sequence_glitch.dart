@@ -51,7 +51,6 @@ class _NovelSequenceEntryGlitch extends ReaderEntry {
   }
 }
 
-/// The text side of the reader sequence: lays chapters out as scroll chunks or pages and finds paragraphs again.
 class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
     with _NovelTtsAwayGlitch, _NovelSequenceTtsGlitch {
   _NovelSequenceGlitch(this.reader, this.update) {

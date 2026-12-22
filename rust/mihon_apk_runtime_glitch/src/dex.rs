@@ -6,10 +6,20 @@ type Text = Arc<str>;
 pub struct Member {
     pub class: Text,
     pub name: Text,
-    /// How an object names this field. Empty for a method.
     pub key: Text,
     pub code: Option<usize>,
     pub shorty: Option<Text>,
+}
+impl Member {
+    pub(crate) fn host(class: impl Into<Text>, name: impl Into<Text>) -> Self {
+        Self {
+            key: Default::default(),
+            class: class.into(),
+            name: name.into(),
+            code: None,
+            shorty: None,
+        }
+    }
 }
 pub struct Dex {
     pub data: Vec<u8>,
@@ -20,7 +30,6 @@ pub struct Dex {
     pub public_fields: HashMap<Text, Vec<Text>>,
     pub methods: Vec<Member>,
     pub bridges: std::collections::HashSet<usize>,
-    /// Methods with a body, by class and name.
     pub(crate) bodies: HashMap<Text, HashMap<Text, Vec<usize>>>,
 }
 fn uleb(b: &[u8], p: &mut usize) -> Result<usize> {
@@ -75,7 +84,7 @@ impl Dex {
         code: usize,
         size: usize,
         addr: usize,
-        kind: &str,
+        catches: impl Fn(&str) -> bool,
     ) -> Result<Option<usize>> {
         let b = &self.data;
         let count = u16at(b, code + 6)?;
@@ -95,9 +104,7 @@ impl Dex {
             for _ in 0..n.unsigned_abs() {
                 let class = self.types.get(uleb(b, &mut pos)?).context("catch type")?;
                 let target = uleb(b, &mut pos)?;
-                if &**class == kind
-                    || matches!(&**class, "Ljava/lang/Throwable;" | "Ljava/lang/Exception;")
-                {
+                if catches(class) {
                     return Ok(Some(target));
                 }
             }
@@ -240,8 +247,7 @@ impl Dex {
             bridges,
         })
     }
-    // DEX shorties collapse all arrays and objects to L, so compare full
-    // parameter and return descriptors, including across DEX units.
+    // Shorties collapse arrays and objects to L, so full descriptors are compared, across DEX units too.
     fn prototype(&self, method: usize) -> Result<Vec<&str>> {
         let b = &self.data;
         let id = u16at(b, u32at(b, 92)? + method * 8 + 2)?;
@@ -270,8 +276,7 @@ impl Dex {
         name: &str,
         signature: Option<(&Dex, usize)>,
     ) -> Result<Option<&Member>> {
-        // Name-based Kotlin callbacks must choose the implementation, not
-        // the compiler-generated bridge that forwards to it.
+        // A name-based Kotlin callback must reach the implementation, not the bridge that forwards to it.
         let named = self.bodies.get(class).and_then(|named| named.get(name));
         let mut matches = named.into_iter().flatten().map(|&i| (i, &self.methods[i]));
         let Some(first) = matches.next() else {
@@ -356,7 +361,13 @@ impl Program {
         }
         Ok(p)
     }
-    pub fn derives<'a>(&'a self, mut class: &'a str, base: &str) -> bool {
+    pub fn derives<'a>(&'a self, mut class: &'a str, mut base: &str) -> bool {
+        while let (Some(item), Some(wanted)) = (class.strip_prefix('['), base.strip_prefix('[')) {
+            if wanted == "Ljava/lang/Object;" {
+                return item.starts_with(['L', '[']);
+            }
+            (class, base) = (item, wanted);
+        }
         for _ in 0..32 {
             if (class == PARSED_ANIME && base == ANIME) || (class == PARSED && base == HTTP) {
                 return true;
@@ -535,7 +546,11 @@ impl Program {
                 return true;
             }
             let Some(info) = self.classes.get(class) else {
-                return false;
+                let Some(parent) = throwable_parent(class) else {
+                    return false;
+                };
+                class = parent;
+                continue;
             };
             if matches!(
                 base,
@@ -562,6 +577,9 @@ impl Program {
         self.classes
             .get(class)
             .is_some_and(|info| self.units[info.unit].default_statics.contains(class))
+    }
+    pub fn contains(&self, class: &str) -> bool {
+        self.classes.contains_key(class)
     }
     pub fn fields(&self, class: &str) -> Result<Vec<Text>> {
         let mut fields = vec![];
@@ -617,4 +635,43 @@ mod tests {
             assert!(Dex::parse(vec![0; n]).is_err())
         }
     }
+}
+
+fn throwable_parent(class: &str) -> Option<&'static str> {
+    const RUNTIME: &str = "Ljava/lang/RuntimeException;";
+    const ARGUMENT: &str = "Ljava/lang/IllegalArgumentException;";
+    const STATE: &str = "Ljava/lang/IllegalStateException;";
+    const IO: &str = "Ljava/io/IOException;";
+    const SERIAL: &str = "Lkotlinx/serialization/SerializationException;";
+    Some(match class {
+        "Ljava/lang/Exception;" => "Ljava/lang/Throwable;",
+        "Ljava/lang/IllegalStateException;"
+        | "Ljava/lang/IllegalArgumentException;"
+        | "Ljava/lang/NullPointerException;"
+        | "Ljava/lang/UnsupportedOperationException;"
+        | "Ljava/lang/IndexOutOfBoundsException;"
+        | "Ljava/lang/ClassCastException;"
+        | "Ljava/lang/ArithmeticException;"
+        | "Ljava/util/NoSuchElementException;"
+        | "Ljava/time/DateTimeException;"
+        | "Lkotlin/NoWhenBranchMatchedException;" => RUNTIME,
+        "Ljava/lang/NumberFormatException;" | "Lkotlinx/serialization/SerializationException;" => {
+            ARGUMENT
+        }
+        "Ljava/util/concurrent/CancellationException;"
+        | "Leu/kanade/tachiyomi/network/HttpException;" => STATE,
+        "Lkotlinx/serialization/MissingFieldException;"
+        | "Lkotlinx/serialization/json/internal/JsonDecodingException;"
+        | "Lkotlinx/serialization/UnknownFieldException;" => SERIAL,
+        "Ljava/time/format/DateTimeParseException;" => "Ljava/time/DateTimeException;",
+        "Ljava/io/IOException;" => "Ljava/lang/Exception;",
+        c if c.ends_with("Exception;")
+            && (c.starts_with("Ljava/io/") || c.starts_with("Ljava/net/")) =>
+        {
+            IO
+        }
+        c if c.ends_with("Exception;") => "Ljava/lang/Exception;",
+        c if c.ends_with("Error;") => "Ljava/lang/Throwable;",
+        _ => return None,
+    })
 }

@@ -260,8 +260,7 @@ extension _NovelPagedViewGlitch on _NovelWebViewState {
           ?.content;
 
       if (image != null) {
-        // A picture in a page view is one page high, as a remote one is: its
-        // height is then known before it is decoded.
+        // A picture in a page view is one page high, as a remote one is, so its height is known before it is decoded.
         if (measureOnly) return SizedBox(height: pageHeight);
         return Container(
           height: pageHeight,

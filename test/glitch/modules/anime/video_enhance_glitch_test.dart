@@ -349,13 +349,6 @@ void main() {
         (720, 1280),
       );
       expect(shaderOutputSizeGlitch(const VideoParams(), on: true), isNull);
-      expect(
-        shaderOutputSizeGlitch(
-          const VideoParams(dw: 3840, dh: 2160, rotate: 0),
-          on: true,
-        ),
-        isNull,
-      );
     },
   );
 

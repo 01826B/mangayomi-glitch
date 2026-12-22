@@ -60,7 +60,9 @@ void main() {
         'Device WebView',
       );
       expect(pairedUserAgentGlitch('a=1', 'Chosen'), 'Chosen');
+      expect(clearanceUserAgentGlitch('Chosen'), 'Device WebView');
       webviewAgentGlitch.current = '';
+      expect(clearanceUserAgentGlitch('Chosen'), 'Chosen');
       expect(pairedUserAgentGlitch('cf_clearance=x', 'Chosen'), 'Chosen');
     });
 

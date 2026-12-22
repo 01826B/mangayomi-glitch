@@ -1,7 +1,6 @@
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 
-/// A category, an HTTP status or a reason with every URL removed crosses the
-/// extension boundary. Native error chains can contain URLs and local paths.
+/// Native error chains can hold URLs and local paths: only a category, a status or a reason without them crosses.
 enum MihonFailureKindGlitch {
   connection,
   tls,
