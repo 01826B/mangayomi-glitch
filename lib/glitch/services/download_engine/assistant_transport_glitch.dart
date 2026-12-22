@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:mangayomi/glitch/eval/mihon/text_page_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/delegated_image_glitch.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -131,7 +132,8 @@ class AssistantDownloadTransportGlitch implements DownloadTransportGlitch {
         _declined[transfer.id] ==
             (transfer.generation, settings.url, settings.token) ||
         !const {'video', 'hls', 'images'}.contains(transfer.kind) ||
-        transfer.files.isEmpty) {
+        transfer.files.isEmpty ||
+        transfer.files.any((page) => isMihonTextPageGlitch(page.url))) {
       return false;
     }
     final page = transfer.files.first;

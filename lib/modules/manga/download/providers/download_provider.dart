@@ -16,7 +16,7 @@ import 'package:mangayomi/modules/library/providers/file_scanner.dart';
 import 'package:mangayomi/modules/manga/detail/providers/export_metadata.dart';
 import 'package:mangayomi/modules/manga/download/providers/convert_to_cbz.dart';
 import 'package:mangayomi/modules/manga/download/providers/download_gate.dart';
-import 'package:mangayomi/modules/more/settings/browse/providers/browse_state_provider.dart';
+// GLITCH
 import 'package:mangayomi/modules/more/settings/downloads/providers/downloads_state_provider.dart';
 import 'package:mangayomi/modules/more/settings/general/providers/general_state_provider.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
@@ -535,7 +535,7 @@ Future<void> downloadChapter(
         p.join(chapterDirectory.path, "$chapterName.html");
         final html = await withExtensionService(
           source,
-          ref.read(androidProxyServerStateProvider),
+          // GLITCH
           (service) =>
               service.getHtmlContent(chapter.manga.value!.name!, chapter.url!),
         );

@@ -103,7 +103,9 @@ class _Device {
   final Directory root;
   final _Server server;
   final secure = <String, String>{};
-  final selected = {...liveSyncSettingKeysGlitch};
+  final selected = liveSyncSettingKeysGlitch.difference(
+    liveSyncOptInKeysGlitch,
+  );
   late final ProviderContainer container;
   late Isar db;
   late LiveSyncJournalGlitch journal;

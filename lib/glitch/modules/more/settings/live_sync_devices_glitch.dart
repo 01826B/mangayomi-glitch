@@ -349,11 +349,6 @@ class _LiveSyncSettingsScreenGlitchState
                   key: ValueKey('live-sync-share-${group.id}'),
                   icon: group.e2ee ? Symbols.lock_rounded : null,
                   title: group.label(ko),
-                  subtitle: group.id == 'reader'
-                      ? (ko
-                            ? '만화·영상 업스케일과 영상 보간은 기기별로 유지합니다.'
-                            : 'Manga/video upscaling and video interpolation stay on each device.')
-                      : null,
                   value: group.keys.every(
                     (key) => selected.contains(key) || starts.containsKey(key),
                   ),

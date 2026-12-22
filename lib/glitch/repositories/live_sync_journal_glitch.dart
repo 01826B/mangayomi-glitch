@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:isar_community/isar.dart';
+import 'package:mangayomi/glitch/eval/mihon/source_glitch.dart';
 import 'package:mangayomi/models/category.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/history.dart';
@@ -122,6 +123,7 @@ class LiveSyncJournalGlitch {
       'name': s.name,
       'repo': s.repo?.jsonUrl,
       'language': s.sourceCodeLanguage.name,
+      if (catalogIdGlitch(s) != s.id) 'catalog': catalogIdGlitch(s),
     },
     _ => throw ArgumentError('Unsupported sync entity'),
   };

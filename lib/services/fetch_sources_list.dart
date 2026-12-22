@@ -1,10 +1,12 @@
+import 'package:mangayomi/glitch/eval/mihon/preferences_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/eval/mihon/source_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/eval/mihon/runtime_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/services/extension_catalog_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/utils/version_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/repositories/source_size_glitch.dart'; // GLITCH
 import 'dart:convert';
 
-import 'package:http_interceptor/http_interceptor.dart';
 import 'package:mangayomi/eval/model/filter.dart';
 import 'package:mangayomi/eval/model/source_preference.dart';
 import 'package:mangayomi/repositories/source_repository.dart';
@@ -126,7 +128,7 @@ Future<List<Source>> fetchRepoSources({
     }
   }
 
-  return sourceList;
+  return sourceList.map((s) => localMihonListingGlitch(s, sourceRepository.getById)).toList(); // GLITCH
 }
 
 /// Takes in what [repo] lists: an extension seen for the first time is
@@ -136,12 +138,15 @@ Future<void> recordRepoSources(
   Repo repo,
   ItemType itemType,
 ) async {
-  for (final source in sourceList) {
+  final recorded = <Source>[]; // GLITCH
+  for (final listing in sourceList) { // GLITCH
+    final source = localMihonListingGlitch(listing, sourceRepository.getById); // GLITCH
+    recorded.add(source); // GLITCH
     if (await newListingGlitch(source, repo)) { // GLITCH
       await _addNewSource(source, repo, source.itemType); // GLITCH
     }
   }
-  await checkIfSourceIsObsolete(sourceList, repo, itemType);
+  await checkIfSourceIsObsolete(recorded, repo, itemType); // GLITCH
 }
 
 /// Removes the extensions offered by repositories no longer in [repos] and
@@ -215,7 +220,7 @@ Future<void> applyExtensionUpdates({
   required Map<int, List<ExtensionOffer>> offers,
   required Set<String> readRepos,
   required bool autoUpdate,
-  required String androidProxyServer,
+  // GLITCH
   required ItemType itemType,
 }) async {
   for (final installed in sourceRepository.getAddedByItemType(itemType)) {
@@ -244,7 +249,7 @@ Future<void> applyExtensionUpdates({
     if (autoUpdate && !foreign) {
       await updateSource(
         offer.listing,
-        androidProxyServer,
+        // GLITCH
         offer.repo,
         itemType,
       );
@@ -269,7 +274,7 @@ Future<void> applyExtensionUpdates({
 Future<bool> installExtensionUpdate({
   required Source installed,
   required List<Repo> repos,
-  required String androidProxyServer,
+  // GLITCH
   required ItemType itemType,
 }) async {
   final anyVersion = (installed.sourceCode ?? '').isEmpty;
@@ -290,7 +295,8 @@ Future<bool> installExtensionUpdate({
     final newer =
         compareVersions(installed.version ?? '', listing.version ?? '') < 0;
     if (!anyVersion && !newer) continue;
-    await updateSource(listing, androidProxyServer, repo, itemType);
+    // GLITCH
+    await updateSource(listing, repo, itemType);
     return true;
   }
   // Nothing reached: the update may still be there, so it stays offered and
@@ -308,14 +314,17 @@ Future<bool> installExtensionUpdate({
 
 Future<void> updateSource(
   Source source,
-  String androidProxyServer,
   Repo? repo,
-  ItemType itemType,
-) => installOnceGlitch(source, () async { // GLITCH
+  ItemType itemType, {
+  bool Function()? canInstallGlitch,
+}) => installOnceGlitch(source, () async { // GLITCH
   final http = MClient.init(reqcopyWith: repoRequestGlitch); // GLITCH
   if (!runnableGlitch(source, itemType)) throw StateError('Unsupported extension type');
+  source = localMihonListingGlitch(source, sourceRepository.getById); // GLITCH
   final installed = source.id == null ? null : sourceRepository.getById(source.id!);
-  if (installed?.isAdded == true && installed!.itemType != itemType) return;
+  if (installed?.isAdded == true && installed!.itemType != itemType) {
+    throw StateError('Conflicting installed extension type'); // GLITCH
+  }
   source = Source.fromJson(source.toJson())..itemType = itemType;
   final req = await downloadExtensionGlitch(http, source.sourceCodeUrl!); // GLITCH
   final sourceCode =
@@ -331,17 +340,15 @@ Future<void> updateSource(
   List<SourcePreference>? preferenceList;
   source.sourceCode = sourceCode;
   if (source.sourceCodeLanguage == SourceCodeLanguage.mihon) {
-    headers = await fetchHeadersDalvik(http, source, androidProxyServer);
-    supportLatest = await fetchSupportLatestDalvik(
-      http,
+    headers = await fetchHeadersMihon(source, strict: true); // GLITCH
+    supportLatest = await fetchSupportLatestMihon(
       source,
-      androidProxyServer,
+      strict: true, // GLITCH
     );
-    filterList = await fetchFilterListDalvik(http, source, androidProxyServer);
-    preferenceList = await fetchPreferencesDalvik(
-      http,
+    filterList = await fetchFilterListMihon(source, strict: true); // GLITCH
+    preferenceList = await fetchPreferencesMihon(
       source,
-      androidProxyServer,
+      strict: true, // GLITCH
     );
   } else if (source.sourceCodeLanguage == SourceCodeLanguage.aidoku) {
     final service = AidokuExtensionService(source);
@@ -362,6 +369,7 @@ Future<void> updateSource(
   final existing = source.id != null
       ? sourceRepository.getById(source.id!)
       : null;
+  restoreMihonPreferencesGlitch(existing, source, (repo ?? existing?.repo)?.jsonUrl, preferenceList); // GLITCH
   final updatedSource = Source()
     ..headers = jsonEncode(headers)
     ..supportLatest = supportLatest
@@ -398,7 +406,7 @@ Future<void> updateSource(
     ..repo = repo ?? existing?.repo
     ..updatedAt = DateTime.now().millisecondsSinceEpoch;
 
-  await sourceRepository.save(updatedSource);
+  await sourceRepository.save(updatedSource, allowedGlitch: canInstallGlitch); // GLITCH
 }); // GLITCH
 
 Future<void> _addNewSource(Source source, Repo? repo, ItemType itemType) async {
@@ -541,31 +549,20 @@ int _comparePreReleases(String preRelease1, String preRelease2) {
   return v1Parts.length.compareTo(v2Parts.length);
 }
 
-Future<Map<String, String>> fetchHeadersDalvik(
-  InterceptedClient client,
-  Source source,
-  String androidProxyServer,
-) async {
+Future<Map<String, String>> fetchHeadersMihon(
+  Source source, {
+  bool strict = false, // GLITCH
+}) async {
   try {
     final name = source.itemType == ItemType.anime ? "Anime" : "Manga";
-    final res = await client.post(
-      Uri.parse("$androidProxyServer/dalvik"),
-      body: jsonEncode({
-        "method": "headers$name",
-        "data": source.sourceCode,
-        "lang": source.lang,
-        "sourceId": source.id?.toString(),
-      }),
-    );
-    if (res.statusCode != 200) return {};
-    final data = jsonDecode(res.body);
-    if (data is! List) return {};
+    final data = await mihonMetadataGlitch<List>(source, 'headers$name'); // GLITCH
     final Map<String, String> headers = {};
     for (var i = 0; i + 1 < data.length; i += 2) {
       headers[data[i].toString()] = data[i + 1].toString();
     }
     return headers;
   } catch (error, stackTrace) {
+    if (strict) rethrow; // GLITCH
     recordError(
       error,
       stack: stackTrace,
@@ -576,25 +573,16 @@ Future<Map<String, String>> fetchHeadersDalvik(
   }
 }
 
-Future<bool> fetchSupportLatestDalvik(
-  InterceptedClient client,
-  Source source,
-  String androidProxyServer,
-) async {
+Future<bool> fetchSupportLatestMihon(
+  Source source, {
+  bool strict = false, // GLITCH
+}) async {
   try {
     final name = source.itemType == ItemType.anime ? "Anime" : "Manga";
-    final res = await client.post(
-      Uri.parse("$androidProxyServer/dalvik"),
-      body: jsonEncode({
-        "method": "supportLatest$name",
-        "data": source.sourceCode,
-        "lang": source.lang,
-        "sourceId": source.id?.toString(),
-      }),
-    );
-    if (res.statusCode != 200) return false;
-    return res.body.trim() == "true";
+    final data = await mihonMetadataGlitch<bool>(source, 'supportLatest$name'); // GLITCH
+    return data;
   } catch (error, stackTrace) {
+    if (strict) rethrow; // GLITCH
     recordError(
       error,
       stack: stackTrace,
@@ -605,28 +593,16 @@ Future<bool> fetchSupportLatestDalvik(
   }
 }
 
-Future<FilterList?> fetchFilterListDalvik(
-  InterceptedClient client,
-  Source source,
-  String androidProxyServer,
-) async {
+Future<FilterList?> fetchFilterListMihon(
+  Source source, {
+  bool strict = false, // GLITCH
+}) async {
   try {
     final name = source.itemType == ItemType.anime ? "Anime" : "Manga";
-    final res = await client.post(
-      Uri.parse("$androidProxyServer/dalvik"),
-      body: jsonEncode({
-        "method": "filters$name",
-        "data": source.sourceCode,
-        "lang": source.lang,
-        "sourceId": source.id?.toString(),
-      }),
-    );
-    if (res.statusCode != 200) return null;
-    final data = jsonDecode(res.body);
-    if (data is! List) return null;
-
+    final data = await mihonMetadataGlitch<List>(source, 'filters$name'); // GLITCH
     return FilterList(filtersFromJson(data));
   } catch (error, stackTrace) {
+    if (strict) rethrow; // GLITCH
     recordError(
       error,
       stack: stackTrace,
@@ -733,25 +709,13 @@ List<dynamic> filtersFromJson(List<dynamic> json) {
   }).toList();
 }
 
-Future<List<SourcePreference>?> fetchPreferencesDalvik(
-  InterceptedClient client,
-  Source source,
-  String androidProxyServer,
-) async {
+Future<List<SourcePreference>?> fetchPreferencesMihon(
+  Source source, {
+  bool strict = false, // GLITCH
+}) async {
   try {
     final name = source.itemType == ItemType.anime ? "Anime" : "Manga";
-    final res = await client.post(
-      Uri.parse("$androidProxyServer/dalvik"),
-      body: jsonEncode({
-        "method": "preferences$name",
-        "data": source.sourceCode,
-        "lang": source.lang,
-        "sourceId": source.id?.toString(),
-      }),
-    );
-    if (res.statusCode != 200) return null;
-    final data = jsonDecode(res.body);
-    if (data is! List) return null;
+    final data = await mihonMetadataGlitch<List>(source, 'preferences$name'); // GLITCH
     return data
         .whereType<Map<String, dynamic>>()
         .map(
@@ -761,6 +725,7 @@ Future<List<SourcePreference>?> fetchPreferencesDalvik(
         )
         .toList();
   } catch (error, stackTrace) {
+    if (strict) rethrow; // GLITCH
     recordError(
       error,
       stack: stackTrace,

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart';
+import 'package:mangayomi/glitch/services/http/request_pace_glitch.dart';
 import 'package:mangayomi/services/download_manager/download_retry.dart';
 
 import 'package:mangayomi/glitch/models/download_job_glitch.dart';
@@ -16,6 +17,7 @@ class DownloadFetchGlitch {
     this.attempts = 3,
     this.stall = const Duration(seconds: 30),
     this.pause = retryDelay,
+    this.pace,
   });
 
   final Client client;
@@ -24,6 +26,7 @@ class DownloadFetchGlitch {
   final int attempts;
   final Duration stall;
   final Duration Function(int attempt, {Duration? retryAfter}) pause;
+  final SourcePaceGlitch? pace;
 
   Future<Uint8List> bytes(String url, Map<String, String>? headers) =>
       _retry((abort) async {
@@ -159,7 +162,8 @@ class DownloadFetchGlitch {
     String url,
     Map<String, String>? headers,
     Future<void> abort,
-  ) {
+  ) async {
+    await pace?.wait(Uri.parse(url));
     if (cancelled()) throw const DownloadCancelledGlitch();
     final request = AbortableRequest('GET', Uri.parse(url), abortTrigger: abort)
       ..headers.addAll({...?headers});

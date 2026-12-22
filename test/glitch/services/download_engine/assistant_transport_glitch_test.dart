@@ -217,6 +217,19 @@ void main() {
         files: [PageUrl(origin('video.mp4'), fileName: output(id))],
       );
 
+  void connect(Duration interval) {
+    assistant = AssistantDownloadTransportGlitch(
+      fallbacks: () => transports,
+      config: () => config,
+      enabled: () => enabled,
+      log: logs.add,
+      network: () => networkSettings,
+      loopback: (_) => false,
+      interval: interval,
+    );
+    transports = [assistant, const DartDownloadTransportGlitch()];
+  }
+
   DownloadEngineGlitch build(
     DownloadTransferGlitch Function(int id, int generation) transfer,
   ) {
@@ -446,16 +459,7 @@ void main() {
       url: 'http://127.0.0.1:${server.port}',
       token: 'tok',
     );
-    assistant = AssistantDownloadTransportGlitch(
-      fallbacks: () => transports,
-      config: () => config,
-      enabled: () => enabled,
-      log: logs.add,
-      network: () => networkSettings,
-      loopback: (_) => false,
-      interval: const Duration(milliseconds: 50),
-    );
-    transports = [assistant, const DartDownloadTransportGlitch()];
+    connect(const Duration(milliseconds: 50));
   });
 
   tearDown(() async {
@@ -591,13 +595,11 @@ void main() {
   test(
     'unchanged polls do not notify rows and completion notifies once',
     () async {
+      connect(const Duration(hours: 1));
       await add(1);
       final running = build(video);
       await running.start();
       await running.idle();
-      assistant.detach();
-      await untilGlitch(() => statusInFlight == 0);
-      assistant.attach(running);
       var notifications = 0;
       assistant.delegated.addListener(() => notifications++);
       for (var i = 0; i < 20; i++) {
@@ -612,13 +614,11 @@ void main() {
   );
 
   test('a status response after detach cannot return the handed job', () async {
+    connect(const Duration(hours: 1));
     await add(1);
     final running = build(hls);
     await running.start();
     await running.idle();
-    assistant.detach();
-    await untilGlitch(() => statusInFlight == 0);
-    assistant.attach(running);
     statusDelay = const Duration(milliseconds: 100);
     completeOnPoll = true;
     final pending = assistant.poll();
@@ -1087,6 +1087,14 @@ void main() {
       png,
     );
     expect(deletes, 1);
+  });
+
+  test('a virtual text page keeps the chapter on the device', () {
+    final files = [PageUrl('https://example.org/cover.png')];
+    final job = DownloadTransferGlitch(kind: 'images', files: files, id: 42);
+    expect(assistant.accepts(job), isTrue);
+    files.add(PageUrl('http://tachiyomi-lib-textinterceptor/Title/Caption'));
+    expect(assistant.accepts(job), isFalse);
   });
 
   test('an assistant without translate post-processing gets a plain images '

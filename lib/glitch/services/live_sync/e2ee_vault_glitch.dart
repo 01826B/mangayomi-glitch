@@ -230,8 +230,62 @@ class E2eeVaultGlitch {
       final settings = await ref.read(aiApiProviderGlitch.future);
       values[_compatible] = jsonEncode([settings.compatibleUrl, key]);
     }
+    if (await _cookiesSelected()) {
+      if (E2eeCookiesGlitch.snapshot(device.server) case final cookies?) {
+        values[e2eeCookiesKeyGlitch] = cookies;
+      }
+    }
     return values;
   }
+
+  Future<bool> _cookiesSelected() async =>
+      (await ref.read(liveSyncSettingsProviderGlitch.future))
+          .contains(extensionCookiesGroupGlitch);
+
+  static Future<void> clearCookies() async {
+    final cleared = {...E2eeCookiesGlitch.cleared};
+    final scope = _selected;
+    final selected = enabledFor(scope) ? scope : 'paused:$scope';
+    final trust = _profiles[selected] as Map<String, dynamic>?;
+    final known = trust?['cookies'];
+    if (known is Map<String, dynamic> &&
+        _owners[e2eeCookiesKeyGlitch] ==
+            jsonEncode((jsonDecode(scope!) as List).take(2).toList())) {
+      final (next, _) = E2eeCookiesGlitch.stamp(
+        E2eeCookiesGlitch.local((jsonDecode(scope) as List).first as String),
+        known,
+      );
+      await _persist(
+        {
+          ..._profiles,
+          selected!: {...trust!, 'cookies': next},
+        },
+        _owners,
+        _last,
+      );
+    }
+    E2eeCookiesGlitch.cleared.removeAll(cleared);
+  }
+
+  Future<bool> stampCookies() => E2eeSecretsGlitch._run(() async {
+    if (!enabledFor(scope) ||
+        _owners[e2eeCookiesKeyGlitch] != _owner ||
+        !await _cookiesSelected()) {
+      return false;
+    }
+    final known = _trust?['cookies'] as Map<String, dynamic>?;
+    if (known == null) return false;
+    final (next, urgent) = E2eeCookiesGlitch.stamp(
+      E2eeCookiesGlitch.local(device.server),
+      known,
+    );
+    if (urgent) {
+      await _localWrite(
+        () => _save({..._trust!, 'cookies': next}, {..._owners}),
+      );
+    }
+    return urgent;
+  });
 
   Future<void> _apply(
     String name,
@@ -322,6 +376,14 @@ class E2eeVaultGlitch {
         : newE2eeCodeGlitch();
     final seed = first ? nextKey() : joining ?? _seed(state, resume: !rotate);
     final remote = first ? <String, String>{} : await device.read(state, seed);
+    if (joining != null &&
+        _trust == null &&
+        !_profiles.containsKey('paused:$scope') &&
+        remote.containsKey(e2eeCookiesKeyGlitch)) {
+      await ref
+          .read(liveSyncSettingsProviderGlitch.notifier)
+          .select(extensionCookiesGroupGlitch, true);
+    }
     final selected = await ref.read(liveSyncSettingsProviderGlitch.future);
     _check();
     final owners = {..._owners};
@@ -485,6 +547,47 @@ class E2eeVaultGlitch {
       deleted.remove(name);
       marks[name] = device.fingerprint(nextSeed, name, writes[name] ?? here);
     }
+    var cookies =
+        (continuing ? _trust!['cookies'] : null) as Map<String, dynamic>?;
+    CookieMergeGlitch? merged;
+    final sites = <String, String>{};
+    if (selected.contains(extensionCookiesGroupGlitch) &&
+        (only == null || only == extensionCookiesGroupGlitch) &&
+        !skip.contains(extensionCookiesGroupGlitch) &&
+        !changedSinceReset.contains(e2eeCookiesKeyGlitch)) {
+      if (only != null && preferServer != null ||
+          owners[e2eeCookiesKeyGlitch] == null &&
+              !local.containsKey(e2eeCookiesKeyGlitch)) {
+        owners[e2eeCookiesKeyGlitch] = _owner;
+      }
+      if (owners[e2eeCookiesKeyGlitch] == _owner) {
+        await cookieExpiryGlitch.load();
+        sites.addAll(E2eeCookiesGlitch.local(device.server));
+        final before = cookies;
+        merged = E2eeCookiesGlitch.merge(
+          sites,
+          before,
+          remote[e2eeCookiesKeyGlitch],
+          included: E2eeCookiesGlitch.scope(device.server),
+          limit: E2eeCookiesGlitch.room(remote),
+          first: first,
+          preferServer: preferServer,
+        );
+        if (merged != null) {
+          if (merged.dirty) {
+            remote[e2eeCookiesKeyGlitch] = jsonEncode(merged.remote);
+            dirty = true;
+          }
+          cookies = {
+            for (final e in merged.known.entries)
+              if (!merged.apply.containsKey(e.key))
+                e.key: e.value
+              else
+                e.key: ?before?[e.key],
+          };
+        }
+      }
+    }
     _check();
     Future<void> stageKey(E2eeSnapshotGlitch next) => _localWrite(
       () => _persist(
@@ -507,6 +610,7 @@ class E2eeVaultGlitch {
         },
       ),
     );
+    if (dirty || first || rotate) E2eeCookiesGlitch.fit(remote);
     final updated = dirty || first || rotate
         ? await device.commit(
             state,
@@ -531,6 +635,7 @@ class E2eeVaultGlitch {
       'marks': marks,
       'remote': baseline,
       'deleted': deleted.toList(),
+      'cookies': ?cookies,
       if (remaining.containsKey(_compatible))
         'compatibleStep': _trust?['compatibleStep'],
       'pending': {
@@ -563,10 +668,26 @@ class E2eeVaultGlitch {
         await _apply(entry.key, entry.value, local[entry.key] ?? '', stage);
         _check();
       }
-      if (writes.isNotEmpty) {
-        await _save({...data, 'pending': remaining}, owners);
+      final changed = merged;
+      final applied = <String, dynamic>{};
+      if (changed != null && changed.apply.isNotEmpty) {
+        final skipped = await E2eeCookiesGlitch.store(changed.apply, sites);
+        for (final host in changed.apply.keys) {
+          if (!skipped.contains(host)) applied[host] = changed.known[host];
+        }
+      }
+      if (writes.isNotEmpty || applied.isNotEmpty) {
+        await _save({
+          ...data,
+          'pending': remaining,
+          'cookies': ?(cookies == null ? null : {...cookies, ...applied}),
+        }, owners);
       }
     });
+    if (merged != null) {
+      E2eeCookiesGlitch.pulled = E2eeCookiesGlitch.now();
+      E2eeCookiesGlitch.retry = merged.retry;
+    }
     E2eeSecretsGlitch.notice.value = null;
   });
 }

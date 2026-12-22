@@ -40,7 +40,7 @@ Future<Uint8List> _pixels(void Function(Canvas) draw) async {
 }
 
 void main() {
-  testWidgets('spread margins, gutter and landing preserve the reader ground', (
+  testWidgets('spread gutter and landing preserve the reader ground', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -65,8 +65,8 @@ void main() {
         ]) {
           for (final mirror in [false, true]) {
             for (final p in [0.0, 0.01, 0.25, 0.4, 0.7, 0.9, 0.99, 1.0]) {
-              const bounds = Rect.fromLTRB(40, 6, 74, 54);
-              final fold = curlFoldGlitch(_size, true, p, 0, 30, paper: bounds);
+              final bounds = curlSheetRectGlitch(_size, true);
+              final fold = curlFoldGlitch(_size, true, p, 0, 30);
               final values = [
                 80.0,
                 60.0,
@@ -108,19 +108,6 @@ void main() {
                 (y * 80 + (mirror ? 79 - x : x)) * 4,
                 (y * 80 + (mirror ? 79 - x : x) + 1) * 4,
               );
-              final ground = [
-                (background.r * 255).round(),
-                (background.g * 255).round(),
-                (background.b * 255).round(),
-                255,
-              ];
-              for (final (x, y) in [(1, 30), (78, 30), (40, 2), (40, 58)]) {
-                expect(
-                  at(x, y),
-                  ground,
-                  reason: 'margin $x,$y p=$p mirror=$mirror',
-                );
-              }
               if (p == 0.25 || p == 0.4) {
                 expect(at(40, 30)[0], inInclusiveRange(225, 250));
                 expect(at(44, 30)[0], greaterThan(at(40, 30)[0]));
@@ -342,23 +329,6 @@ void main() {
         final onFilled = await back(false, dark, 0, filled);
         filled.dispose();
         expect(onFilled, await back(false, dark, 0));
-        final values = [
-          80.0, 60.0, 66.0, 30.0, 1.0, 0.0, 4.0, 10.0, 60.0, 0.0, 0.0, 1.0, //
-          0.5, 0.5, 0.5, light.r, light.g, light.b, 10.0, 10.0, 70.0, 50.0, 0.0,
-        ];
-        for (var i = 0; i < values.length; i++) {
-          shader.setFloat(i, values[i]);
-        }
-        shader.setImageSampler(1, a);
-        final pixels = await _pixels(
-          (canvas) =>
-              canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
-        );
-        expect(pixels.sublist((30 * 80 + 72) * 4, (30 * 80 + 72) * 4 + 3), [
-          128,
-          128,
-          128,
-        ]);
       } finally {
         shader.dispose();
         a.dispose();

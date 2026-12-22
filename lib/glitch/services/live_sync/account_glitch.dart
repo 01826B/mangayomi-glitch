@@ -368,19 +368,6 @@ class LiveSyncAccountGlitch extends Notifier<LiveSyncStateGlitch> {
   Set<String> _capabilities = {};
   int get syncProtocol => 3;
   bool get supportsMangaUpscale => _capabilities.contains('manga_upscale');
-  bool get supportsRealCugan =>
-      supportsMangaUpscale && _capabilities.contains('realcugan');
-  bool get supportsRealEsrgan =>
-      supportsMangaUpscale && _capabilities.contains('realesrgan');
-  bool supportsUpscaleMode(String mode) => switch (mode) {
-    'metalfx' || 'remote' => false,
-    'janaiSpan' => supportsMangaUpscale && _capabilities.contains('janai_span'),
-    'realcugan' => supportsRealCugan,
-    'realesrgan' => supportsRealEsrgan,
-    'mangajanai' || 'illustrationjanai' =>
-      supportsMangaUpscale && _capabilities.contains('janai'),
-    _ => supportsMangaUpscale,
-  };
   bool get supportsDetailVisibility =>
       _capabilities.contains('detail_visibility');
   bool get supportsLibraryUpdate => _capabilities.contains('library_update');

@@ -411,13 +411,14 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   late final double? rememberedVolume = _rememberVolume
       ? settingsRepository.current.playerVolume
       : null;
+  late final _mihonRootsGlitch = mihonPlaybackRootsGlitch(widget.episode.manga.value?.sourceId, isLocal: widget.isLocal); // GLITCH
   late final Player _player = Player(
     configuration: PlayerConfiguration(
       libass: useLibass,
       config: true,
       configDir: useMpvConfig ? widget.mpvDirectory?.path ?? "" : "",
       options: {
-        ...playbackNetworkOptionsGlitch, // GLITCH
+        ...playbackNetworkOptionsGlitch(_mihonRootsGlitch), // GLITCH
         if (debandingType == DebandingType.cpu) "vf": "gradfun=radius=12",
         if (debandingType == DebandingType.gpu) "deband": "yes",
         if (useYUV420P) "vf": "format=yuv420p",
@@ -469,7 +470,8 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       eventHandler: handleMpvEvents,
     ),
   );
-  late final hwdecMode = planarHwdecWantedGlitch(ref.read, widget.episode.manga.value?.sourceId) ?? ref.read(hwdecModeStateProvider()); // GLITCH
+  late final requestedHwdecGlitch = ref.read(hwdecModeStateProvider()); // GLITCH
+  late final hwdecMode = playbackHwdecGlitch(requestedHwdecGlitch, enableHardwareAccel, planarHwdecWantedGlitch(ref.read, widget.episode.manga.value?.sourceId)); // GLITCH
   late final enableHardwareAccel = ref.read(enableHardwareAccelStateProvider) || shaderUpscaleWantedGlitch(ref.read, widget.episode.manga.value?.sourceId); // GLITCH
   late final softwareVideoOutput = isSoftwareVideoOutput(
     isAndroid: Platform.isAndroid,
@@ -717,7 +719,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
             : "libmpv",
       ),
     );
-    _videoEnhanceGlitch = VideoEnhanceRuntimeGlitch(ref, _player, controller: _controller, sourceId: widget.episode.manga.value?.sourceId); // GLITCH
+    _videoEnhanceGlitch = VideoEnhanceRuntimeGlitch(ref, _player, controller: _controller, sourceId: widget.episode.manga.value?.sourceId, copyDecoder: hwdecMode != requestedHwdecGlitch, hwdec: () => ref.read(hwdecModeStateProvider())); // GLITCH
     _displayGlitch = ExternalDisplayGlitch(_controller, _castControllerGlitch, useLibass, () => loadAndroidFont(externalGlitch: true), () => setState(() {}), widget.episode.id); // GLITCH
     _mediaRemoteGlitch = MediaRemoteGlitch.player(_player, title: widget.episode.name ?? '', series: widget.episode.manga.value?.name ?? ''); // GLITCH
     if (!widget.isTorrent) downloadAheadGlitch(context, widget.episode.id); // GLITCH
@@ -850,7 +852,8 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       prefs.videoTrack!.id,
       prefs.headers,
       isLocal: widget.isLocal,
-      start: start, // GLITCH
+      mihon: _mihonRootsGlitch != null, // GLITCH
+      start: start,
     );
     if (!mounted || _routeExitInProgress) return;
 
@@ -858,7 +861,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       playbackMedia(
         resource, // GLITCH
         isLocal: widget.isLocal,
-        httpHeaders: await applyPlayerExitGlitch(_player, prefs.headers), // GLITCH
+        httpHeaders: await applyPlayerExitGlitch(_player, prefs.headers, mihon: _mihonRootsGlitch != null), // GLITCH
         start: start,
       ),
     );
@@ -955,7 +958,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
           : null,
       disposePlayer: _player.dispose,
     );
-    unawaited(playerCleanup.catchError((_) {}));
+    unawaited(playerCleanup.whenComplete(() async => _mihonRootsGlitch?.parent.delete(recursive: true)).catchError((_) {})); // GLITCH
     _currentPosition.dispose();
     _stayOnEpisode.dispose();
     _currentTotalDuration.dispose();

@@ -345,7 +345,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
           onWidePage: reader.splitWidePage,
           onWideSinglePageLoaded: reader._onWideSinglePageLoaded,
         ),
-      );
+      ).wrapGlitch((child) => SpreadStatusScopeGlitch(child: child)); // GLITCH
     }
     return DoublePageView.paged(
       pages: reverse ? unit.reversed.toList() : unit,
@@ -383,7 +383,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
         manga: reader.chapter.manga.value!,
         chapterName: reader.chapter.name!,
       ),
-    );
+    ).wrapGlitch((child) => SpreadStatusScopeGlitch(child: child)); // GLITCH
   }
 
   @override

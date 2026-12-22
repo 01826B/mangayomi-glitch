@@ -238,6 +238,32 @@ class GlitchSniProxy {
 
   static bool get active => port != null;
 
+  // A successful port probe alone does not establish that we own the proxy.
+  static int? get managedPort => _isolate == null ? null : _port;
+
+  // A cached extension worker does not own the app's proxy isolate. Carry only
+  // the current decision, never an address supplied by an extension.
+  static const _requestSni = #glitchManagedSni;
+  static bool get managedForRequest =>
+      Zone.current[_requestSni] as bool? ?? managedPort == glitchSniProxyPort;
+
+  static T withManagedSni<T>(bool enabled, T Function() request) =>
+      runZoned(request, zoneValues: {_requestSni: enabled});
+
+  static Future<String> route(String host) async {
+    final control = _control;
+    if (control == null) return '00';
+    final reply = ReceivePort();
+    control.send(['route', host, reply.sendPort]);
+    try {
+      return await reply.first.timeout(const Duration(seconds: 1)) as String;
+    } catch (_) {
+      return '00';
+    } finally {
+      reply.close();
+    }
+  }
+
   static DateTime? _checkedAt;
   static bool _restarting = false;
 
@@ -505,7 +531,13 @@ Future<void> glitchSniProxyMain(List<Object?> args) async {
   }
 
   ready.send([server.port, control.sendPort]);
+  final resolver = _Resolver(dns);
   control.listen((message) async {
+    if (message is List && message.first == 'route') {
+      final (own, pinned) = resolver.routes[message[1]] ?? (0, 0);
+      (message[2] as SendPort).send('$own$pinned');
+      return;
+    }
     final isStop =
         message == 'stop' || (message is List && message.first == 'stop');
     if (isStop) {
@@ -520,7 +552,6 @@ Future<void> glitchSniProxyMain(List<Object?> args) async {
       }
     }
   });
-  final resolver = _Resolver(dns);
   server.listen((client) {
     track(client);
     _serve(client, config, resolver, track).catchError((_) {
@@ -533,6 +564,14 @@ class _Resolver {
   _Resolver(this.dns);
   final SniProxyDns dns;
   final _pending = <String, Future<InternetAddress?>>{};
+  final routes = <String, (int own, int pinned)>{};
+
+  void note(String host, InternetAddress address, {required bool pinned}) {
+    final family = address.type == InternetAddressType.IPv6 ? 6 : 4;
+    final last = routes.remove(host) ?? (0, 0);
+    routes[host] = pinned ? (last.$1, family) : (family, last.$2);
+    if (routes.length > 256) routes.remove(routes.keys.first);
+  }
 
   Future<InternetAddress?> resolve(String host) {
     final literal = InternetAddress.tryParse(host);
@@ -665,7 +704,19 @@ Future<void> _serve(
       await fail('405 Method Not Allowed');
       return;
     }
-    final address = await resolver.resolve(target.$1);
+    final pins = const LineSplitter()
+        .convert(head)
+        .skip(1)
+        .where(
+          (line) =>
+              line.split(':').first.trim().toLowerCase() == 'x-glitch-pin',
+        );
+    final address = pins.isEmpty
+        ? await resolver.resolve(target.$1)
+        : await _pinned(
+            pins.single.substring(pins.single.indexOf(':') + 1).split(','),
+            () => resolver.resolve(target.$1),
+          );
     if (address == null) {
       await fail('502 DNS Failed');
       return;
@@ -680,6 +731,7 @@ Future<void> _serve(
       await fail('502 Connect Failed');
       return;
     }
+    resolver.note(target.$1, address, pinned: pins.isNotEmpty);
     track(upstream!);
     upstream!.setOption(SocketOption.tcpNoDelay, true);
     client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
@@ -717,6 +769,24 @@ Future<void> _serve(
       client.destroy();
     },
     cancelOnError: true,
+  );
+}
+
+Future<InternetAddress?> _pinned(
+  List<String> pins,
+  Future<InternetAddress?> Function() own,
+) async {
+  final allowed = [
+    for (final pin in pins) InternetAddress.tryParse(pin.trim()),
+  ];
+  if (allowed.contains(null)) return null;
+  if (allowed.every((ip) => ip!.type == allowed.first!.type)) {
+    return allowed.first;
+  }
+  final family = (await own())?.type;
+  return allowed.firstWhere(
+    (ip) => ip!.type == family,
+    orElse: () => allowed.first,
   );
 }
 

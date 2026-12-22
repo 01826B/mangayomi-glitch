@@ -162,10 +162,20 @@ class LiveSyncOutboxGlitch {
         final fields = <String>{};
         final codec = LiveSyncCodecGlitch(journal);
         var size = 0;
+        final unanswered = <String, bool>{};
         for (final row in _orderedPending()) {
+          final after = liveSyncMapGlitch(
+            liveSyncMapGlitch(jsonDecode(row.data))['after'],
+          );
           final target = row.entity.startsWith('history/')
-              ? 'chapter/${liveSyncMapGlitch(jsonDecode(row.data))['after']['chapterId']}'
+              ? 'chapter/${after['chapterId']}'
               : row.entity;
+          final owner = 'work/${after['mangaId']}';
+          if (after['mangaId'] != null &&
+              (unanswered[owner] ??=
+                  entities.contains(owner) && codec.unanswered(owner))) {
+            continue;
+          }
           if (!entities.add(target)) continue;
           Map<String, dynamic> event;
           try {

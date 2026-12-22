@@ -752,10 +752,6 @@ class _LiveSyncScreenGlitchState extends ConsumerState<LiveSyncScreenGlitch> {
                     icon: Symbols.delete_outline_rounded,
                     destructive: true,
                     title: tr('동기화 불가 회차 정리', 'Remove unsyncable chapters'),
-                    subtitle: tr(
-                      '이 기기의 회차·읽기 기록 삭제',
-                      'Deletes local chapters and reading records',
-                    ),
                     onTap: enabled && !sync.busy ? _cleanup : null,
                   ),
                 if (runtime.initialized && !runtime.initializing) ...[
@@ -1017,7 +1013,6 @@ class _LiveSyncScreenGlitchState extends ConsumerState<LiveSyncScreenGlitch> {
               ShioriSettingRow(
                 icon: Symbols.open_in_browser_rounded,
                 title: tr('계정 웹 화면', 'Account website'),
-                subtitle: tr('패스키 · 계정 삭제', 'Passkeys · delete account'),
                 onTap: enabled ? _openAccount : null,
               ),
               if (session != null)

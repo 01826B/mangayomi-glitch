@@ -1,6 +1,7 @@
 import 'package:mangayomi/glitch/services/live_sync/repositories_glitch.dart';
 import 'package:mangayomi/glitch/providers/browse_layout_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/title_settings_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/e2ee_cookies_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/e2ee_secrets_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/ai_api_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
@@ -64,6 +65,7 @@ String liveSyncSettingGroupGlitch(String key) => switch (key) {
   _ when repoSettingGlitch(key) => 'browse_settings',
   _ when key.startsWith('browse.') => 'browse_settings',
   e2eeAssistantKeyGlitch => 'assistant',
+  e2eeCookiesKeyGlitch => extensionCookiesGroupGlitch,
   'client.ai_api' => 'ai_api',
   _ when key.startsWith(e2eeApiKeyPrefixGlitch) => 'ai_api',
   'client.browse_swap_popular_latest' => 'browse_settings',

@@ -1,0 +1,2083 @@
+use anyhow::{ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use mihon_apk_runtime::{
+    Headers, Host, Response, Session, APK_LIMIT, BODY_LIMIT, FINAL_URL, MEMO_LIMIT, STORE_LIMIT,
+};
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    ffi::{c_char, CStr, CString},
+    fs,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, LazyLock,
+    },
+    time::{Duration, Instant},
+};
+
+struct Installed {
+    session: Session,
+    file: Option<PathBuf>,
+    saved: Vec<u8>,
+    memos: Vec<u8>,
+    named: HashSet<String>,
+    moved: Moved,
+}
+
+type Moved = std::cell::RefCell<HashSet<(String, String)>>;
+const MOVED_LIMIT: usize = 16;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Zone {
+    Site,
+    Outside,
+    Moved,
+}
+
+struct Outgoing {
+    headers: Vec<(String, String)>,
+    clearance: bool,
+    paired: bool,
+}
+
+#[derive(Default)]
+struct Relay {
+    extension: u8,
+    webview: u8,
+    outcome: u8,
+}
+
+fn challenged(url: &url::Url, res: &reqwest::Response) -> bool {
+    url.path().starts_with("/.within.website")
+        || matches!(res.status().as_u16(), 403 | 503)
+            && res
+                .headers()
+                .get("server")
+                .is_some_and(|v| v.as_bytes().starts_with(b"cloudflare"))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Reach {
+    Host,
+    Domain,
+    Unknown,
+}
+
+struct Cookie {
+    host: String,
+    reach: Reach,
+    name: String,
+    value: String,
+}
+
+fn cookie_key(key: &str) -> (&str, Reach) {
+    match key.as_bytes().first() {
+        Some(b'=') => (&key[1..], Reach::Host),
+        Some(b'.') => (&key[1..], Reach::Domain),
+        _ => (key, Reach::Unknown),
+    }
+}
+
+fn bucket_key(host: &str, reach: Reach) -> String {
+    let mark = match reach {
+        Reach::Host => "=",
+        Reach::Domain => ".",
+        Reach::Unknown => "",
+    };
+    format!("{mark}{host}")
+}
+
+fn expired<'a>(attributes: impl Iterator<Item = (&'a str, &'a str)>) -> bool {
+    let (mut age, mut date) = (None, None);
+    for (key, value) in attributes {
+        if key.eq_ignore_ascii_case("max-age") {
+            age = value.trim().parse::<i64>().ok();
+        } else if key.eq_ignore_ascii_case("expires") {
+            date = chrono::DateTime::parse_from_rfc2822(&value.trim().replace('-', " ")).ok();
+        }
+    }
+    match (age, date) {
+        (Some(age), _) => age <= 0,
+        (None, Some(date)) => date <= chrono::Utc::now(),
+        (None, None) => false,
+    }
+}
+
+fn within(host: &str, domain: &str) -> bool {
+    host.strip_suffix(domain).is_some_and(|s| s.ends_with('.'))
+}
+
+fn known_suffix(name: &str) -> bool {
+    psl::suffix(name.as_bytes()).is_some_and(|suffix| suffix.is_known())
+}
+
+fn header(pairs: &[(String, String)]) -> String {
+    let pairs = pairs.iter().map(|(name, value)| format!("{name}={value}"));
+    pairs.collect::<Vec<_>>().join("; ")
+}
+
+fn same_site(a: &str, b: &str) -> bool {
+    !a.is_empty()
+        && (a == b || psl::domain_str(a).is_some_and(|site| Some(site) == psl::domain_str(b)))
+}
+
+fn named_hosts<'a>(strings: impl Iterator<Item = &'a str>) -> HashSet<String> {
+    strings
+        .flat_map(|text| text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-')))
+        .map(|token| token.trim_matches('.'))
+        .filter(|token| token.contains('.') && token.len() <= 253)
+        .map(str::to_ascii_lowercase)
+        .collect()
+}
+
+fn jellyfin_approval(req: &Value) -> Option<&Value> {
+    if !matches!(
+        req["digest"].as_str(),
+        Some(
+            "be6028c529b767a6bbcf3ec063dad9aeecb1497f237529fe6b3ae61d75d10910"
+                | "6e72dfd9643f51a1ec56b26dbde1fca320186a5993c156b49b5af1dfc96d4f1b"
+        )
+    ) {
+        return None;
+    }
+    let approval = &req["jellyfinApproval"];
+    let generation = approval["generation"].as_str()?;
+    if generation.len() != 48
+        || !generation.bytes().all(|b| b.is_ascii_hexdigit())
+        || approval["sourceId"] != req["sourceId"]
+        || approval["digest"] != req["digest"]
+        || !approval["localId"].is_i64()
+    {
+        return None;
+    }
+    let address = approval["address"].as_str()?;
+    let url = url::Url::parse(address).ok()?;
+    if url.origin().ascii_serialization() != approval["origin"].as_str()?
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    let mut fields = req["preferences"]
+        .as_array()?
+        .iter()
+        .filter(|p| p["key"] == "host_url");
+    if fields.next()?["editTextPreference"]["value"] != address || fields.next().is_some() {
+        return None;
+    }
+    Some(approval)
+}
+
+fn jellyfin_auth_header(name: &str, value: &str) -> bool {
+    if name == "x-emby-token" {
+        return !value.is_empty()
+            && value.len() <= 4096
+            && value.bytes().all(|b| b.is_ascii_alphanumeric());
+    }
+    if !matches!(name, "authorization" | "x-emby-authorization") {
+        return false;
+    }
+    let Some(fields) = value
+        .strip_prefix("MediaBrowser ")
+        .or_else(|| value.strip_prefix("Emby "))
+    else {
+        return false;
+    };
+    let mut seen = std::collections::HashSet::new();
+    fields.len() <= 8192
+        && fields.split(',').all(|field| {
+            let Some((key, value)) = field.trim().split_once('=') else {
+                return false;
+            };
+            let value = value.trim();
+            matches!(key, "Client" | "Device" | "DeviceId" | "Version" | "Token")
+                && seen.insert(key)
+                && value.len() >= 2
+                && value.starts_with('"')
+                && value.ends_with('"')
+                && value[1..value.len() - 1]
+                    .bytes()
+                    .all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\' || b == b' ')
+        })
+}
+
+fn local_preferences(req: &Value) -> Result<Option<PathBuf>> {
+    let Some(dir) = req["supportDirectory"].as_str() else {
+        return Ok(None);
+    };
+    let dir = Path::new(dir);
+    ensure!(dir.is_absolute(), "invalid application directory");
+    let mut scope = json!([&req["digest"], &req["sourceId"], &req["lang"], &req["name"]]);
+    if let Some(approval) = jellyfin_approval(req) {
+        scope.as_array_mut().unwrap().push(approval.clone());
+    }
+    let scope = serde_json::to_vec(&scope)?;
+    let key = format!("{:x}", Sha256::digest(scope));
+    Ok(Some(dir.join("mihon-local").join(format!("{key}.json"))))
+}
+
+impl Installed {
+    fn open(bytes: &[u8], file: Option<PathBuf>, cancel: &AtomicBool) -> Result<Self> {
+        let mut saved = b"{}".to_vec();
+        if let Some(path) = &file {
+            match fs::File::open(path) {
+                Ok(reader) => {
+                    saved.clear();
+                    reader
+                        .take(STORE_LIMIT as u64 + 1)
+                        .read_to_end(&mut saved)?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let mut session = Session::open_with_preferences(bytes, cancel, &saved)?;
+        let mut memos = b"[]".to_vec();
+        if let Some(reader) = file
+            .as_ref()
+            .and_then(|path| fs::File::open(path.with_extension("memo")).ok())
+        {
+            let mut data = Vec::new();
+            reader.take(MEMO_LIMIT as u64 + 1).read_to_end(&mut data)?;
+            if session.restore_memos(&data).is_ok() {
+                memos = data;
+            }
+        }
+        Ok(Self {
+            named: named_hosts(session.strings()),
+            moved: Default::default(),
+            session,
+            file,
+            saved,
+            memos,
+        })
+    }
+    fn persist(&mut self) -> Result<()> {
+        let Some(path) = &self.file else {
+            return Ok(());
+        };
+        Self::write_changed(path, self.session.preferences_snapshot()?, &mut self.saved)?;
+        Self::write_changed(
+            &path.with_extension("memo"),
+            self.session.memo_snapshot()?,
+            &mut self.memos,
+        )
+    }
+    fn write_changed(path: &Path, data: Vec<u8>, previous: &mut Vec<u8>) -> Result<()> {
+        if &data == previous {
+            return Ok(());
+        }
+        fs::create_dir_all(path.parent().context("local preference directory")?)?;
+        let temp = path.with_extension(format!(
+            "{}.{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut options = fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut writer = options.open(&temp)?;
+        let result = writer.write_all(&data).and_then(|_| writer.sync_all());
+        drop(writer);
+        if let Err(e) = result.and_then(|_| fs::rename(&temp, path)) {
+            let _ = fs::remove_file(&temp);
+            return Err(e.into());
+        }
+        *previous = data;
+        Ok(())
+    }
+}
+type Slot = Arc<Mutex<Option<Installed>>>;
+static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Slot)>>> = LazyLock::new(Default::default);
+static JOBS: LazyLock<Mutex<HashMap<u64, Arc<AtomicBool>>>> = LazyLock::new(Default::default);
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn run(req: Value, apk: Option<&[u8]>, cancel: &AtomicBool) -> Result<Value> {
+    let key = req["digest"].as_str().context("missing APK digest")?;
+    ensure!(
+        key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid APK digest"
+    );
+    let scope = serde_json::to_vec(&(
+        key,
+        &req["sourceId"],
+        &req["lang"],
+        &req["name"],
+        &req["supportDirectory"],
+        jellyfin_approval(&req),
+    ))?;
+    let cache_key = format!("{:x}", Sha256::digest(scope));
+    let key = cache_key.as_str();
+    let slot = loop {
+        ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+        let mut cache = CACHE.lock();
+        cache.retain(|_, (at, s)| {
+            at.elapsed() < Duration::from_secs(600) || Arc::strong_count(s) > 1
+        });
+        if !cache.contains_key(key) {
+            if apk.is_none() {
+                return Ok(json!({"load":true}));
+            }
+            if cache.len() >= 4 {
+                let oldest = cache
+                    .iter()
+                    .filter(|(_, (_, s))| Arc::strong_count(s) == 1)
+                    .min_by_key(|(_, (t, _))| t)
+                    .map(|(k, _)| k.clone());
+                let Some(oldest) = oldest else {
+                    drop(cache);
+                    std::thread::sleep(Duration::from_millis(30));
+                    continue;
+                };
+                cache.remove(&oldest);
+            }
+        }
+        let entry = cache
+            .entry(key.to_owned())
+            .or_insert_with(|| (Instant::now(), Slot::default()));
+        entry.0 = Instant::now();
+        break entry.1.clone();
+    };
+    let mut guard = loop {
+        ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+        if let Some(guard) = slot.try_lock_for(Duration::from_millis(30)) {
+            break guard;
+        }
+    };
+    let session = &mut *guard;
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn_scoped(scope, || {
+                let result = interpret(session, req, apk, cancel)?;
+                if let Some(installed) = session {
+                    if let Err(e) = installed.persist() {
+                        *session = None;
+                        return Err(e);
+                    }
+                }
+                Ok(result)
+            })?
+            .join()
+            .map_err(|_| anyhow::anyhow!("interpreter failed"))?
+    })
+}
+
+fn interpret(
+    session: &mut Option<Installed>,
+    mut req: Value,
+    apk: Option<&[u8]>,
+    cancel: &AtomicBool,
+) -> Result<Value> {
+    if session.is_none() {
+        let Some(data) = apk else {
+            return Ok(json!({"load":true}));
+        };
+        ensure!(data.len() <= APK_LIMIT.div_ceil(3) * 4, "APK size limit");
+        let bytes = STANDARD.decode(data)?;
+        ensure!(
+            format!("{:x}", Sha256::digest(&bytes)) == req["digest"],
+            "APK digest mismatch"
+        );
+        *session = Some(Installed::open(&bytes, local_preferences(&req)?, cancel)?)
+    }
+    let installed = session.as_mut().context("no session")?;
+    let (session, named, moved) = (&mut installed.session, &installed.named, &installed.moved);
+    if req["sourceId"].is_null() {
+        let candidates = session.sources();
+        let mut sources = candidates.iter().filter(|s| {
+            s["lang"] == req["lang"] && (s["name"] == req["name"] || s["baseUrl"] == req["baseUrl"])
+        });
+        let found = sources
+            .next()
+            .context("no matching installed Mihon source")?;
+        ensure!(sources.next().is_none(), "ambiguous installed Mihon source");
+        req["sourceId"] = found["id"].clone();
+    }
+    let mut web = PublicWeb::for_request(&req);
+    web.named = Some(named);
+    web.moved = Some(moved);
+    let host = (req["directNetwork"] == true).then_some(&web as &dyn Host);
+    let mut result = session.request_with_host(&req, cancel, host)?;
+    if req["method"] == "changeTextPreference" && result["jobFailed"] == true {
+        result["jobFailure"] = json!(web.failure.take());
+    }
+    if req["method"] == "renderPage" && result["needImage"] == true {
+        ensure!(
+            req["directNetwork"] == true,
+            "Mihon drawing network disabled"
+        );
+        let mut url = url::Url::parse(
+            req["pageData"]["imageUrl"]
+                .as_str()
+                .context("drawing URL")?,
+        )?;
+        url.set_fragment(None);
+        let res = web.get(&url, &Headers::new(), cancel)?;
+        ensure!(res.status == 200, "drawing image HTTP {}", res.status);
+        result = json!({"background":res.body,"headers":res.headers});
+    }
+    if req["method"] == "getImageUrl" {
+        web.authorize(&url::Url::parse(result.as_str().context("image URL")?)?)?;
+    }
+    if req["method"] == "getVideoList" {
+        web.filter_tracks(&mut result);
+    }
+    let mut budget = 1usize << 20;
+    let mut thumbnail = |entry: &mut Value| -> Result<()> {
+        if entry["thumbnail_url"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("https://thumbnail/"))
+        {
+            entry["thumbnail_url"] = if let Some(png) = session.thumbnail_png() {
+                let data = format!("data:image/png;base64,{}", STANDARD.encode(png));
+                budget = budget
+                    .checked_sub(data.len())
+                    .context("embedded thumbnail limit")?;
+                Value::String(data)
+            } else {
+                Value::Null
+            };
+        }
+        Ok(())
+    };
+    thumbnail(&mut result)?;
+    for key in ["mangas", "animes"] {
+        if let Some(items) = result.get_mut(key).and_then(Value::as_array_mut) {
+            for entry in items {
+                thumbnail(entry)?;
+            }
+        }
+    }
+    let mut reply = json!({"result":result});
+    let changed = web.changed.borrow();
+    if !changed.is_empty() {
+        reply["cookies"] = changed
+            .iter()
+            .map(|key| json!([key, web.bucket(key)]))
+            .collect();
+    }
+    Ok(reply)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glitch_same_site(a: *const c_char, b: *const c_char) -> bool {
+    match (CStr::from_ptr(a).to_str(), CStr::from_ptr(b).to_str()) {
+        (Ok(a), Ok(b)) => same_site(&a.to_ascii_lowercase(), &b.to_ascii_lowercase()),
+        _ => false,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn glitch_mihon_roots() -> *mut c_char {
+    let mut pem = String::new();
+    for cert in webpki_root_certs::TLS_SERVER_ROOT_CERTS {
+        pem.push_str("-----BEGIN CERTIFICATE-----\n");
+        for block in cert.as_ref().chunks(48) {
+            STANDARD.encode_string(block, &mut pem);
+            pem.push('\n');
+        }
+        pem.push_str("-----END CERTIFICATE-----\n");
+    }
+    CString::new(pem)
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "C" fn glitch_mihon_begin() -> u64 {
+    let token = NEXT.fetch_add(1, Ordering::Relaxed);
+    JOBS.lock().insert(token, Arc::default());
+    token
+}
+#[no_mangle]
+pub extern "C" fn glitch_mihon_end(token: u64) {
+    if let Some(cancel) = JOBS.lock().remove(&token) {
+        cancel.store(true, Ordering::Relaxed)
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn glitch_mihon_request(
+    token: u64,
+    request: *const c_char,
+    apk: *const c_char,
+) -> *mut c_char {
+    let result = std::panic::catch_unwind(|| -> Result<Value> {
+        ensure!(!request.is_null(), "missing request");
+        let cancel = JOBS.lock().get(&token).cloned().context("cancelled")?;
+        let bytes = CStr::from_ptr(request).to_bytes();
+        ensure!(bytes.len() <= 1 << 20, "request too large");
+        run(
+            serde_json::from_slice(bytes)?,
+            (!apk.is_null()).then(|| CStr::from_ptr(apk).to_bytes()),
+            &cancel,
+        )
+    });
+    let reply = match result {
+        Ok(Ok(value)) => value,
+        Ok(Err(e)) => json!({"error":format!("{e:#}")}),
+        Err(_) => json!({"error":"interpreter failed"}),
+    };
+    CString::new(reply.to_string())
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub unsafe extern "C" fn glitch_mihon_free(data: *mut c_char) {
+    if !data.is_null() {
+        drop(CString::from_raw(data))
+    }
+}
+
+const COOKIE_LIMIT: usize = 2048;
+
+struct PublicWeb<'a> {
+    origin: &'a str,
+    sni: bool,
+    media_only: bool,
+    drawing: bool,
+    episode_id: Option<u32>,
+    jellyfin: bool,
+    failure: std::cell::RefCell<Option<String>>,
+    cookies: std::cell::RefCell<Vec<Cookie>>,
+    changed: std::cell::RefCell<std::collections::BTreeSet<String>>,
+    declared: std::cell::RefCell<Option<url::Url>>,
+    named: Option<&'a HashSet<String>>,
+    moved: Option<&'a Moved>,
+    source: String,
+    agent: &'a str,
+    webview: Option<(u16, &'a str)>,
+}
+
+impl<'a> PublicWeb<'a> {
+    fn for_request(req: &'a Value) -> Self {
+        let approved = jellyfin_approval(req);
+        let base = approved
+            .and_then(|a| a["origin"].as_str())
+            .unwrap_or_else(|| req["baseUrl"].as_str().unwrap_or_default());
+        let media_only = base.is_empty() && req["method"] == "getVideoList";
+        let origin = if media_only {
+            req["episodeData"]["url"].as_str().unwrap_or_default()
+        } else {
+            base
+        };
+        let episode_id = if req["method"] == "getEpisodeList" {
+            req["animeData"]["url"]
+                .as_str()
+                .and_then(|id| id.parse::<u32>().ok())
+                .filter(|id| *id > 0)
+        } else {
+            None
+        };
+        Self {
+            jellyfin: approved.is_some(),
+            failure: Default::default(),
+            cookies: std::cell::RefCell::new(
+                req["cookies"]
+                    .as_array()
+                    .filter(|_| approved.is_none())
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| Some((entry[0].as_str()?, entry[1].as_str()?)))
+                    .flat_map(|(key, text)| {
+                        text.split(';')
+                            .filter_map(|pair| pair.trim().split_once('='))
+                            .map(move |(name, value)| Cookie {
+                                host: cookie_key(key).0.to_ascii_lowercase(),
+                                reach: cookie_key(key).1,
+                                name: name.to_owned(),
+                                value: value.to_owned(),
+                            })
+                    })
+                    .take(COOKIE_LIMIT)
+                    .collect(),
+            ),
+            changed: Default::default(),
+            declared: Default::default(),
+            named: None,
+            moved: None,
+            source: req["sourceId"].to_string(),
+            agent: req["userAgent"].as_str().unwrap_or_default().trim(),
+            webview: req["webview"][0]
+                .as_u64()
+                .and_then(|port| u16::try_from(port).ok())
+                .zip(req["webview"][1].as_str()),
+            origin,
+            sni: req["managedSni"] == true,
+            media_only,
+            drawing: req["method"] == "renderPage",
+            episode_id,
+        }
+    }
+
+    fn filter_tracks(&self, result: &mut Value) {
+        if let Some(videos) = result.as_array_mut() {
+            for video in videos {
+                for key in ["subtitleTracks", "audioTracks"] {
+                    if let Some(tracks) = video.get_mut(key).and_then(Value::as_array_mut) {
+                        tracks.retain(|track| {
+                            track["url"]
+                                .as_str()
+                                .and_then(|s| url::Url::parse(s).ok())
+                                .is_some_and(|url| self.authorize(&url).is_ok())
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    fn episode_metadata(&self, url: &url::Url) -> bool {
+        if self.jellyfin {
+            return false;
+        }
+        let Some(id) = self.episode_id else {
+            return false;
+        };
+        let Some(page) = url
+            .query()
+            .and_then(|q| q.strip_prefix("page="))
+            .and_then(|v| v.parse::<u16>().ok())
+        else {
+            return false;
+        };
+        page > 0
+            && url.as_str() == format!("https://api.tenrai.org/v1/anime/{id}/episodes?page={page}")
+    }
+
+    fn allow_ajax(&self, url: &url::Url, value: &str, post: bool) -> bool {
+        !post
+            && !self.media_only
+            && value == "XMLHttpRequest"
+            && self.authorize(url).is_ok()
+            && url::Url::parse(self.origin).is_ok_and(|base| base.origin() == url.origin())
+    }
+
+    fn redirect(&self, from: &url::Url, location: &str, learning: bool) -> Result<url::Url> {
+        let mut to = from.join(location)?;
+        if !self.jellyfin
+            && to.scheme() == "http"
+            && to.domain() == from.domain()
+            && to.port().is_none()
+        {
+            to.set_scheme("https")
+                .map_err(|_| anyhow::anyhow!("invalid HTTPS redirect"))?;
+        }
+        let site = to
+            .domain()
+            .filter(|name| known_suffix(name))
+            .and_then(psl::domain_str);
+        if let (true, Some(site), Some(moved)) = (learning, site, self.moved) {
+            if self.authorize(&to).is_err() && moved.borrow().len() < MOVED_LIMIT {
+                let entry = (self.source.clone(), site.to_owned());
+                moved.borrow_mut().insert(entry.clone());
+                if self.authorize(&to).is_err() {
+                    moved.borrow_mut().remove(&entry);
+                }
+            }
+        }
+        self.authorize(&to)?;
+        Ok(to)
+    }
+    fn learns(&self, start: &url::Url) -> bool {
+        !self.jellyfin && !self.media_only && self.authorize(start).ok() == Some(Zone::Site)
+    }
+}
+
+fn public_address(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v) => {
+            let [a, b, c, _] = v.octets();
+            !v.is_private()
+                && !v.is_loopback()
+                && !v.is_link_local()
+                && !v.is_documentation()
+                && a != 0
+                && a < 224
+                && !(a == 100 && (64..128).contains(&b))
+                && !(a == 198 && (18..=19).contains(&b))
+                && !(a == 192 && ((b == 0 && c == 0) || (b == 88 && c == 99)))
+        }
+        std::net::IpAddr::V6(v) => {
+            if let Some(mapped) = v.to_ipv4_mapped() {
+                return public_address(mapped.into());
+            }
+            if let [0x64, 0xff9b, 0, 0, 0, 0, hi, lo] = v.segments() {
+                return public_address(
+                    std::net::Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo)).into(),
+                );
+            }
+            let [a, b, ..] = v.segments();
+            (0x2000..0x4000).contains(&a)
+                && a != 0x2002
+                && !(a == 0x2001 && (b < 0x200 || b == 0xdb8))
+                && a != 0x3fff
+        }
+    }
+}
+
+fn check_destinations(addresses: &[std::net::SocketAddr]) -> Result<()> {
+    ensure!(!addresses.is_empty(), "empty Mihon DNS response");
+    let public = addresses.iter().filter(|a| public_address(a.ip())).count();
+    ensure!(public != 0, "nonpublic Mihon destination");
+    ensure!(public == addresses.len(), "mixed Mihon DNS response");
+    Ok(())
+}
+
+impl PublicWeb<'_> {
+    fn authorize(&self, url: &url::Url) -> Result<Zone> {
+        let base = url::Url::parse(self.origin).ok();
+        if self.jellyfin {
+            ensure!(
+                base.is_some_and(|base| url.origin() == base.origin())
+                    && url.username().is_empty()
+                    && url.password().is_none(),
+                "Jellyfin origin denied"
+            );
+            return Ok(Zone::Site);
+        }
+        let name = url.domain().context("domain required")?;
+        ensure!(
+            url.scheme() == "https"
+                && url.port().is_none()
+                && url.username().is_empty()
+                && url.password().is_none(),
+            "Mihon source origin denied"
+        );
+        ensure!(
+            name.contains('.')
+                && !name.ends_with('.')
+                && !name.ends_with(".local")
+                && !name.ends_with(".localhost"),
+            "local domain denied"
+        );
+        let own = |base: &url::Url| {
+            base.scheme() == "https"
+                && base.port().is_none()
+                && base.username().is_empty()
+                && base.password().is_none()
+                && base.domain().is_some_and(|domain| {
+                    if self.media_only {
+                        name == domain && base.path() == url.path()
+                    } else {
+                        same_site(name, domain)
+                    }
+                })
+        };
+        if base.as_ref().is_some_and(own)
+            || !self.media_only && self.declared.borrow().as_ref().is_some_and(own)
+        {
+            return Ok(Zone::Site);
+        }
+        ensure!(!self.media_only, "Mihon source origin denied");
+        if self.named.is_some_and(|named| named.contains(name)) && known_suffix(name) {
+            return Ok(Zone::Outside);
+        }
+        let moved = psl::domain_str(name)
+            .zip(self.moved)
+            .is_some_and(|(site, moved)| {
+                moved
+                    .borrow()
+                    .contains(&(self.source.clone(), site.to_owned()))
+            });
+        ensure!(moved, "Mihon source origin denied");
+        Ok(Zone::Moved)
+    }
+    fn outgoing(
+        &self,
+        url: &url::Url,
+        headers: &Headers,
+        hop: usize,
+        post: bool,
+        metadata: bool,
+    ) -> Result<Outgoing> {
+        let zone = self.authorize(url)?;
+        let site = !metadata && zone == Zone::Site;
+        let mut out = vec![];
+        let stored = if site && !self.jellyfin {
+            self.matching(url.host_str().unwrap_or_default())
+        } else {
+            vec![]
+        };
+        let clearance = stored.iter().find(|(key, _)| key == "cf_clearance");
+        let paired = clearance.is_some() && !self.agent.is_empty();
+        let mut cookie = None;
+        let mut agent = "";
+        for (key, val) in headers.iter().filter(|_| !metadata) {
+            let lower = key.to_ascii_lowercase();
+            match lower.as_str() {
+                name if self.jellyfin => ensure!(
+                    matches!(
+                        name,
+                        "accept" | "accept-language" | "cache-control" | "user-agent"
+                    ) || matches!(name, "origin" | "referer")
+                        && self.authorize(&url::Url::parse(val)?).is_ok()
+                        || name == "x-requested-with" && self.allow_ajax(url, val, post)
+                        || jellyfin_auth_header(name, val),
+                    "unsupported Mihon request header"
+                ),
+                "host" | "content-length" | "accept-encoding" | "connection"
+                | "transfer-encoding" => continue,
+                "content-type" if post => continue,
+                "cookie" => {
+                    cookie = site.then_some(val.as_str());
+                    continue;
+                }
+                "user-agent" => {
+                    agent = val;
+                    if paired {
+                        continue;
+                    }
+                }
+                "accept" | "accept-language" | "cache-control" => (),
+                _ if site => (),
+                "origin" | "referer"
+                    if url::Url::parse(val).is_ok_and(|url| self.authorize(&url).is_ok()) => {}
+                _ if hop > 0 || zone == Zone::Moved => continue,
+                _ => anyhow::bail!("unsupported Mihon request header"),
+            }
+            out.push((key.clone(), val.clone()));
+        }
+        if paired {
+            agent = self.agent;
+            out.push(("user-agent".into(), agent.into()));
+        }
+        let cookie = match cookie {
+            Some(own) => match clearance {
+                Some((key, value)) if !own.contains("cf_clearance=") => {
+                    format!("{own}; {key}={value}")
+                }
+                _ => own.to_owned(),
+            },
+            None => header(&stored),
+        };
+        if !cookie.is_empty() {
+            out.push(("cookie".into(), cookie));
+        }
+        Ok(Outgoing {
+            clearance: clearance.is_some(),
+            paired: !agent.is_empty() && agent == self.agent,
+            headers: out,
+        })
+    }
+    fn own_origin(&self, url: &url::Url) -> bool {
+        let own = |base: &url::Url| base.origin() == url.origin();
+        url::Url::parse(self.origin).is_ok_and(|base| own(&base))
+            || self.declared.borrow().as_ref().is_some_and(own)
+    }
+    fn matching(&self, host: &str) -> Vec<(String, String)> {
+        let cookies = self.cookies.borrow();
+        let fits = |c: &&Cookie| match c.reach {
+            Reach::Host => c.host == host,
+            Reach::Domain => c.host == host || within(host, &c.host),
+            Reach::Unknown => same_site(&c.host, host),
+        };
+        let exact = cookies.iter().filter(|c| c.host == host);
+        let mut found = Vec::<(String, String)>::new();
+        for c in exact.chain(cookies.iter()).filter(fits) {
+            if !found.iter().any(|(name, _)| *name == c.name) {
+                found.push((c.name.clone(), c.value.clone()));
+            }
+        }
+        found
+    }
+    fn bucket(&self, key: &str) -> String {
+        let cookies = self.cookies.borrow();
+        let (host, reach) = cookie_key(key);
+        let found = cookies
+            .iter()
+            .filter(|c| c.host == host && c.reach == reach);
+        let pairs = found.map(|c| format!("{}={}", c.name, c.value));
+        pairs.collect::<Vec<_>>().join("; ")
+    }
+    fn store(&self, host: &str, reach: Reach, pair: &str) {
+        let Some((name, value)) = pair.split_once('=') else {
+            return;
+        };
+        let (name, value) = (name.trim(), value.trim());
+        if name.is_empty()
+            || name.len() + value.len() > 4096
+            || pair.contains([';', ',', '\r', '\n'])
+        {
+            return;
+        }
+        self.forget(host, reach, name, false);
+        let mut cookies = self.cookies.borrow_mut();
+        let known = cookies
+            .iter_mut()
+            .find(|c| c.host == host && c.reach == reach && c.name == name);
+        if let Some(entry) = known {
+            if entry.value == value {
+                return;
+            }
+            entry.value = value.to_owned();
+        } else if cookies.len() < COOKIE_LIMIT + 64 {
+            cookies.push(Cookie {
+                host: host.to_owned(),
+                reach,
+                name: name.to_owned(),
+                value: value.to_owned(),
+            });
+        } else {
+            return;
+        }
+        self.changed.borrow_mut().insert(bucket_key(host, reach));
+    }
+    fn forget(&self, host: &str, reach: Reach, name: &str, all: bool) {
+        if reach == Reach::Unknown && !all {
+            return;
+        }
+        let mut changed = self.changed.borrow_mut();
+        self.cookies.borrow_mut().retain(|c| {
+            let gone = c.name == name
+                && (all && c.host == host && c.reach == reach
+                    || c.reach == Reach::Unknown
+                        && (c.host == host || reach == Reach::Domain && within(&c.host, host)));
+            if gone {
+                changed.insert(bucket_key(&c.host, c.reach));
+            }
+            !gone
+        });
+    }
+    fn receive(&self, url: &url::Url, header: &str) {
+        let Some(host) = url.domain() else {
+            return;
+        };
+        if self.jellyfin || self.authorize(url).ok() != Some(Zone::Site) {
+            return;
+        }
+        let mut parts = header.split(';');
+        let pair = parts.next().unwrap_or_default();
+        let attributes = || parts.clone().filter_map(|part| part.trim().split_once('='));
+        let domain = attributes()
+            .find(|(key, _)| key.eq_ignore_ascii_case("domain"))
+            .map(|(_, value)| value.trim().trim_start_matches('.').to_ascii_lowercase());
+        let (host, reach) = match &domain {
+            Some(domain) if domain == host => (host, Reach::Domain),
+            Some(domain) => {
+                if !within(host, domain) || psl::domain_str(domain).is_none() {
+                    return;
+                }
+                (&**domain, Reach::Domain)
+            }
+            None => (host, Reach::Host),
+        };
+        if expired(attributes()) {
+            let name = pair.split_once('=').map_or(pair, |(name, _)| name).trim();
+            self.forget(host, reach, name, true)
+        } else {
+            self.store(host, reach, pair)
+        }
+    }
+    async fn relay(
+        &self,
+        url: &url::Url,
+        out: &Outgoing,
+        post: Option<(&str, &str)>,
+        follow: bool,
+        report: &mut Relay,
+    ) -> Option<(url::Url, reqwest::Response)> {
+        let (port, key) = self.webview?;
+        report.outcome = 2;
+        let mut headers = serde_json::Map::new();
+        for (name, value) in &out.headers {
+            if !matches!(name.as_str(), "cookie" | "user-agent") {
+                headers.insert(name.clone(), json!(value));
+            }
+        }
+        if let Some((mime, _)) = post {
+            headers.insert("content-type".into(), json!(mime));
+        }
+        let res = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(13))
+            .build()
+            .ok()?
+            .post(format!("http://127.0.0.1:{port}/webview_fetch"))
+            .header("x-glitch-key", key)
+            .body(
+                json!({"url":url.as_str(),"headers":headers,"follow":follow,
+                    "body":post.map(|(_, text)| text)})
+                .to_string(),
+            )
+            .send()
+            .await
+            .ok()?;
+        let digit = |at: usize| {
+            let route = res.headers().get("x-glitch-route")?.as_bytes();
+            route.get(at).map(|c| c.wrapping_sub(b'0'))
+        };
+        report.webview = digit(0).unwrap_or(0);
+        if self.sni {
+            report.extension = digit(1).unwrap_or(0);
+        }
+        let last = url::Url::parse(res.headers().get("x-glitch-url")?.to_str().ok()?).ok()?;
+        if last.origin() != url.origin() || self.authorize(&last).is_err() {
+            return None;
+        }
+        report.outcome = 1;
+        Some((last, res))
+    }
+    async fn fetch(
+        &self,
+        mut url: url::Url,
+        headers: &Headers,
+        follow: bool,
+        mut post: Option<(&str, &str)>,
+    ) -> Result<Response> {
+        let metadata = self.episode_metadata(&url);
+        ensure!(!metadata || post.is_none(), "episode metadata requires GET");
+        let learning = self.learns(&url);
+        for hop in 0..4 {
+            let out = self.outgoing(&url, headers, hop, post.is_some(), metadata)?;
+            let name = url.host_str().context("host required")?;
+            let port = url.port_or_known_default().unwrap_or(443);
+            let addresses = tokio::net::lookup_host((name.trim_matches(['[', ']']), port))
+                .await
+                .context("Mihon DNS resolution failed")?
+                .collect::<Vec<_>>();
+            if !self.jellyfin {
+                check_destinations(&addresses)?;
+            }
+            let builder = reqwest::Client::builder()
+                .no_proxy()
+                .https_only(!self.jellyfin)
+                .redirect(reqwest::redirect::Policy::none());
+            let client = if self.sni && !self.jellyfin {
+                let mut pins = reqwest::header::HeaderMap::new();
+                let list = addresses.iter().map(|a| a.ip().to_string());
+                pins.insert("x-glitch-pin", list.collect::<Vec<_>>().join(",").parse()?);
+                builder.proxy(reqwest::Proxy::https("http://127.0.0.1:48799")?.headers(pins))
+            } else {
+                builder.resolve_to_addrs(name, &addresses)
+            }
+            .build()?;
+            let mut request = if let Some((mime, text)) = post {
+                client
+                    .post(url.clone())
+                    .header("content-type", mime)
+                    .body(text.to_owned())
+            } else {
+                client.get(url.clone())
+            };
+            for (key, val) in &out.headers {
+                request = request.header(key.as_str(), val.as_str());
+            }
+            let mut res = request.send().await.map_err(reqwest::Error::without_url)?;
+            if !metadata {
+                for value in res.headers().get_all("set-cookie") {
+                    if let Ok(header) = value.to_str() {
+                        self.receive(&url, header);
+                    }
+                }
+            }
+            let family = match res.remote_addr() {
+                Some(_) if self.sni => 0,
+                Some(address) if address.is_ipv6() => 6,
+                Some(_) => 4,
+                None => 0,
+            };
+            let mut relay = Relay {
+                extension: family,
+                ..Default::default()
+            };
+            let mut arrived = hop > 0;
+            if !self.jellyfin && out.clearance && challenged(&url, &res) {
+                if let Some(answer) = self.relay(&url, &out, post, follow, &mut relay).await {
+                    arrived |= answer.0 != url;
+                    (url, res) = answer;
+                }
+            }
+            let status = res.status().as_u16();
+            ensure!(status != 451, "HTTP 451");
+            ensure!(
+                self.jellyfin || !challenged(&url, &res),
+                "Mihon challenge page [{status} c{} u{} p{} v{} r{} w{} m{}]",
+                out.clearance as u8,
+                out.paired as u8,
+                self.sni as u8,
+                relay.extension,
+                relay.webview,
+                relay.outcome,
+                res.headers().contains_key("cf-mitigated") as u8,
+            );
+            if follow && matches!(status, 301 | 302 | 303 | 307 | 308) {
+                ensure!(!metadata, "episode metadata redirect denied");
+                let next = self.redirect(
+                    &url,
+                    res.headers()
+                        .get("location")
+                        .context("redirect without location")?
+                        .to_str()?,
+                    learning,
+                )?;
+                if matches!(status, 307 | 308) {
+                    ensure!(
+                        post.is_none() || next.origin() == url.origin(),
+                        "Mihon form denied"
+                    );
+                } else {
+                    post = None;
+                }
+                url = next;
+                continue;
+            }
+            let mut headers = Headers::new();
+            if arrived {
+                headers.insert(FINAL_URL.into(), url.to_string());
+            }
+            for key in [
+                "location",
+                "content-type",
+                "cache-control",
+                "date",
+                "expires",
+                "last-modified",
+                "etag",
+                "age",
+            ] {
+                if let Some(v) = res.headers().get(key) {
+                    headers.insert(key.into(), v.to_str()?.into());
+                }
+            }
+            let vary: Vec<_> = res.headers().get_all("vary").iter().collect();
+            if !vary.is_empty() {
+                let names: Result<Vec<_>, _> = vary.iter().map(|v| v.to_str()).collect();
+                headers.insert("vary".into(), names?.join(", "));
+            }
+            let mut body = Vec::new();
+            while let Some(bytes) = res.chunk().await.map_err(reqwest::Error::without_url)? {
+                ensure!(
+                    body.len() + bytes.len() <= BODY_LIMIT,
+                    "Mihon HTTP body limit"
+                );
+                body.extend_from_slice(&bytes)
+            }
+            return Ok(Response {
+                status,
+                headers,
+                body: if self.drawing {
+                    ensure!(
+                        body.starts_with(&[0xff, 0xd8, 0xff])
+                            || body.starts_with(b"\x89PNG\r\n\x1a\n")
+                            || (body.starts_with(b"RIFF") && body.get(8..12) == Some(b"WEBP")),
+                        "unsupported drawing image"
+                    );
+                    STANDARD.encode(body)
+                } else if self.media_only {
+                    String::from_utf8_lossy(&body).into_owned()
+                } else {
+                    String::from_utf8(body)?
+                },
+            });
+        }
+        anyhow::bail!("Mihon redirect limit")
+    }
+}
+
+impl PublicWeb<'_> {
+    fn execute(
+        &self,
+        url: &url::Url,
+        headers: &Headers,
+        cancel: &AtomicBool,
+        follow: bool,
+        post: Option<(&str, &str)>,
+    ) -> Result<Response> {
+        ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let result=runtime.block_on(async {
+            tokio::select!{
+                result=tokio::time::timeout(Duration::from_secs(15),self.fetch(url.clone(),headers,follow,post))=>result.context("Mihon HTTP timeout")?,
+                _=async {while !cancel.load(Ordering::Relaxed){tokio::time::sleep(Duration::from_millis(30)).await}}=>anyhow::bail!("cancelled")
+            }
+        });
+        runtime.shutdown_background();
+        *self.failure.borrow_mut() = match &result {
+            Ok(res) if res.status >= 400 => Some(format!("HTTP {}", res.status)),
+            Ok(_) => None,
+            Err(e) => Some(format!("{e:#}")),
+        };
+        result
+    }
+}
+
+impl Host for PublicWeb<'_> {
+    fn package_name(&self) -> Option<&str> {
+        Some("com.kodjodevf.mangayomi.glitch")
+    }
+
+    fn plain_http(&self, url: &url::Url) -> bool {
+        self.jellyfin && self.authorize(url).is_ok()
+    }
+
+    fn base_url(&self, url: &str) {
+        *self.declared.borrow_mut() = url::Url::parse(url).ok();
+    }
+
+    fn cookies(&self, url: &url::Url) -> Option<String> {
+        if self.jellyfin || self.authorize(url).ok()? != Zone::Site {
+            return None;
+        }
+        Some(header(&self.matching(url.domain()?))).filter(|text| !text.is_empty())
+    }
+    fn save_cookie(&self, url: &url::Url, pair: &str) {
+        if !self.jellyfin && self.authorize(url).ok() == Some(Zone::Site) {
+            if let Some(host) = url.domain() {
+                self.store(host, Reach::Host, pair)
+            }
+        }
+    }
+
+    fn get(&self, url: &url::Url, headers: &Headers, cancel: &AtomicBool) -> Result<Response> {
+        self.execute(url, headers, cancel, true, None)
+    }
+    fn get_once(&self, url: &url::Url, headers: &Headers, cancel: &AtomicBool) -> Result<Response> {
+        self.execute(url, headers, cancel, false, None)
+    }
+    fn post_form(
+        &self,
+        url: &url::Url,
+        headers: &Headers,
+        body: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Response> {
+        ensure!(
+            self.authorize(url)? == Zone::Site
+                && !self.media_only
+                && self.own_origin(url)
+                && url.fragment().is_none()
+                && body.len() <= 8192,
+            "Mihon form denied"
+        );
+        self.execute(
+            url,
+            headers,
+            cancel,
+            true,
+            Some(("application/x-www-form-urlencoded", body)),
+        )
+    }
+    fn post_json(
+        &self,
+        url: &url::Url,
+        headers: &Headers,
+        body: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Response> {
+        ensure!(!self.media_only, "media inspection requires GET");
+        self.execute(
+            url,
+            headers,
+            cancel,
+            false,
+            Some(("application/json", body)),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn approved_jellyfin() -> Value {
+        let digest = "be6028c529b767a6bbcf3ec063dad9aeecb1497f237529fe6b3ae61d75d10910";
+        json!({"digest":digest,"sourceId":"fixture","baseUrl":"",
+            "supportDirectory":"/synthetic",
+            "preferences":[{"key":"host_url","editTextPreference":{"value":"https://a.invalid"}}],
+            "jellyfinApproval":{"digest":digest,"sourceId":"fixture","localId":452,
+                "generation":"a".repeat(48),"address":"https://a.invalid","origin":"https://a.invalid"}})
+    }
+
+    #[test]
+    fn a_request_waits_for_a_busy_session_to_finish() {
+        let held: Vec<Slot> = (0..4).map(|_| Slot::default()).collect();
+        for (i, slot) in held.iter().enumerate() {
+            let entry = (Instant::now(), slot.clone());
+            CACHE.lock().insert(format!("held {i}"), entry);
+        }
+        let ask = std::thread::spawn(|| {
+            let req = json!({"digest":"a".repeat(64),"supportDirectory":"busy"});
+            run(req, Some(b""), &AtomicBool::new(false))
+        });
+        std::thread::sleep(Duration::from_millis(150));
+        let waited = !ask.is_finished();
+        drop(held);
+        let failure = ask.join().unwrap().unwrap_err().to_string();
+        CACHE.lock().retain(|key, _| !key.starts_with("held "));
+        assert!(waited, "{failure}");
+        assert_eq!(failure, "APK digest mismatch");
+    }
+    #[test]
+    fn jellyfin_requires_bound_identity_and_exact_public_origin() {
+        let req = approved_jellyfin();
+        assert!(jellyfin_approval(&req).is_some());
+        let mut episode = req.clone();
+        episode["method"] = json!("getEpisodeList");
+        episode["animeData"] = json!({"url":"42"});
+        assert!(!PublicWeb::for_request(&episode).episode_metadata(
+            &url::Url::parse("https://api.tenrai.org/v1/anime/42/episodes?page=1").unwrap()
+        ));
+        let web = PublicWeb::for_request(&req);
+        assert!(web
+            .authorize(&url::Url::parse("https://a.invalid/Users").unwrap())
+            .is_ok());
+        for target in [
+            "https://b.invalid",
+            "https://sub.a.invalid",
+            "http://a.invalid",
+            "https://a.invalid:8443",
+            "https://user@a.invalid",
+            "https://127.0.0.1",
+        ] {
+            assert!(web.authorize(&url::Url::parse(target).unwrap()).is_err());
+        }
+        let mut home = req.clone();
+        for key in ["address", "origin"] {
+            home["jellyfinApproval"][key] = json!("http://192.168.0.10:8096");
+        }
+        home["preferences"][0]["editTextPreference"]["value"] = json!("http://192.168.0.10:8096");
+        let web = PublicWeb::for_request(&home);
+        let inside = url::Url::parse("http://192.168.0.10:8096/Users").unwrap();
+        assert!(web.authorize(&inside).is_ok() && web.plain_http(&inside));
+        for target in [
+            "http://192.168.0.10/Users",
+            "http://192.168.0.11:8096",
+            "https://192.168.0.10:8096",
+        ] {
+            let url = url::Url::parse(target).unwrap();
+            assert!(web.authorize(&url).is_err() && !web.plain_http(&url));
+        }
+        assert!(
+            !PublicWeb::for_request(&json!({"baseUrl":"https://example.org"}))
+                .plain_http(&url::Url::parse("http://example.org").unwrap())
+        );
+        for key in ["digest", "sourceId", "generation", "origin", "address"] {
+            let mut changed = req.clone();
+            changed["jellyfinApproval"][key] = json!("invalid");
+            assert!(jellyfin_approval(&changed).is_none());
+        }
+        let mut changed = req.clone();
+        changed["digest"] = json!("0".repeat(64));
+        changed["jellyfinApproval"]["digest"] = changed["digest"].clone();
+        assert!(jellyfin_approval(&changed).is_none());
+        let mut changed = req.clone();
+        changed["jellyfinApproval"]["generation"] = json!("b".repeat(48));
+        assert_ne!(
+            local_preferences(&req).unwrap(),
+            local_preferences(&changed).unwrap()
+        );
+        changed["jellyfinApproval"]["localId"] = json!(453);
+        assert_ne!(
+            local_preferences(&req).unwrap(),
+            local_preferences(&changed).unwrap()
+        );
+    }
+
+    fn link(text: &str) -> url::Url {
+        url::Url::parse(text).unwrap()
+    }
+
+    #[test]
+    fn hosts_without_a_name_share_no_site() {
+        assert!(same_site("www.example.co.uk", "api.example.co.uk"));
+        assert!(same_site("localhost", "localhost"));
+        for (a, b) in [("", ""), ("", "example.org"), ("example.org", "")] {
+            let (first, second) = (
+                std::ffi::CString::new(a).unwrap(),
+                std::ffi::CString::new(b).unwrap(),
+            );
+            assert!(!unsafe { glitch_same_site(first.as_ptr(), second.as_ptr()) });
+        }
+    }
+
+    #[test]
+    fn one_rule_sorts_every_address_into_site_outside_or_denied() {
+        let req = json!({"baseUrl":"https://www.example.org"});
+        let named = named_hosts(
+            [
+                "https://api.partner.net/v1/",
+                "kotlin.jvm.internal",
+                "https://files.partner.internal/",
+                "prefix-cdn.partner.net",
+                "https://blog.github.io",
+                "https://10.0.0.1/x",
+            ]
+            .into_iter(),
+        );
+        let mut web = PublicWeb::for_request(&req);
+        web.named = Some(&named);
+        web.base_url("https://moved.example.net/app");
+        let zone = |text: &str| web.authorize(&link(text)).ok();
+        for site in [
+            "https://www.example.org/a",
+            "https://example.org",
+            "https://api.example.org",
+            "https://moved.example.net",
+            "https://cdn.example.net",
+        ] {
+            assert_eq!(zone(site), Some(Zone::Site), "{site}");
+        }
+        for outside in ["https://api.partner.net/x", "https://blog.github.io"] {
+            assert_eq!(zone(outside), Some(Zone::Outside), "{outside}");
+        }
+        for denied in [
+            "https://partner.net",
+            "https://files.partner.internal",
+            "https://kotlin.jvm.internal",
+            "https://cdn.partner.net",
+            "https://evil-api.partner.net",
+            "https://api.partner.net.evil.test",
+            "https://other.github.io",
+            "https://example.org.evil.test",
+            "http://example.org",
+            "https://example.org:8443",
+            "https://user@example.org",
+            "http://api.partner.net",
+            "https://api.partner.net:8443",
+            "https://10.0.0.1/x",
+            "https://127.0.0.1",
+            "https://reader.local",
+        ] {
+            assert_eq!(zone(denied), None, "{denied}");
+        }
+        let shared = json!({"baseUrl":"https://reader.github.io"});
+        let web = PublicWeb::for_request(&shared);
+        assert!(web.authorize(&link("https://reader.github.io/x")).is_ok());
+        assert!(web.authorize(&link("https://other.github.io")).is_err());
+        assert!(web.authorize(&link("https://github.io")).is_err());
+    }
+
+    #[test]
+    fn cookies_follow_browser_rules_and_never_leave_the_site() {
+        let req = json!({"baseUrl":"https://example.org",
+            "cookies":[["=example.org","a=1"],[".example.org","w=2"],
+                ["www.example.org","old=3; w=stale"],
+                ["other.net","o=9"],["=api.partner.net","p=8"],[".partner.net","q=7"]]});
+        let named = named_hosts(["https://api.partner.net/"].into_iter());
+        let mut web = PublicWeb::for_request(&req);
+        web.named = Some(&named);
+        let sent = |text: &str| Host::cookies(&web, &link(text));
+        assert_eq!(
+            sent("https://example.org/x").as_deref(),
+            Some("a=1; w=2; old=3")
+        );
+        assert_eq!(
+            sent("https://www.example.org").as_deref(),
+            Some("old=3; w=stale")
+        );
+        assert_eq!(
+            sent("https://api.example.org").as_deref(),
+            Some("w=2; old=3")
+        );
+        for outside in [
+            "https://api.partner.net",
+            "https://other.net",
+            "https://example.org.evil.net",
+            "http://example.org",
+            "https://example.org:8443",
+            "https://127.0.0.1",
+        ] {
+            assert!(sent(outside).is_none(), "{outside}");
+            web.save_cookie(&link(outside), "c=3");
+            web.receive(&link(outside), "d=4; Domain=example.org");
+        }
+        assert!(web.changed.borrow().is_empty());
+
+        web.receive(&link("https://www.example.org"), "h=5; Path=/; HttpOnly");
+        web.receive(&link("https://www.example.org"), "s=6; domain=.Example.org");
+        web.receive(&link("https://www.example.org"), "x=7; Domain=org");
+        web.receive(&link("https://www.example.org"), "y=7; Domain=other.net");
+        web.save_cookie(&link("https://example.org"), "a=9");
+        web.save_cookie(&link("https://example.org"), "bad=1;x");
+        assert_eq!(
+            sent("https://www.example.org").as_deref(),
+            Some("old=3; w=stale; h=5; s=6")
+        );
+        assert_eq!(
+            sent("https://api.example.org").as_deref(),
+            Some("w=2; old=3; s=6")
+        );
+        let changed = web.changed.borrow().iter().cloned().collect::<Vec<_>>();
+        assert_eq!(
+            changed,
+            [".example.org", "=example.org", "=www.example.org"]
+        );
+        assert_eq!(web.bucket(".example.org"), "w=2; s=6");
+        assert_eq!(web.bucket("=example.org"), "a=9");
+        assert_eq!(web.bucket("=www.example.org"), "h=5");
+
+        web.receive(&link("https://example.org"), "w=8; Domain=example.org");
+        assert_eq!(
+            sent("https://www.example.org").as_deref(),
+            Some("old=3; h=5; w=8; s=6")
+        );
+        assert_eq!(web.bucket("www.example.org"), "old=3");
+        assert!(web.changed.borrow().contains("www.example.org"));
+
+        let approved = approved_jellyfin();
+        let mut jellyfin = approved.clone();
+        jellyfin["cookies"] = json!([["a.invalid", "a=1"]]);
+        let web = PublicWeb::for_request(&jellyfin);
+        assert!(Host::cookies(&web, &link("https://a.invalid")).is_none());
+    }
+
+    #[test]
+    fn an_expired_set_cookie_removes_the_stored_cookie() {
+        let req = json!({"baseUrl":"https://example.org",
+            "cookies":[["=www.example.org","sid=1; keep=2"],[".example.org","sid=3; token=4"],
+                ["www.example.org","token=old"]]});
+        let web = PublicWeb::for_request(&req);
+        let www = link("https://www.example.org");
+        let sent = || Host::cookies(&web, &www).unwrap_or_default();
+        web.receive(&www, "sid=; Expires=Fri, 01 Jan 2100 00:00:00 GMT");
+        web.receive(&www, "keep=; Expires=someday");
+        web.receive(
+            &www,
+            "keep=; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        );
+        web.receive(
+            &link("https://evil.net"),
+            "sid=; Max-Age=0; Domain=example.org",
+        );
+        assert_eq!(sent(), "sid=; keep=; token=old");
+
+        web.receive(&www, "sid=deleted; Path=/; Max-Age=0");
+        assert_eq!(web.bucket("=www.example.org"), "keep=");
+        assert_eq!(web.bucket(".example.org"), "sid=3; token=4");
+        web.receive(
+            &www,
+            "token=x; Domain=example.org; expires=Thu, 01-Jan-1970 00:00:01 GMT",
+        );
+        assert_eq!(sent(), "keep=; sid=3");
+        web.receive(&www, "keep=; max-age=-1");
+        let changed = web.changed.borrow().iter().cloned().collect::<Vec<_>>();
+        assert_eq!(
+            changed,
+            [".example.org", "=www.example.org", "www.example.org"]
+        );
+        assert_eq!(web.bucket("=www.example.org"), "");
+        assert_eq!(web.bucket("www.example.org"), "");
+    }
+
+    #[test]
+    fn a_site_that_moved_is_followed_without_the_source_credentials() {
+        let req = json!({"baseUrl":"https://example.org","sourceId":"1","method":"getPopular",
+            "cookies":[["example.org","a=1"],["new-home.net","b=2"]]});
+        let moved = Moved::default();
+        let mut web = PublicWeb::for_request(&req);
+        web.moved = Some(&moved);
+        let site = link("https://www.example.org/list");
+        assert!(web.learns(&site));
+        assert!(web.authorize(&link("https://new-home.net/list")).is_err());
+        for bad in [
+            "http://plain-home.net/",
+            "https://new-home.net:8443/",
+            "https://user@new-home.net/",
+            "https://10.0.0.1/",
+            "https://[::1]/",
+            "https://printer.local/",
+            "https://intranet/",
+            "https://kotlin.jvm.internal/",
+        ] {
+            assert!(web.redirect(&site, bad, true).is_err(), "{bad}");
+        }
+        assert!(moved.borrow().is_empty());
+        assert!(web.authorize(&link("https://plain-home.net/")).is_err());
+
+        assert!(web
+            .redirect(&site, "https://www.new-home.net/list", true)
+            .is_ok());
+        let home = link("https://new-home.net/title/1");
+        assert_eq!(web.authorize(&home).unwrap(), Zone::Moved);
+        assert!(check_destinations(&["10.0.0.1:443".parse().unwrap()]).is_err());
+        assert!(!web.learns(&home));
+        assert!(web.redirect(&home, "https://third.net/", false).is_err());
+        assert!(web.authorize(&link("https://third.net/")).is_err());
+
+        let own = Headers::from([
+            ("Authorization".into(), "Bearer secret".into()),
+            ("Cookie".into(), "session=secret".into()),
+            ("X-Token".into(), "secret".into()),
+            ("User-Agent".into(), "Extension/1".into()),
+        ]);
+        let sent = web.outgoing(&home, &own, 0, false, false).unwrap().headers;
+        assert_eq!(sent, [("User-Agent".to_owned(), "Extension/1".to_owned())]);
+        assert!(Host::cookies(&web, &home).is_none());
+        web.receive(&home, "c=3");
+        assert!(web.changed.borrow().is_empty());
+        let cancel = AtomicBool::new(true);
+        let form = web.post_form(&home, &Headers::new(), "q=a", &cancel);
+        assert_eq!(form.err().unwrap().to_string(), "Mihon form denied");
+
+        let other = json!({"baseUrl":"https://example.org","sourceId":"2"});
+        let mut web = PublicWeb::for_request(&other);
+        web.moved = Some(&moved);
+        assert!(web.authorize(&home).is_err());
+        for n in 0..MOVED_LIMIT + 4 {
+            let _ = web.redirect(&site, &format!("https://site{n}.net/"), true);
+        }
+        assert_eq!(moved.borrow().len(), MOVED_LIMIT);
+    }
+
+    #[test]
+    fn outside_and_redirected_requests_carry_no_source_credentials() {
+        let req = json!({"baseUrl":"https://example.org","userAgent":"Browser/1",
+            "cookies":[["example.org","a=1"]]});
+        let named = named_hosts(["https://api.partner.net/"].into_iter());
+        let mut web = PublicWeb::for_request(&req);
+        web.named = Some(&named);
+        let own = Headers::from([
+            ("Authorization".into(), "Bearer secret".into()),
+            ("Cookie".into(), "session=secret".into()),
+            ("X-Token".into(), "secret".into()),
+            ("Host".into(), "evil.test".into()),
+            ("Referer".into(), "https://example.org/".into()),
+            ("User-Agent".into(), "Extension/1".into()),
+        ]);
+        let send = |text: &str, hop| {
+            web.outgoing(&link(text), &own, hop, false, false)
+                .map(|out| out.headers)
+        };
+        let pair = |key: &str, value: &str| (key.to_owned(), value.to_owned());
+        assert_eq!(
+            send("https://example.org/a", 0).unwrap(),
+            [
+                pair("Authorization", "Bearer secret"),
+                pair("Referer", "https://example.org/"),
+                pair("User-Agent", "Extension/1"),
+                pair("X-Token", "secret"),
+                pair("cookie", "session=secret"),
+            ]
+        );
+        assert_eq!(
+            send("https://api.partner.net/a", 0)
+                .unwrap_err()
+                .to_string(),
+            "unsupported Mihon request header"
+        );
+        assert_eq!(
+            send("https://api.partner.net/a", 1).unwrap(),
+            [
+                pair("Referer", "https://example.org/"),
+                pair("User-Agent", "Extension/1"),
+            ]
+        );
+        assert!(send("https://unknown.test/a", 1).is_err());
+        let plain = web.outgoing(
+            &link("https://api.partner.net"),
+            &Headers::new(),
+            0,
+            false,
+            false,
+        );
+        assert!(plain.unwrap().headers.is_empty());
+        let plain = web.outgoing(
+            &link("https://example.org"),
+            &Headers::new(),
+            0,
+            false,
+            false,
+        );
+        assert_eq!(plain.unwrap().headers, [pair("cookie", "a=1")]);
+    }
+
+    #[test]
+    fn a_clearance_travels_with_the_browser_that_earned_it() {
+        let req = json!({"baseUrl":"https://example.org","userAgent":"Browser/1",
+            "cookies":[[".example.org","cf_clearance=pass"],["=www.example.org","login=1"]]});
+        let web = PublicWeb::for_request(&req);
+        let own = Headers::from([
+            ("Cookie".into(), "own=1".into()),
+            ("User-Agent".into(), "Extension/1".into()),
+        ]);
+        let out = web
+            .outgoing(&link("https://example.org"), &own, 0, false, false)
+            .unwrap();
+        assert!(out.clearance && out.paired);
+        assert_eq!(
+            out.headers,
+            [
+                ("user-agent".to_owned(), "Browser/1".to_owned()),
+                ("cookie".to_owned(), "own=1; cf_clearance=pass".to_owned()),
+            ]
+        );
+        let out = web
+            .outgoing(
+                &link("https://example.org"),
+                &Headers::new(),
+                0,
+                false,
+                false,
+            )
+            .unwrap();
+        assert_eq!(out.headers[1].1, "cf_clearance=pass");
+    }
+
+    #[test]
+    fn a_refused_request_is_repeated_only_inside_its_own_origin() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let mut seen = vec![];
+            for (status, last) in [
+                ("200 OK", Some("https://example.org/b")),
+                ("200 OK", Some("https://www.example.org/b")),
+                ("403 Forbidden", Some("https://example.org/a")),
+                ("502 Bad Gateway", None),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut data = vec![];
+                let mut chunk = [0; 4096];
+                while !data.ends_with(b"}") {
+                    let n = stream.read(&mut chunk).unwrap();
+                    data.extend_from_slice(&chunk[..n]);
+                }
+                let last = last.map_or(String::new(), |url| format!("x-glitch-url: {url}\r\n"));
+                write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nserver: cloudflare\r\nx-glitch-route: 64\r\n{last}\
+                     content-length: 2\r\nconnection: close\r\n\r\nok"
+                )
+                .unwrap();
+                seen.push(String::from_utf8(data).unwrap());
+            }
+            seen
+        });
+        let req = json!({"baseUrl":"https://example.org","managedSni":true,
+            "webview":[port,"key"],"userAgent":"Browser/1",
+            "cookies":[["example.org","cf_clearance=secret"]]});
+        let web = PublicWeb::for_request(&req);
+        let url = link("https://example.org/a");
+        let headers = Headers::from([("X-Extra".into(), "1".into())]);
+        let out = web.outgoing(&url, &headers, 0, true, false).unwrap();
+        assert!(out.clearance);
+        let form = Some(("application/x-www-form-urlencoded", "q=a"));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut results = vec![];
+        for _ in 0..4 {
+            let mut report = Relay::default();
+            let answer = runtime.block_on(web.relay(&url, &out, form, true, &mut report));
+            assert_eq!((report.webview, report.extension), (6, 4));
+            results.push((
+                answer.map(|(last, res)| (last.to_string(), challenged(&last, &res))),
+                report.outcome,
+            ));
+        }
+        assert_eq!(
+            results,
+            [
+                (Some(("https://example.org/b".into(), false)), 1),
+                (None, 2),
+                (Some(("https://example.org/a".into(), true)), 1),
+                (None, 2),
+            ]
+        );
+        let seen = server.join().unwrap();
+        assert!(seen[0].contains("x-glitch-key: key") && !seen[0].contains("secret"));
+        let body: Value = serde_json::from_str(seen[0].split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(
+            body,
+            json!({"url":"https://example.org/a","follow":true,"body":"q=a",
+                "headers":{"X-Extra":"1","content-type":"application/x-www-form-urlencoded"}})
+        );
+        let req = json!({"baseUrl":"https://example.org"});
+        let alone = PublicWeb::for_request(&req);
+        let mut report = Relay::default();
+        assert!(runtime
+            .block_on(alone.relay(&url, &out, None, true, &mut report))
+            .is_none());
+        assert_eq!(report.outcome, 0);
+    }
+
+    #[test]
+    fn jellyfin_headers_accept_only_required_authentication_grammar() {
+        assert!(jellyfin_auth_header("authorization", "MediaBrowser Client=\"Fixture\", Device=\"Offline\", DeviceId=\"Fixture452\", Version=\"1\""));
+        assert!(jellyfin_auth_header("x-emby-token", "synthetic452"));
+        for (name, value) in [
+            ("cookie", "a=b"),
+            ("authorization", "Bearer fixture"),
+            ("authorization", "MediaBrowser Other=\"fixture\""),
+            ("authorization", "MediaBrowser Token=\"a\", Token=\"b\""),
+            ("x-emby-token", "a\r\nb"),
+            ("x-emby-token", ""),
+        ] {
+            assert!(!jellyfin_auth_header(name, value));
+        }
+    }
+
+    #[test]
+    fn ajax_only_allows_a_fixed_marker_on_same_origin_get() {
+        let req = json!({"baseUrl":"https://example.org","method":"getPopularAnime"});
+        let web = PublicWeb::for_request(&req);
+        let check = |s: &str, val: &str, post: bool| {
+            web.allow_ajax(&url::Url::parse(s).unwrap(), val, post)
+        };
+        let url = "https://example.org/list";
+        let marker = "XMLHttpRequest";
+        assert!(check(url, marker, false));
+        assert!(!check(url, marker, true));
+        assert!(!check(url, "other", false));
+        for s in [
+            "https://other.org",
+            "http://example.org",
+            "https://child.example.org",
+            "https://x@example.org",
+        ] {
+            assert!(!check(s, marker, false));
+        }
+    }
+
+    #[test]
+    fn preferences_follow_relocated_containers_but_keep_sources_separate() {
+        let path = |root: &str, id: &str| {
+            local_preferences(&json!({"digest":"abc","sourceId":id,"supportDirectory":root}))
+                .unwrap()
+                .unwrap()
+        };
+        let here = std::env::temp_dir();
+        let a = path(here.to_str().unwrap(), "1");
+        let b = path(here.join("new").to_str().unwrap(), "1");
+        assert_eq!(a.file_name(), b.file_name());
+        assert_ne!(a, b);
+        assert_ne!(a.file_name(), path(here.to_str().unwrap(), "2").file_name());
+    }
+
+    #[test]
+    fn forms_go_only_to_the_source_origin() {
+        let req = json!({"baseUrl":"https://example.org", "method":"getChapterList"});
+        let named = named_hosts(["https://api.partner.net/"].into_iter());
+        let mut web = PublicWeb::for_request(&req);
+        web.named = Some(&named);
+        web.base_url("https://moved.example.net");
+        let cancel = AtomicBool::new(true);
+        let deny = |target: &str, body: &str| {
+            web.post_form(&link(target), &Headers::new(), body, &cancel)
+                .err()
+                .unwrap()
+                .to_string()
+        };
+        for target in [
+            "https://example.org/wp-admin/admin-ajax.php",
+            "https://example.org/index.php?do=search",
+            "https://moved.example.net/search",
+        ] {
+            assert_eq!(deny(target, "action=list&vars[paged]=1"), "cancelled");
+        }
+        for target in [
+            "https://cdn.example.org/search",
+            "https://api.partner.net/search",
+            "https://other.test/search",
+            "http://example.org/search",
+            "https://127.0.0.1/search",
+        ] {
+            assert_ne!(deny(target, "q=abc"), "cancelled", "{target}");
+        }
+        assert_eq!(deny("https://example.org/ajax/chapters/", ""), "cancelled");
+        assert_ne!(
+            deny("https://example.org/search", &"q=".repeat(4097)),
+            "cancelled"
+        );
+        let media = json!({"method":"getVideoList","episodeData":{"url":"https://example.org/a"}});
+        assert_eq!(
+            PublicWeb::for_request(&media)
+                .post_form(
+                    &link("https://example.org/a"),
+                    &Headers::new(),
+                    "q=a",
+                    &cancel
+                )
+                .err()
+                .unwrap()
+                .to_string(),
+            "Mihon form denied"
+        );
+    }
+
+    #[test]
+    fn tracks_are_limited_to_the_source() {
+        let req = json!({"baseUrl":"https://example.org"});
+        let web = PublicWeb::for_request(&req);
+        let mut result = json!([{
+            "subtitleTracks":[{"url":"https://sub.example.org/en.vtt","lang":"en"},
+                {"url":"file:///tmp/sub.vtt"},{"url":"https://127.0.0.1/sub.vtt"}],
+            "audioTracks":[{"url":"https://example.org.invalid/audio"},{"url":"http://example.org/audio"}]
+        }]);
+        web.filter_tracks(&mut result);
+        assert_eq!(
+            result[0]["subtitleTracks"],
+            json!([{"url":"https://sub.example.org/en.vtt","lang":"en"}])
+        );
+        assert_eq!(result[0]["audioTracks"], json!([]));
+    }
+
+    #[test]
+    fn keeps_guest_requests_on_the_source_domain() {
+        let req = json!({"baseUrl":"https://example.org/catalogue"});
+        let web = PublicWeb::for_request(&req);
+        assert!(web
+            .authorize(&url::Url::parse("https://example.org/list").unwrap())
+            .is_ok());
+        assert!(web
+            .authorize(&url::Url::parse("https://api.example.org/").unwrap())
+            .is_ok());
+        for target in [
+            "https://notexample.org/",
+            "https://api.example.org.attacker.invalid/",
+            "http://example.org/",
+            "https://example.org:4433/",
+            "https://example.org.invalid",
+            "https://a@example.org/",
+            "https://127.0.0.1",
+            "https://[::1]",
+            "https://reader.local/",
+        ] {
+            assert!(
+                web.authorize(&url::Url::parse(target).unwrap()).is_err(),
+                "{target}"
+            );
+        }
+        for ip in [
+            "0.0.0.0",
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.17.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "192.0.2.1",
+            "2001:db8::1",
+            "::ffff:127.0.0.1",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+            "ff05::1",
+            "64:ff9b::1",
+            "2002::1",
+        ] {
+            assert!(!public_address(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["1.1.1.1", "2606:4700:4700::1111"] {
+            assert!(public_address(ip.parse().unwrap()));
+        }
+    }
+    #[test]
+    fn dns_requires_every_destination_to_be_public() {
+        let public = [
+            "1.1.1.1:443",
+            "[::ffff:1.1.1.1]:443",
+            "[64:ff9b::101:101]:443",
+        ]
+        .map(|s| s.parse().unwrap());
+        assert!(check_destinations(&public).is_ok());
+        assert!(check_destinations(&[])
+            .unwrap_err()
+            .to_string()
+            .contains("empty"));
+        for blocked in [
+            "[::1]:443",
+            "[::1.1.1.1]:443",
+            "[::ffff:10.0.0.1]:443",
+            "[64:ff9b::127.0.0.1]:443",
+            "[64:ff9b::169.254.169.254]:443",
+            "[64:ff9b::192.168.0.1]:443",
+            "[64:ff9b::100.64.0.1]:443",
+            "[64:ff9b:1::101:101]:443",
+            "[fd00::101:101]:443",
+        ] {
+            let addr = blocked.parse().unwrap();
+            assert_eq!(
+                check_destinations(&[addr]).unwrap_err().to_string(),
+                "nonpublic Mihon destination"
+            );
+            for mixed in [[public[1], addr], [addr, public[2]]] {
+                assert_eq!(
+                    check_destinations(&mixed).unwrap_err().to_string(),
+                    "mixed Mihon DNS response"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn media_without_a_catalogue_can_only_inspect_the_supplied_resource() {
+        let mut req =
+            json!({"method":"getVideoList","episodeData":{"url":"https://example.org/clip.mp4"}});
+        let web = PublicWeb::for_request(&req);
+        let view = url::Url::parse("https://example.org/clip.mp4?a=view").unwrap();
+        assert!(web.authorize(&view).is_ok());
+        assert!(web
+            .post_json(&view, &Headers::new(), "{}", &AtomicBool::new(false))
+            .is_err());
+        for other in [
+            "https://cdn.example.org/clip.mp4",
+            "https://example.org/other",
+            "http://example.org/clip.mp4",
+        ] {
+            assert!(web.authorize(&url::Url::parse(other).unwrap()).is_err());
+        }
+        req["method"] = json!("getPopularAnime");
+        assert!(PublicWeb::for_request(&req).authorize(&view).is_err());
+    }
+    #[test]
+    fn episode_metadata_is_read_only_and_bound_to_the_current_id() {
+        let req = json!({"method":"getEpisodeList","animeData":{"url":"42"}});
+        let web = PublicWeb::for_request(&req);
+        let endpoint = "https://api.tenrai.org/v1/anime/42/episodes?page=1";
+        let url = url::Url::parse(endpoint).unwrap();
+        assert!(web.episode_metadata(&url));
+        assert!(web
+            .post_json(&url, &Headers::new(), "{}", &AtomicBool::new(false))
+            .is_err());
+        for wrong in [
+            endpoint.replace("42", "43"),
+            endpoint.replace("https", "http"),
+            endpoint.replace(".org", ".org.evil.test"),
+            endpoint.replace("/episodes", "/account"),
+            format!("{endpoint}&extra=1"),
+            endpoint.replace("api.", "user@api."),
+        ] {
+            assert!(!web.episode_metadata(&url::Url::parse(&wrong).unwrap()));
+        }
+        assert!(!PublicWeb::for_request(
+            &json!({"method":"getDetailsAnime","animeData":{"url":"42"}})
+        )
+        .episode_metadata(&url));
+    }
+
+    #[test]
+    fn redirects_are_revalidated_and_never_request_plaintext() {
+        let req = json!({"baseUrl":"https://example.org"});
+        let web = PublicWeb::for_request(&req);
+        let url = url::Url::parse("https://example.org/archive").unwrap();
+        assert_eq!(
+            web.redirect(&url, "http://example.org/start", false)
+                .unwrap()
+                .as_str(),
+            "https://example.org/start"
+        );
+        for bad in [
+            "http://cdn.example.org/start",
+            "http://other.test",
+            "http://example.org:8080",
+            "http://x@example.org",
+            "https://other.test",
+        ] {
+            assert!(web.redirect(&url, bad, false).is_err());
+        }
+    }
+}

@@ -14,6 +14,7 @@ import 'package:mangayomi/providers/l10n_providers.dart';
 import 'package:mangayomi/services/secure_storage.dart';
 import 'package:mangayomi/utils/error_toast.dart';
 
+import 'e2ee_cookies_glitch.dart';
 import 'e2ee_devices_glitch.dart';
 
 part 'e2ee_vault_glitch.dart';
@@ -125,6 +126,26 @@ class E2eeSecretsGlitch {
   static Future<void> forget(String setting) => _run(() async {
     await E2eeVaultGlitch.forget(setting);
   });
+
+  static Future<void> clearCookies(
+    String host,
+    Future<void> Function() delete,
+  ) async {
+    E2eeCookiesGlitch.cleared.add(host);
+    final webview = E2eeCookiesGlitch.clearWebview(host);
+    await delete();
+    unawaited(webview);
+    unawaited(
+      _run(E2eeVaultGlitch.clearCookies)
+          .then((_) => refresh())
+          .catchError(
+            (Object _) => recordError(
+              'e2ee_cookies_clear_failed',
+              source: 'live_sync e2ee',
+            ),
+          ),
+    );
+  }
 
   static Future<void> disable({String? scope}) => _run(() async {
     if (scope != null && scope != E2eeVaultGlitch._bound) {

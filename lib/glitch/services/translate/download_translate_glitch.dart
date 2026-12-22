@@ -478,6 +478,7 @@ class DownloadTranslateGlitch {
     NovelTranslationRuntimeGlitch? runtime,
     this.local = true,
     this.pauseFloor = const Duration(minutes: 5),
+    this.debounce = const Duration(seconds: 3),
   }) : _runtime = runtime ?? NovelTranslationRuntimeGlitch();
 
   final Ref ref;
@@ -485,6 +486,7 @@ class DownloadTranslateGlitch {
   final _registered = <int>{};
   int _revision = 0;
   final Duration pauseFloor;
+  final Duration debounce;
   DateTime? _pausedUntil;
   final _done = <int>{};
   final _assistantIds = <int>{};
@@ -612,7 +614,7 @@ class DownloadTranslateGlitch {
   void _wake() {
     if (_disposed) return;
     _dirty = true;
-    _debounce ??= Timer(const Duration(seconds: 3), () {
+    _debounce ??= Timer(debounce, () {
       _debounce = null;
       if (!_running && !_disposed) unawaited(_drain());
     });

@@ -523,8 +523,7 @@ void main() {
   for (final compatible in [false, true]) {
     for (final summary in [false, if (!compatible) true]) {
       for (final (destination, changed) in [
-        (1, false),
-        (6, false),
+        if (!compatible && !summary) ...[(1, false), (6, false)],
         (6, true),
       ]) {
         testWidgets(

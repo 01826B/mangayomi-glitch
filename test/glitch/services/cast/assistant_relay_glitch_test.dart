@@ -24,7 +24,7 @@ void main() {
     CastAssistantGlitch.store.file = () async =>
         File('${directory.path}/glitch_cast_assistant')
           ..writeAsStringSync('true');
-    CastAssistantGlitch.store.current = true;
+    await CastAssistantGlitch.store.reload();
     RemoteUpscaleConfigStoreGlitch.fileProvider = () async =>
         File('${directory.path}/assistant.json')..writeAsStringSync(
           jsonEncode({

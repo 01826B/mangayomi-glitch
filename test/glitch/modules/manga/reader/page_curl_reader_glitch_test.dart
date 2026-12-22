@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/modules/reader_common/engine/reader_page_controller.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/spread_status_glitch.dart';
 import 'package:mangayomi/glitch/modules/reader_common/page_curl_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
 import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
@@ -224,6 +225,29 @@ void main() {
       expect(find.byType(PageCurlItemGlitch), findsWidgets);
 
       final rtl = mode == ReaderMode.rtl;
+      List<int?> shown() => [
+        for (final page
+            in tester
+                .widget<SpreadStatusGlitch>(find.byType(SpreadStatusGlitch))
+                .pages)
+          page.index,
+      ];
+      expect(
+        shown(),
+        spread
+            ? rtl
+                  ? [1, 0]
+                  : [0, 1]
+            : [0],
+      );
+      expect(find.byType(MangaUpscaleGlitch), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(SpreadStatusScopeGlitch),
+          matching: find.byType(MangaUpscaleGlitch),
+        ),
+        findsNWidgets(find.byType(MangaUpscaleGlitch).evaluate().length),
+      );
       final gesture = await tester.startGesture(
         Offset(rtl ? 30 : size.width - 30, size.height - 80),
       );
@@ -249,6 +273,14 @@ void main() {
       expect(controller.page, 1);
       expect(curl.pair, isNull);
       expect(curl.images, isEmpty);
+      expect(
+        shown(),
+        spread
+            ? rtl
+                  ? [3, 2]
+                  : [2, 3]
+            : [1],
+      );
 
       final dynamic state = tester.state(find.byType(MangaChapterPageGallery));
       state.handlePageNavigation(forward: true);

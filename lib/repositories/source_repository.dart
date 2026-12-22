@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/eval/mihon/jellyfin_origin_glitch.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:isar_community/isar.dart';
@@ -163,10 +164,11 @@ class SourceRepository {
 
   // Stamps updatedAt for callers that just want to persist a mutated Source
   // they already hold, without setting the timestamp themselves.
-  Future<void> save(Source source) => dbWriteQueue.run(() {
+  Future<void> save(Source source, {bool Function()? allowedGlitch}) => dbWriteQueue.run(() { // GLITCH
+    if (allowedGlitch?.call() == false) return;
     isar.writeTxnSync(() {
       source.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      isar.sources.putSync(source);
+      isar.sources.putSync(preserveJellyfinApprovalGlitch(source)); // GLITCH
     });
   });
 
@@ -179,7 +181,7 @@ class SourceRepository {
   // Sync primitive below is for callers already inside a write transaction
   // opened by another repository's transaction()/writeTransaction() (e.g.
   // restoreRepository) — it doesn't queue on its own.
-  void putAllSync(List<Source> sources) => isar.sources.putAllSync(sources);
+  void putAllSync(List<Source> sources) => isar.sources.putAllSync(sources.map(preserveJellyfinApprovalGlitch).toList()); // GLITCH
 
   void clearSync() => isar.sources.clearSync();
 
@@ -203,7 +205,7 @@ class SourceRepository {
       );
 
   Future<void> putAll(List<Source> sources) => dbWriteQueue.run(
-    () => isar.writeTxnSync(() => isar.sources.putAllSync(sources)),
+    () => isar.writeTxnSync(() => putAllSync(sources)), // GLITCH
   );
 
   Future<void> deleteAll(List<int> ids) =>

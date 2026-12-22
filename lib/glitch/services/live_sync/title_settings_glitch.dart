@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
+import 'package:mangayomi/glitch/eval/mihon/source_glitch.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
@@ -94,7 +95,7 @@ Map<int, List<Map<String, dynamic>>> titleSettingIdentitiesGlitch(
         'source_key': jsonEncode([
           source.sourceCodeLanguage.name,
           repoIdentityGlitch(source.repo?.jsonUrl) ?? 'builtin',
-          '${source.id}',
+          '${catalogIdGlitch(source)}',
           source.lang ?? manga.lang ?? '',
         ]),
         'url': normalizeLiveSyncURLGlitch(
@@ -102,6 +103,10 @@ Map<int, List<Map<String, dynamic>>> titleSettingIdentitiesGlitch(
           lenient: journal.lenientIdentities,
         ),
       };
+      if (LiveSyncCodecGlitch(journal)
+          .mediaTaken('work/$id', manga.itemType.index, () => local)) {
+        continue;
+      }
       final saved = journal.getSync('remote', 'work/$id');
       final state = saved == null
           ? <String, dynamic>{}

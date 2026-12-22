@@ -87,8 +87,6 @@ void main() {
     } else if (!sheet) {
       shadow = max(shadow, SHADOW * (1.0 - smoothstep(0.0, edge, sheetDistance(p))) * height);
     }
-    vec2 under = vec2(uSpread > 0.5 ? uSpine + abs(p.x - uSpine) : p.x, p.y);
-    if (!sheet && sheetDistance(under) > 0.0) shadow = 0.0;
     light *= 1.0 - uLift * shadow;
   }
   vec3 lit = (c.rgb + uBackground * (1.0 - c.a)) * light;

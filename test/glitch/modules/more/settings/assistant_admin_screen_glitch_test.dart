@@ -82,6 +82,7 @@ class _Fake {
   };
   String remoteError = '';
   String? failNext;
+  int restartPolls = 0;
   late HttpServer server;
 
   Map<String, dynamic> get wireguard => failNext == null && remoteError.isEmpty
@@ -108,6 +109,12 @@ class _Fake {
       var status = 200;
       Map<String, dynamic> reply = {};
       if (path == '/api/state') {
+        if (restartPolls > 0) {
+          restartPolls--;
+          request.response.statusCode = 503;
+          await request.response.close();
+          return;
+        }
         reply = {
           ...state,
           'settings': settings,
@@ -128,6 +135,15 @@ class _Fake {
         remoteError = failNext ?? '';
         failNext = null;
         if (path == '/api/settings') settings.addAll(body);
+        if (path == '/api/tools/delete') {
+          reply = {'restart': true};
+          restartPolls = 2;
+          if (remoteError.isEmpty) {
+            (state['tools'] as List).removeWhere(
+              (tool) => tool['name'] == body['name'],
+            );
+          }
+        }
         if (path == '/api/wireguard/peer/delete') {
           peers.removeWhere((peer) => peer['address'] == body['address']);
         }
@@ -168,7 +184,7 @@ class _Fake {
   }
 
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 80; i++) {
+    for (var i = 0; i < 200; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
@@ -198,6 +214,46 @@ String? _subtitle(WidgetTester tester, String key) => tester
     .subtitle;
 
 void main() {
+  testWidgets('model deletion requires confirmation and sends only once', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    fake.state['tools'] = [
+      {'name': 'test-model', 'installed': true, 'removable': true},
+      {'name': 'legacy', 'installed': true},
+      {'name': 'selected', 'removable': true, 'removeBlocked': 'In use'},
+    ];
+    await fake.open(tester);
+    final buttons = find.byTooltip('Delete model');
+    expect(buttons, findsNWidgets(2));
+    expect(
+      tester
+          .widget<IconButton>(
+            find.ancestor(of: buttons.last, matching: find.byType(IconButton)),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('In use'), findsOneWidget);
+    await tester.tap(buttons.first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('permanently deleted'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(fake.calls, isEmpty);
+    await tester.tap(buttons.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await fake.settle(tester);
+    expect(fake.calls, [
+      [
+        '/api/tools/delete',
+        {'name': 'test-model', 'confirm': true},
+      ],
+    ]);
+    await fake.close(tester);
+  });
+
   testWidgets('WireGuard settings save, validate and show status and peers', (
     tester,
   ) async {

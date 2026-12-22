@@ -1,7 +1,6 @@
 import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http_interceptor/http_interceptor.dart';
@@ -12,55 +11,11 @@ import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/services/fetch_item_sources.dart';
 import 'package:mangayomi/services/http/m_client.dart';
 import 'package:mangayomi/services/extension_store_service.dart';
-import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mangayomi/utils/error_toast.dart';
 part 'browse_state_provider.g.dart';
 
-@riverpod
-class AndroidProxyServerState extends _$AndroidProxyServerState {
-  @override
-  String build() {
-    String proxyServer =
-        settingsRepository.currentOrNull?.androidProxyServer ??
-        "http://127.0.0.1:8080";
-    if (!proxyServer.startsWith("http")) {
-      proxyServer = "http://$proxyServer";
-    }
-    final parts = proxyServer.replaceAll("://", ":").split(":");
-    if (parts.length >= 2 &&
-        (proxyServer.contains("localhost") ||
-            RegExp(r'^((25[0-5]|(2[0-4]|1[0-9]|[1-9]|)[0-9])(\.(?!$)|$)){4}$')
-                .hasMatch(parts[1])) &&
-        proxyServer.split(":").length < 3) {
-      proxyServer = "$proxyServer:8080";
-    }
-    return proxyServer;
-  }
-
-  void set(String value) {
-    state = value;
-    settingsRepository.update((s) => s.androidProxyServer = value);
-  }
-}
-
-@riverpod
-class AutoStartExtensionServerOnLaunchState
-    extends _$AutoStartExtensionServerOnLaunchState {
-  @override
-  bool build() {
-    return settingsRepository.currentOrNull?.autoStartExtensionServerOnLaunch ??
-        false;
-  }
-
-  void set(bool value) {
-    state = value;
-    settingsRepository.update(
-      (s) => s.autoStartExtensionServerOnLaunch = value,
-    );
-  }
-}
-
+// GLITCH
 final developerModeStateProvider = NotifierProvider<DeveloperModeState, bool>(
   DeveloperModeState.new,
 );
@@ -318,21 +273,3 @@ bool _checkValidUrl(Response res) {
   }
   return false;
 }
-
-final isExtensionServerInstalledStreamProvider = StreamProvider<bool>((
-  ref,
-) async* {
-  if (!isDesktop) {
-    yield true;
-    return;
-  }
-  await for (final settings in settingsRepository.watch()) {
-    final jrePath = settings.jrePath ?? '';
-    final serverPath = settings.extensionServerPath ?? '';
-    if (jrePath.isEmpty || serverPath.isEmpty) {
-      yield false;
-    } else {
-      yield File(jrePath).existsSync() && File(serverPath).existsSync();
-    }
-  }
-});

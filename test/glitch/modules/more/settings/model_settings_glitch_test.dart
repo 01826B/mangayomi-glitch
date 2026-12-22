@@ -96,30 +96,30 @@ void main() {
     });
   }
 
-  testWidgets('uninstalled saved selection is explained but cannot be picked', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          mangaUpscaleProviderGlitch.overrideWith(_Stored.new),
-          installedUpscaleModelsProviderGlitch.overrideWith((ref) async => {1}),
-        ],
-        child: const MaterialApp(
-          home: Scaffold(body: MangaUpscaleTileGlitch()),
+  testWidgets(
+    'uninstalled saved selection shows its state but cannot be picked',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mangaUpscaleProviderGlitch.overrideWith(_Stored.new),
+            installedUpscaleModelsProviderGlitch.overrideWith(
+              (ref) async => {1},
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: MangaUpscaleTileGlitch()),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Download this model on this device'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Manga upscale'));
-    await tester.pumpAndSettle();
-    expect(find.text('waifu2x'), findsOneWidget);
-    expect(find.text('Real-CUGAN'), findsNothing);
-    expect(find.text('JaNai (SPAN)'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Not downloaded'), findsOneWidget);
+      await tester.tap(find.text('Manga upscale'));
+      await tester.pumpAndSettle();
+      expect(find.text('waifu2x'), findsOneWidget);
+      expect(find.text('Real-CUGAN'), findsNothing);
+      expect(find.text('JaNai (SPAN)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

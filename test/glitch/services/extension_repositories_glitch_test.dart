@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -217,6 +218,37 @@ void main() {
       await sourceRepository.save(existing);
       await recordRepoSources(rows, origin, ItemType.manga);
       expect(sourceRepository.getById(existing.id!)!.itemType, ItemType.anime);
+    },
+  );
+
+  test(
+    'anime protobuf keeps field 9 source ids and ignores the field 8 flag',
+    () async {
+      final item = ExtensionStoreItem(
+        name: 'Test',
+        packageName: 'eu.kanade.tachiyomi.animeextension.all.demo',
+      );
+      item.unknownFields.mergeVarintField(8, Int64.ONE);
+      for (final id in ['8925551562887732093', '7946973714091475038']) {
+        item.unknownFields.mergeLengthDelimitedField(
+          9,
+          ExtensionStoreSource(
+            id: Int64.parseInt(id),
+            name: 'Test $id',
+            language: 'all',
+          ).writeToBuffer(),
+        );
+      }
+      final proto = NetworkExtensionStore(
+        name: 'Repo',
+        extensionList: ExtensionStoreExtensionList(extensions: [item]),
+      );
+      final rows = await parse(gzip.encode(proto.writeToBuffer()));
+      expect(rows.map((row) => row.additionalParams), [
+        'mihon-id:8925551562887732093',
+        'mihon-id:7946973714091475038',
+      ]);
+      expect(rows.map((row) => row.itemType), everyElement(ItemType.anime));
     },
   );
 

@@ -1,5 +1,6 @@
 import 'package:http/http.dart' as http;
 import 'package:http_interceptor/http_interceptor.dart';
+import 'package:mangayomi/glitch/eval/mihon/source_glitch.dart';
 import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/models/source.dart';
@@ -7,7 +8,7 @@ import 'package:mangayomi/repositories/source_repository.dart';
 import 'package:mangayomi/services/extension_store_service.dart';
 
 final _pending = <String, Future<ExtensionStoreFetchResult?>>{};
-final _installing = <int, Future<void>>{};
+final _installing = <int, (String, Future<void>)>{};
 
 Future<ExtensionStoreFetchResult?> readCatalogGlitch(
   String url,
@@ -20,14 +21,20 @@ Future<ExtensionStoreFetchResult?> readCatalogGlitch(
 );
 
 Future<void> installOnceGlitch(Source source, Future<void> Function() install) {
-  final id = source.id;
+  final id = catalogIdGlitch(source);
   if (id == null) throw StateError('Missing extension ID');
-  return _installing.putIfAbsent(
-    id,
-    () => install().whenComplete(() {
-      _installing.remove(id);
-    }),
-  );
+  final type = source.itemType.name;
+  final running = _installing[id];
+  if (running != null) {
+    if (running.$1 == type) return running.$2;
+    return running.$2.then(
+      (_) => installOnceGlitch(source, install),
+      onError: (Object _) => installOnceGlitch(source, install),
+    );
+  }
+  final job = install().whenComplete(() => _installing.remove(id));
+  _installing[id] = (type, job);
+  return job;
 }
 
 Future<http.Response> downloadExtensionGlitch(
@@ -60,7 +67,8 @@ Future<bool> newListingGlitch(Source listing, Repo repo) async {
       existing.itemType != listing.itemType) {
     return true;
   }
-  if (existing.unclassifiedGlitch != listing.unclassifiedGlitch) {
+  if (recoverMihonIdGlitch(existing, listing) ||
+      existing.unclassifiedGlitch != listing.unclassifiedGlitch) {
     await sourceRepository.save(
       existing..unclassifiedGlitch = listing.unclassifiedGlitch,
     );

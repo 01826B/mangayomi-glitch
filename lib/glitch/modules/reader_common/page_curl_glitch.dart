@@ -5,65 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
-import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/src/subsampling_image_painter.dart';
 import 'package:shiori/shiori.dart';
-
-import 'package:mangayomi/glitch/modules/manga/reader/subsampling_scale_image_view/src/source_rect_image_glitch.dart';
-
-Rect curlMirrorRectGlitch(Rect rect, double width) =>
-    Rect.fromLTRB(width - rect.right, rect.top, width - rect.left, rect.bottom);
-
-Rect curlImageRectGlitch(
-  Size image,
-  Size view,
-  BoxFit? fit,
-  Alignment alignment,
-) => alignment.inscribe(
-  applyBoxFit(fit ?? BoxFit.scaleDown, image, view).destination,
-  Offset.zero & view,
-);
-
-List<Rect> curlImageBoundsGlitch(RenderBox root) {
-  final rects = <Rect>[];
-  void visit(RenderObject object) {
-    if (object is _RenderCurlOverlayGlitch) return;
-    Rect? rect;
-    if (object is RenderImage && object.image != null) {
-      rect = curlImageRectGlitch(
-        Size(
-          object.image!.width / object.scale,
-          object.image!.height / object.scale,
-        ),
-        object.size,
-        object.fit,
-        object.alignment.resolve(object.textDirection),
-      );
-    } else if (object is RenderSubsamplingImage) {
-      final rotated = object.rotation == 90 || object.rotation == 270;
-      rect =
-          object.vTranslate &
-          Size(
-            (rotated ? object.sHeight : object.sWidth) * object.scale,
-            (rotated ? object.sWidth : object.sHeight) * object.scale,
-          );
-    } else if (object is RenderCustomPaint &&
-        object.painter is SourceRectPainterGlitch) {
-      rect = Offset.zero & object.size;
-    }
-    if (rect != null && object is RenderBox) {
-      rect = MatrixUtils.transformRect(
-        object.getTransformTo(root),
-        rect.intersect(Offset.zero & object.size),
-      ).intersect(Offset.zero & root.size);
-      if (!rect.isEmpty) rects.add(rect);
-    } else {
-      object.visitChildren(visit);
-    }
-  }
-
-  root.visitChildren(visit);
-  return rects;
-}
 
 bool pageCurlOnGlitch(
   BuildContext context,
@@ -76,28 +18,8 @@ bool pageCurlOnGlitch(
     !ShioriMotion.reducedOf(context) &&
     (ref.watch(pageCurlProviderGlitch).asData?.value ?? false);
 
-Rect curlSheetRectGlitch(
-  Size size,
-  List<Rect> images,
-  bool spread,
-  bool mirror,
-) {
-  var bounds = Rect.zero;
-  for (var rect in images) {
-    if (mirror) rect = curlMirrorRectGlitch(rect, size.width);
-    if (spread && rect.left < size.width / 2) {
-      rect = rect.expandToInclude(curlMirrorRectGlitch(rect, size.width));
-    }
-    bounds = bounds.isEmpty ? rect : bounds.expandToInclude(rect);
-  }
-  if (bounds.isEmpty) bounds = Offset.zero & size;
-  return Rect.fromLTRB(
-    spread ? size.width / 2 : bounds.left,
-    bounds.top,
-    bounds.right,
-    bounds.bottom,
-  );
-}
+Rect curlSheetRectGlitch(Size size, bool spread) =>
+    Rect.fromLTRB(spread ? size.width / 2 : 0, 0, size.width, size.height);
 
 typedef CurlFoldGlitch = ({
   Offset point,
@@ -129,12 +51,11 @@ CurlFoldGlitch curlFoldGlitch(
   bool spread,
   double p,
   double tilt,
-  double pivotY, {
-  Rect? paper,
-}) {
-  paper ??= Offset.zero & size;
-  final spine = spread ? size.width / 2 : paper.left;
-  final sheet = paper.right - spine;
+  double pivotY,
+) {
+  final paper = curlSheetRectGlitch(size, spread);
+  final spine = paper.left;
+  final sheet = paper.width;
   pivotY = pivotY.clamp(paper.top, paper.bottom);
   final rise = math.min(1.0, p / PageCurlGlitch.rise);
   final fall = math.min(1.0, (1 - p) / PageCurlGlitch.fall);
@@ -317,7 +238,6 @@ class _PageCurlItemGlitchState extends State<PageCurlItemGlitch> {
   final _snapshot = SnapshotController();
   late final _painter = _PageCurlPainterGlitch(this);
   late PageCurlGlitch _curl;
-  List<Rect> _bounds = [];
 
   @override
   void initState() {
@@ -437,12 +357,6 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
     final index = state.widget.index;
     final spread = state.widget.spread;
     if (!identical(curl.images[index], image)) {
-      // Fall back to a full sheet only if neither snapshot has an image.
-      state._bounds = state.widget.paper != null
-          ? const []
-          : curlImageBoundsGlitch(
-              state.context.findRenderObject()! as RenderBox,
-            );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final pair = curl.pair;
         if (pair != null) curl._items[pair.$1 + 1]?._painter.changed();
@@ -487,16 +401,8 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
     final mirror = frame.mirror;
     final (tilt, pivot) = curl.tilt(size, spread, p);
     curl.composited = pair.$1;
-    final paperRect = curlSheetRectGlitch(
-      size,
-      [
-        ...curl._items[frame.sheet]!._bounds,
-        ...curl._items[frame.under]!._bounds,
-      ],
-      spread,
-      mirror,
-    );
-    final fold = curlFoldGlitch(size, spread, p, tilt, pivot, paper: paperRect);
+    final paperRect = curlSheetRectGlitch(size, spread);
+    final fold = curlFoldGlitch(size, spread, p, tilt, pivot);
     final background = state.widget.paper ?? state.context.shiori.color.ink0;
     final paper = state.widget.paper ?? ShioriNeutrals.light.ground;
     final shader = (curl.shader ??= program.fragmentShader())

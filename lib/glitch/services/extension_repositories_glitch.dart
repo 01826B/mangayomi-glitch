@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:mangayomi/models/manga.dart';
+import 'package:mangayomi/models/proto/mihon_extension_store.pb.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/models/source.dart';
 
@@ -124,6 +125,23 @@ void editRepositoriesGlitch(Settings s, List<Repo> before, List<Repo> after) {
     }
     setRepoListGlitch(s, type, distinctReposGlitch(rows));
   }
+}
+
+// Anime indexes can use field 8 for a flag and field 9 for sources.
+List<ExtensionStoreSource> catalogSourcesGlitch(ExtensionStoreItem item) {
+  if (item.sources.isNotEmpty ||
+      !item.packageName.startsWith('eu.kanade.tachiyomi.animeextension.')) {
+    return item.sources;
+  }
+  final rows = item.unknownFields.getField(9)?.lengthDelimited;
+  if (rows == null) return const [];
+  return rows
+      .map(ExtensionStoreSource.fromBuffer)
+      .where(
+        (row) =>
+            row.hasField(1) && row.name.isNotEmpty && row.language.isNotEmpty,
+      )
+      .toList();
 }
 
 bool knownMihonGlitch(String package) =>

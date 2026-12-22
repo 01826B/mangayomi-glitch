@@ -15,7 +15,7 @@ void watchHeadersGlitch(Ref ref, Source source) {
   ref.watch(sourceExitGlitchProvider);
 }
 
-Object headersKeyGlitch(Source source, String proxy) {
+Object headersKeyGlitch(Source source) {
   final properties = source.toMSource().toJson();
   final preferences = sourcePreferenceRepository.getAllForSource(source.id)
     ..sort((a, b) => (a.key ?? '').compareTo(b.key ?? ''));
@@ -30,7 +30,6 @@ Object headersKeyGlitch(Source source, String proxy) {
   } catch (_) {}
   return (
     source.sourceCode,
-    proxy,
     jsonEncode([
       exitForSourceGlitch(source),
       properties,

@@ -258,9 +258,10 @@ void main() {
         container.dispose();
         root.deleteSync(recursive: true);
       });
-      final later = liveSyncSettingKeysGlitch.difference(
-        liveSyncListFormatKeysGlitch,
-      );
+      final later = liveSyncSettingKeysGlitch.difference({
+        ...liveSyncListFormatKeysGlitch,
+        ...liveSyncOptInKeysGlitch,
+      });
       expect(await container.read(liveSyncSettingsProviderGlitch.future), {
         'sni_fragmentation',
         ...later,
@@ -276,6 +277,7 @@ void main() {
           'ignore_certificate_errors',
           'sni_fragmentation',
           ...later,
+          ...liveSyncOptInKeysGlitch,
         }).toList()..sort(),
       });
       expect(
@@ -301,7 +303,7 @@ void main() {
       });
       expect(
         await container.read(liveSyncSettingsProviderGlitch.future),
-        liveSyncSettingKeysGlitch,
+        liveSyncSettingKeysGlitch.difference(liveSyncOptInKeysGlitch),
       );
       final notifier = container.read(liveSyncSettingsProviderGlitch.notifier);
       await Future.wait([
@@ -318,6 +320,7 @@ void main() {
       );
       expect(jsonDecode(file.readAsStringSync()), {
         'disabled': ['reader_keys'],
+        'enabled': ['extension_cookies'],
       });
     },
   );
@@ -371,6 +374,8 @@ void main() {
     testWidgets('group switches handle server protocol $protocol', (
       tester,
     ) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1500));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final container = ProviderContainer(
         overrides: [
           liveSyncSettingsProviderGlitch.overrideWith(_MemorySelection.new),
@@ -513,6 +518,8 @@ void main() {
   testWidgets('a group switch is on only when every key is selected', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = ProviderContainer(
       overrides: [
         liveSyncSettingsProviderGlitch.overrideWith(_MemorySelection.new),
@@ -534,7 +541,24 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(ExpansionTile), findsNothing);
-    expect(find.byType(ShioriSwitchRow), findsNWidgets(8));
+    expect(
+      find.byType(ShioriSwitchRow),
+      findsNWidgets(liveSyncShareGroupsGlitch.length + 1),
+    );
+    await settings.select('installed_extensions', true);
+    await tester.pump();
+    bool checked(String id) => tester
+        .widget<ShioriSwitchRow>(find.byKey(ValueKey('live-sync-share-$id')))
+        .value;
+    expect(checked('extensions'), isTrue);
+    expect(checked('extension_preferences'), isFalse);
+    expect(checked('browse'), isFalse);
+    await settings.select('extension_preferences', true);
+    await settings.select('installed_extensions', false);
+    await tester.pump();
+    expect(checked('extensions'), isFalse);
+    expect(checked('extension_preferences'), isTrue);
+    expect(checked('browse'), isFalse);
     final reader = find.byKey(const ValueKey('live-sync-share-reader'));
     expect(tester.widget<ShioriSwitchRow>(reader).value, isFalse);
     for (final key
@@ -734,6 +758,8 @@ void main() {
   testWidgets('E2EE requires explicit confirmation after passkey or password', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     E2eeSecretsGlitch.reset();
     addTearDown(E2eeSecretsGlitch.reset);
     final directory = Directory.systemTemp.createTempSync('glitch-e2ee-ui');
@@ -784,6 +810,9 @@ void main() {
         tester.widget(find.byKey(ValueKey('live-sync-share-$id')));
     expect(row('ai_api').icon, Symbols.lock_rounded);
     expect(row('assistant').icon, Symbols.lock_rounded);
+    expect(row('extension_cookies').icon, Symbols.lock_rounded);
+    expect(row('extension_cookies').title, 'Extension cookies');
+    expect(row('extension_cookies').subtitle, isNull);
     expect(row('reader').icon, isNull);
     expect(find.byType(Divider), findsOneWidget);
     expect(tester.widget<ShioriSwitchRow>(e2ee).title, 'E2EE sync');

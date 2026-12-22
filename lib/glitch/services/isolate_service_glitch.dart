@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/eval/interface.dart';
 import 'package:mangayomi/eval/javascript/service.dart';
+import 'package:mangayomi/eval/model/m_manga.dart';
 
 bool glitchRunsInWorker(Source? source) {
   switch (source?.sourceCodeLanguage) {
@@ -28,6 +29,14 @@ BrowseMetadataGlitch glitchBrowseMetadata(ExtensionService service) => (
   supportsLatest: service.supportsLatest,
   headers: service.getHeaders(),
 );
+
+Future<MManga> glitchGetDetail(
+  ExtensionService service,
+  String url,
+  List<String>? known,
+) => known != null && service is JsExtensionService
+    ? service.getDetailGlitch(url, known)
+    : service.getDetail(url);
 
 void glitchResetService(ExtensionService service) {
   if (service is JsExtensionService) service.resetBetweenCallsGlitch();

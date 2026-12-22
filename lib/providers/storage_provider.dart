@@ -102,16 +102,7 @@ class StorageProvider {
     return await dir.exists() ? dir : null;
   }
 
-  Future<Directory> getExtensionServerDirectory() async {
-    final defaultDirectory = await getDefaultDirectory();
-    if (defaultDirectory == null) {
-      throw StateError('The app storage directory is unavailable');
-    }
-    String dbDir = path.join(defaultDirectory.path, 'extension_server');
-    await Directory(dbDir).create(recursive: true);
-    return Directory(dbDir);
-  }
-
+  // GLITCH
   Future<Directory?> getBtDirectory() async {
     final dbDir = await _btDirectoryPath();
     await createDirectorySafely(dbDir);

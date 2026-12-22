@@ -197,8 +197,8 @@ void main() {
       Object? keyFor(int id) => prepared.paginations.keys
           .where((key) => (key as (int?, String, Object)).$1 == id)
           .firstOrNull;
-      Future<void> until(bool Function() done) async {
-        for (var i = 0; i < 500 && !done(); i++) {
+      Future<void> until(bool Function() done, {int attempts = 500}) async {
+        for (var i = 0; i < attempts && !done(); i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 10)),
           );
@@ -288,6 +288,12 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       final dynamic middle = tester.state(find.byType(NovelWebView).last);
       await until(() => middle.scrolled);
+      expect(middle.scrolled, isTrue);
+      // Finish the replacement's history write before disposing its providers.
+      var saved = false;
+      dbWriteQueue.run(() {}).then((_) => saved = true);
+      await until(() => saved, attempts: 200);
+      expect(saved, isTrue);
       await tester.pumpWidget(const SizedBox());
       expect(fullscreenChanges, [false]);
       lease.close();
@@ -298,12 +304,7 @@ void main() {
           .run(() {})
           .then((_) => dbWriteQueue.run(() {}))
           .then((_) => drained = true);
-      for (var i = 0; i < 200 && !drained; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
+      await until(() => drained, attempts: 200);
       expect(drained, true);
       expect(tester.takeException(), isNull);
     },

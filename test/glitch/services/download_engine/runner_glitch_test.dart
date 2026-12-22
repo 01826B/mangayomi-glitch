@@ -111,10 +111,11 @@ void main() {
       ),
       novel: (chapter, run) => novelHold?.future ?? Future.value('<p>text</p>'),
       headers: (manga) => {
+        'User-agent': 'UA',
         'Referer': transport == null ? 'r' : 'r/${manga.sourceId}',
       },
       cookies: (_) => const {},
-      userAgent: () => 'UA',
+      userAgent: () => 'App browser',
       client: () => client,
       transports: [?transport, const DartDownloadTransportGlitch(workers: 2)],
       archive: () => archive,

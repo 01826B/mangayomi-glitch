@@ -119,7 +119,6 @@ class GlitchSectionGlitch {
         Builder(
           builder: (context) => ShioriSettingsGroup(
             title: context.koGlitch ? '만화' : 'Manga',
-            footer: context.koGlitch ? '번역은 작품 상세 메뉴의 번역 설정에서 작품별로 켭니다.' : 'Translation is turned on per series in Translation settings from the series menu.',
             children: [
               const PageTranslateTilesGlitch.manga(),
               if (deviceOcrPlatformGlitch) const OcrComputeUnitsTileGlitch(),

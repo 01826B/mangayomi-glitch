@@ -82,7 +82,7 @@ import 'package:mangayomi/modules/more/download_queue/download_queue_screen.dart
 import 'package:mangayomi/modules/more/more_screen.dart';
 import 'package:mangayomi/modules/more/settings/appearance/appearance_screen.dart';
 import 'package:mangayomi/modules/more/settings/browse/browse_screen.dart';
-import 'package:mangayomi/modules/more/settings/browse/extension_server_screen.dart';
+// GLITCH
 import 'package:mangayomi/modules/more/settings/general/general_screen.dart';
 import 'package:mangayomi/modules/more/settings/reader/novel_reader_screen.dart';
 import 'package:mangayomi/modules/more/settings/reader/reader_screen.dart';
@@ -327,10 +327,6 @@ class RouterNotifier extends ChangeNotifier {
     ),
     _genericRoute(name: "novelReaderMode", child: const NovelReaderScreen()),
     _genericRoute(name: "browseS", child: const BrowseSScreen()),
-    _genericRoute(
-      name: "extensionServer",
-      child: const ExtensionServerScreen(),
-    ),
     _genericRoute(name: "SourceRepositories", child: const SourceRepositories(itemType: ItemType.manga)), // GLITCH
     _genericRoute(name: "downloads", child: const DownloadsScreen()),
     _genericRoute(name: "dataAndStorage", child: const DataAndStorage()),

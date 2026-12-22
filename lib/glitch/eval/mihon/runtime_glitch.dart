@@ -1,0 +1,240 @@
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:crypto/crypto.dart';
+import 'package:ffi/ffi.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:mangayomi/glitch/services/http/cloudflare_headers_glitch.dart';
+import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart';
+import 'package:mangayomi/glitch/services/http/webview_fetch_glitch.dart';
+import 'package:mangayomi/glitch/services/live_sync/e2ee_cookies_glitch.dart';
+import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart';
+import 'package:mangayomi/models/settings.dart';
+import 'package:mangayomi/models/source.dart';
+import 'package:mangayomi/repositories/settings_repository.dart';
+import 'package:mangayomi/services/http/m_client.dart' show cfPort;
+
+import 'failure_glitch.dart';
+import 'jellyfin_origin_glitch.dart';
+import 'source_glitch.dart';
+
+typedef _Request = Pointer<Utf8> Function(Uint64, Pointer<Utf8>, Pointer<Utf8>);
+typedef _Invoke = Pointer<Utf8> Function(int, Pointer<Utf8>, Pointer<Utf8>);
+
+DynamicLibrary _library() {
+  if (Platform.isWindows) return DynamicLibrary.open('rust_lib_mangayomi.dll');
+  if (Platform.isAndroid || Platform.isLinux) {
+    return DynamicLibrary.open('librust_lib_mangayomi.so');
+  }
+  return DynamicLibrary.process();
+}
+
+final _lib = _library();
+final _begin = _lib.lookupFunction<Uint64 Function(), int Function()>(
+  'glitch_mihon_begin',
+);
+final _end = _lib.lookupFunction<Void Function(Uint64), void Function(int)>(
+  'glitch_mihon_end',
+);
+final _request = _lib.lookupFunction<_Request, _Invoke>('glitch_mihon_request');
+final _sameSite = _lib
+    .lookupFunction<
+      Bool Function(Pointer<Utf8>, Pointer<Utf8>),
+      bool Function(Pointer<Utf8>, Pointer<Utf8>)
+    >('glitch_same_site');
+final _free = _lib
+    .lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>(
+      'glitch_mihon_free',
+    );
+
+bool sameSiteGlitch(String a, String b) {
+  final (first, second) = (a.toNativeUtf8(), b.toNativeUtf8());
+  try {
+    return _sameSite(first, second);
+  } finally {
+    malloc.free(first);
+    malloc.free(second);
+  }
+}
+
+String mihonRootCertificatesGlitch() {
+  final roots = _lib
+      .lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>(
+        'glitch_mihon_roots',
+      )();
+  if (roots == nullptr) throw StateError('Missing Mihon TLS roots');
+  try {
+    return roots.toDartString();
+  } finally {
+    _free(roots);
+  }
+}
+
+dynamic _invoke(int token, String payload, String apk, String? method) {
+  final request = payload.toNativeUtf8();
+  Pointer<Utf8> data = nullptr;
+  try {
+    for (var i = 0; i < 2; i++) {
+      final ptr = _request(token, request, data);
+      if (ptr == nullptr) throw StateError('Mihon runtime failed');
+      try {
+        final response = jsonDecode(ptr.toDartString()) as Map;
+        if (response['load'] == true && i == 0) {
+          data = apk.toNativeUtf8();
+          continue;
+        }
+        if (response.containsKey('result')) {
+          return (response['result'], response['cookies']);
+        }
+        throw MihonFailureGlitch.fromRuntime(response['error'], method);
+      } finally {
+        _free(ptr);
+      }
+    }
+    throw StateError('Mihon session expired');
+  } finally {
+    malloc.free(request);
+    if (data != nullptr) malloc.free(data);
+  }
+}
+
+final _digests = Expando<(String, String)>();
+
+Future<(dynamic, dynamic)> _execute(
+  int token,
+  String payload,
+  String apk,
+  String? method,
+) => Isolate.run(
+  () => _invoke(token, payload, apk, method) as (dynamic, dynamic),
+);
+
+class MihonRuntimeGlitch {
+  final _tokens = <int>{};
+  Future<dynamic> call(Source source, Map<String, dynamic> body) async {
+    final apk = source.sourceCode;
+    if (apk == null || apk.isEmpty) throw StateError('Missing Mihon APK');
+    var digest = _digests[source];
+    if (digest == null || digest.$1 != apk) {
+      if (apk.length > 22369624) throw const FormatException('APK size limit');
+      final bytes = base64Decode(apk);
+      if (bytes.length < 4 ||
+          bytes[0] != 80 ||
+          bytes[1] != 75 ||
+          bytes[2] != 3 ||
+          bytes[3] != 4) {
+        throw const FormatException('Invalid Mihon APK');
+      }
+      digest = (apk, sha256.convert(bytes).toString());
+      _digests[source] = digest;
+    }
+    final savedTitle = body['method'] == 'getDetailsManga'
+        ? storedMihonTitleGlitch(source, body['mangaData']['url'] as String)
+        : null;
+    final approval = await jellyfinRequestApprovalGlitch(
+      source,
+      digest.$2,
+      body,
+    );
+    if (approval == null) await E2eeCookiesGlitch.fresh(source.baseUrl ?? '');
+    final settings = settingsRepository.currentOrNull;
+    await webviewAgentGlitch.load();
+    final payload = jsonEncode({
+      ...body,
+      if (savedTitle != null) 'allowPartialDetails': true,
+      'digest': digest.$2,
+      'supportDirectory': (await getApplicationSupportDirectory()).path,
+      'directNetwork': ExitRouteGlitch.current == null,
+      'managedSni': GlitchSniProxy.managedForRequest,
+      'sourceId': mihonIdGlitch(source),
+      'lang': source.lang,
+      'name': source.name,
+      'baseUrl': source.baseUrl,
+      'jellyfinApproval': approval,
+      if (approval == null) ...{
+        if (cfPort > 0) 'webview': [cfPort, webviewFetchKeyGlitch],
+        'cookies': [
+          for (final entry in settings?.cookiesList ?? const <MCookie>[])
+            if (entry.host != null && entry.cookie != null)
+              [entry.host, entry.cookie],
+        ],
+        'userAgent': pairedUserAgentGlitch(
+          'cf_clearance=',
+          settings?.userAgent,
+        ),
+      },
+    });
+    final token = _begin();
+    _tokens.add(token);
+    try {
+      final (result, cookies) = await _execute(
+        token,
+        payload,
+        apk,
+        body['method'] as String?,
+      ).timeout(const Duration(seconds: 40));
+      if (cookies is List && cookies.isNotEmpty) {
+        await settingsRepository.update(
+          (s) => s.cookiesList = mergeMihonCookiesGlitch(
+            s.cookiesList ?? const [],
+            cookies,
+          ),
+        );
+      }
+      if (savedTitle != null &&
+          result is Map &&
+          ((result['title'] as String?)?.trim().isEmpty ?? true)) {
+        result['title'] = savedTitle;
+      }
+      return result;
+    } finally {
+      if (_tokens.remove(token)) _end(token);
+    }
+  }
+
+  void dispose() {
+    for (final token in _tokens) {
+      _end(token);
+    }
+    _tokens.clear();
+  }
+}
+
+Future<T> mihonMetadataGlitch<T>(Source source, String method) async {
+  final result =
+      await MihonRuntimeGlitch().call(source, {'method': method}) as T;
+  if (result is List) {
+    if (method.startsWith('headers')) {
+      if (result.length.isOdd || result.any((value) => value is! String)) {
+        throw const FormatException('Invalid Mihon headers');
+      }
+    } else if (result.any((value) => value is! Map)) {
+      throw const FormatException('Invalid Mihon metadata');
+    }
+  }
+  return result;
+}
+
+List<MCookie> mergeMihonCookiesGlitch(List<MCookie> stored, List changed) => [
+  ...stored.where((old) => !changed.any((entry) => entry[0] == old.host)),
+  for (final entry in changed)
+    if (entry[1] != '')
+      MCookie(
+        host: entry[0] as String,
+        cookie: _keepClearance(
+          entry[1] as String,
+          stored.where((old) => old.host == entry[0]).firstOrNull?.cookie,
+        ),
+      ),
+];
+
+String _keepClearance(String next, String? stored) {
+  final passed = cookiePairsGlitch(stored)['cf_clearance'];
+  if (passed == null) return next;
+  return cookieHeaderGlitch({
+    ...cookiePairsGlitch(next),
+    'cf_clearance': passed,
+  });
+}

@@ -79,7 +79,7 @@ test:
     - dart run tool/prepare_test_database_glitch.dart "$CI_PROJECT_DIR/build/test-native/libisar.so"
     - clang++ -std=c++17 -shared -fPIC -DHAVE_LIBPNG lib/ffi/image_decoder.cpp -ldl -o build/test-native/libsubsampling_scale_image_view.so
     - export LD_LIBRARY_PATH="$CI_PROJECT_DIR/build/test-native${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    - flutter test --no-pub --concurrency=4
+    - flutter test --no-pub --concurrency=4 $(dart run tool/test_bundles_glitch.dart)
     - cd packages/shiori && flutter pub get && flutter test --no-pub && cd ../..
     - python3 tool/test_source_archive_glitch.py
     - python3 tool/test_feather_source_glitch.py
@@ -173,6 +173,7 @@ pages:
     - build-macos
     - build-ios
     - build-windows
+    - build-linux
   rules:
     - if: $CI_COMMIT_TAG
   script:
@@ -184,7 +185,7 @@ pages:
     - cp -R web/cast_glitch public/cast
     - mkdir -p public/livesync-server && cp livesync-server/.env livesync-server/compose.yaml public/livesync-server/
     - cp build/app/outputs/flutter-apk/mangayomi-glitch-*.apk public/
-    - cp mangayomi-glitch-*-macos.zip mangayomi-glitch-*-macos.dmg mangayomi-glitch-*-ios-unsigned.ipa mangayomi-glitch-*-windows-x64.zip public/
+    - cp mangayomi-glitch-*-macos.zip mangayomi-glitch-*-macos.dmg mangayomi-glitch-*-ios-unsigned.ipa mangayomi-glitch-*-windows-x64.zip mangayomi-glitch-*-linux-x86_64.AppImage public/
     - cp ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png public/icon.png
     - |
       REF="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
@@ -369,7 +370,7 @@ build-ios:
   script:
     - !reference [.release-ref, script]
     - !reference [.setup_mac, script]
-    - !reference [.setup_jdk_mac, script]
+    # GLITCH
     - DISPLAY_VERSION=$(sed -n 's/^version:[[:space:]]*\([0-9.]*\).*/\1/p' pubspec.yaml)
     - BUILD_NUMBER=$(sed -n 's/^version:[[:space:]]*[^+]*+\([0-9]*\).*/\1/p' pubspec.yaml)
     - !reference [.cargo-target-cache, script]
@@ -600,6 +601,42 @@ build-windows:
       - mangayomi-glitch-*-windows-x64.zip
     expire_in: 30 days
 
+build-linux:
+  extends: .release-rules
+  stage: build
+  image:
+    name: ubuntu:24.04
+    docker:
+      platform: linux/amd64
+  timeout: 3h
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+  cache:
+    - key: flutter-$FLUTTER_VERSION
+      paths:
+        - .flutter/
+    - key: linux-build
+      paths:
+        - .pub-cache/
+        - .cargo/
+        - .rustup/
+  script:
+    - !reference [.release-ref, script]
+    - apt-get update -qq && apt-get install -y -qq git curl xz-utils unzip ca-certificates python3 clang g++ cmake ninja-build pkg-config binutils file libgtk-3-dev liblzma-dev libpng-dev libwebkit2gtk-4.1-dev libmpv-dev libjpeg-dev libavif-dev libwebp-dev libsecret-1-dev libasound2-dev > /dev/null
+    - !reference [.setup_flutter, script]
+    - export PATH="$CARGO_HOME/bin:$PATH"
+    - |
+      if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
+        curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+      fi
+    - flutter build linux --release
+    - sh tool/package_linux_glitch.sh "mangayomi-glitch-$REF-linux-x86_64.AppImage"
+  artifacts:
+    name: "mangayomi-glitch-$CI_COMMIT_REF_SLUG-linux"
+    paths:
+      - mangayomi-glitch-*-linux-x86_64.AppImage
+    expire_in: 30 days
+
 windows-libmpv-smoke: # GLITCH
   stage: build
   tags: [windows]
@@ -660,6 +697,9 @@ publish-release:
           link_type: package
         - name: 'mangayomi-glitch-$CI_COMMIT_TAG-windows-x64.zip'
           url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-windows-x64.zip'
+          link_type: package
+        - name: 'mangayomi-glitch-$CI_COMMIT_TAG-linux-x86_64.AppImage'
+          url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-linux-x86_64.AppImage'
           link_type: package
         - name: 'mangayomi-glitch-$CI_COMMIT_TAG-source.zip'
           url: '$CI_PAGES_URL/mangayomi-glitch-$CI_COMMIT_TAG-source.zip'

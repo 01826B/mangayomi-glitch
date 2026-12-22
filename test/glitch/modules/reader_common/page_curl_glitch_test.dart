@@ -292,39 +292,66 @@ void main() {
     }
   });
 
-  testWidgets('a loading spread does not extend the curl into the margin', (
+  testWidgets('the turn is the page cell whatever the size of its image', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(_size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(PageCurlGlitch.load);
-    final image = await tester.runAsync(
-      () => createTestImage(width: 120, height: 240),
-    );
-    addTearDown(image!.dispose);
-    final controller = PageController();
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(
-      _reader(
-        controller,
-        spread: true,
-        reverse: true,
-        images: [image, image, null, null],
-      ),
-    );
-    controller.jumpTo(_size.width * 0.999);
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-    expect(PageCurlGlitch.of(controller).images.keys, containsAll([0, 1]));
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(const ValueKey('capture')),
-    );
-    final bytes = await tester.runAsync(() async {
-      final frame = await boundary.toImage();
-      final data = await frame.toByteData(format: ui.ImageByteFormat.rawRgba);
-      frame.dispose();
-      return data!;
-    });
-    expect(bytes!.getUint32((300 * 800 + 798) * 4), 0x000000ff);
+    Future<ui.Image> clear(int width, int height) async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(width, height);
+      picture.dispose();
+      return image;
+    }
+
+    final narrow = (await tester.runAsync(() => clear(120, 480)))!;
+    final wide = (await tester.runAsync(() => clear(480, 120)))!;
+    addTearDown(narrow.dispose);
+    addTearDown(wide.dispose);
+    for (final spread in [false, true]) {
+      for (final progress in [1.1, 1.4, 1.7, 0.9, 0.6, 0.3]) {
+        final frames = <Uint8List>[];
+        for (final images in [
+          [narrow, narrow],
+          [wide, wide],
+          [narrow, narrow, wide, wide],
+        ]) {
+          final controller = PageController(initialPage: 1);
+          await tester.pumpWidget(
+            _reader(
+              controller,
+              spread: spread,
+              images: images,
+              background: Colors.white,
+            ),
+          );
+          controller.jumpTo(progress * _size.width);
+          await tester.pump();
+          await tester.pump();
+          await tester.pump();
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(const ValueKey('capture')),
+          );
+          frames.add(
+            (await tester.runAsync(() async {
+              final frame = await boundary.toImage();
+              final data = await frame.toByteData();
+              frame.dispose();
+              return data!.buffer.asUint8List();
+            }))!,
+          );
+          await tester.pumpWidget(const SizedBox());
+          controller.dispose();
+        }
+        final reason = 'spread=$spread progress=$progress';
+        expect(frames[0].any((value) => value != 255), isTrue, reason: reason);
+        expect(frames[1], frames[0], reason: reason);
+        expect(frames[2], frames[0], reason: reason);
+      }
+    }
   });
 
   testWidgets('single sheet back stays light across reader backgrounds', (
@@ -622,40 +649,12 @@ void main() {
         final fold = curlFoldGlitch(_size, spread, p, 0.4, 560);
         expect(fold.sheet, spread ? 400 : 800);
         expect(fold.spine, spread ? 400 : 0);
+        expect(
+          curlSheetRectGlitch(_size, spread),
+          Rect.fromLTRB(fold.spine, 0, 800, 600),
+        );
       }
     }
-  });
-
-  test('paper excludes common margins without resizing either face', () {
-    const pages = [
-      Rect.fromLTRB(70, 20, 390, 580),
-      Rect.fromLTRB(410, 30, 720, 570),
-      Rect.fromLTRB(100, 40, 380, 560),
-      Rect.fromLTRB(420, 25, 700, 575),
-    ];
-    for (final mirror in [false, true]) {
-      final paper = curlSheetRectGlitch(_size, pages, true, mirror);
-      expect(paper, const Rect.fromLTRB(400, 20, 730, 580));
-      for (final p in [0.0, 0.25, 0.5, 0.75, 1.0]) {
-        final fold = curlFoldGlitch(_size, true, p, 0, 300, paper: paper);
-        expect(fold.sheet, 330);
-        expect(fold.spine, 400);
-      }
-    }
-    expect(curlSheetRectGlitch(_size, [], false, false), Offset.zero & _size);
-    expect(
-      curlSheetRectGlitch(_size, pages, false, false),
-      const Rect.fromLTRB(70, 20, 720, 580),
-    );
-    expect(
-      curlImageRectGlitch(
-        const Size(300, 600),
-        _size,
-        BoxFit.contain,
-        Alignment.center,
-      ),
-      const Rect.fromLTRB(250, 0, 550, 600),
-    );
   });
 
   test('previous turns lift the current sheet from the opposite edge', () {

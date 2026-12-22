@@ -1,5 +1,4 @@
 import 'package:mangayomi/glitch/utils/repository_labels_glitch.dart'; // GLITCH
-import 'dart:io';
 
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +9,7 @@ import 'package:mangayomi/eval/model/m_bridge.dart';
 import 'package:mangayomi/repositories/source_repository.dart';
 import 'package:mangayomi/modules/main_view/providers/tv_mode_provider.dart';
 import 'package:mangayomi/modules/more/settings/browse/providers/browse_state_provider.dart';
-import 'package:mangayomi/modules/browse/widgets/extension_server_warning_banner.dart';
+// GLITCH
 import 'package:mangayomi/providers/l10n_providers.dart';
 
 class BrowseSScreen extends ConsumerWidget {
@@ -53,18 +52,7 @@ class BrowseSScreen extends ConsumerWidget {
           ShioriSettingsGroup(
             title: l10n.extensions,
             children: [
-              const ExtensionServerWarningBanner(),
-              if (!Platform.isAndroid)
-                ShioriSettingRow(
-                  title: isMobile
-                      ? l10n.android_proxy_server
-                      : l10n.android_proxy_server_mihon,
-                  subtitle: isMobile
-                      ? l10n.m_extension_server_description
-                      : l10n.android_proxy_server_mihon_description,
-                  trailing: const Icon(Symbols.chevron_forward_rounded),
-                  onTap: () => context.push('/extensionServer'),
-                ),
+              // GLITCH
               // GLITCH
               ShioriSettingRow(
                 title: l10n.repositoriesGlitch,

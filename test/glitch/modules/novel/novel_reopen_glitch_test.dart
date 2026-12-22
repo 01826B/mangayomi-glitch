@@ -12,19 +12,18 @@ import 'package:mangayomi/glitch/services/live_sync/codec_glitch.dart';
 import 'package:mangayomi/modules/novel/widgets/novel_bottom_bar.dart';
 import 'package:mangayomi/modules/novel/widgets/novel_html_content.dart';
 
-import 'package:mangayomi/glitch/services/novel_defaults_glitch.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/apply_glitch.dart';
 import 'package:mangayomi/glitch/modules/novel/novel_chapter_boundary_glitch.dart';
-
-import 'dart:io';
 
 import 'package:mangayomi/src/rust/api/epub.dart';
 
 import 'package:mangayomi/services/get_html_content.dart';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'novel_reader_harness_glitch.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
@@ -38,7 +37,6 @@ import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _CountingController extends NovelReaderController {
   final history = <int>[];
@@ -55,123 +53,8 @@ class _CountingController extends NovelReaderController {
   }
 }
 
-class _Paths extends PathProviderPlatform {
-  _Paths(this.path);
-  final String path;
-  @override
-  Future<String?> getApplicationSupportPath() async => path;
-}
-
 void main() {
-  late Directory directory;
-  late Isar db;
-  late Chapter chapter;
-  late List<Chapter> chapters;
-  final calls = <String>[];
-  setUpAll(() async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    final previous = HttpOverrides.current;
-    HttpOverrides.global = null;
-    try {
-      await Isar.initializeIsarCore(download: true);
-    } finally {
-      HttpOverrides.global = previous;
-    }
-  });
-  setUp(() async {
-    calls.clear();
-    directory = Directory.systemTemp.createTempSync('novel-bars-');
-    db = await StorageProvider().initDB(directory.path);
-    app.isar = db;
-    final manga = Manga(
-      source: 'source',
-      author: '',
-      artist: '',
-      genre: [],
-      imageUrl: '',
-      lang: 'ko',
-      link: '/novel',
-      name: 'Novel',
-      status: Status.ongoing,
-      description: '',
-      sourceId: 1,
-      itemType: ItemType.novel,
-    );
-    db.writeTxnSync(() {
-      db.mangas.putSync(manga);
-      chapter = Chapter(
-        mangaId: manga.id,
-        name: 'Chapter',
-        url: '/novel/1',
-        lastPageRead: '0',
-      )..manga.value = manga;
-      db.chapters.putSync(chapter);
-      chapter.manga.saveSync();
-      chapters = [chapter];
-      chapter.name = "Chapter 1";
-      db.chapters.putSync(chapter);
-      for (var i = 2; i <= 4; i++) {
-        final next = Chapter(
-          mangaId: manga.id,
-          name: "Chapter $i",
-          url: "/novel/$i",
-          lastPageRead: "0",
-        )..manga.value = manga;
-        db.chapters.putSync(next);
-        next.manga.saveSync();
-        chapters.add(next);
-      }
-      manga.chapters.addAll(chapters);
-      manga.chapters.saveSync();
-
-      db.settings.putSync(
-        Settings(fullScreenReader: true, keepScreenOnReader: false)
-          ..personalReaderModeList = [
-            PersonalReaderMode()
-              ..mangaId = manga.id
-              ..readerMode = ReaderMode.ltr,
-          ]
-          ..sortChapterList = []
-          ..chapterFilterDownloadedList = []
-          ..chapterFilterUnreadList = []
-          ..chapterFilterBookmarkedList = []
-          ..filterScanlatorList = [],
-      );
-    });
-    final previousPaths = PathProviderPlatform.instance;
-    PathProviderPlatform.instance = _Paths(directory.path);
-    addTearDown(() => PathProviderPlatform.instance = previousPaths);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    for (final name in ['window_manager', 'flutter_tts']) {
-      messenger.setMockMethodCallHandler(
-        MethodChannel(name),
-        (_) async => false,
-      );
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(MethodChannel(name), null),
-      );
-    }
-    messenger.setMockMessageHandler(
-      'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
-      (_) async => const StandardMessageCodec().encodeMessage([null]),
-    );
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method.startsWith('SystemChrome.setEnabledSystemUI')) {
-        calls.add(call.method);
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
-  });
-  tearDown(() async {
-    NovelDefaultsGlitch.current = NovelDefaultsConfigGlitch.defaults;
-    await db.close(deleteFromDisk: true);
-    directory.deleteSync(recursive: true);
-  });
-
+  novelReaderHarnessGlitch(count: 4);
   testWidgets(
     'UI close and cold reopen preserve body and indicators in every mode',
     (tester) async {

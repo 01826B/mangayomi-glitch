@@ -39,6 +39,7 @@ class _Harness {
   final userAgents = <String?>{};
   final sent = <Map<String, dynamic>>[];
   bool allowConnection = true;
+  Duration? poll;
   bool liveData = false;
   String? upgrade;
   final pushHeaders = <String?>[];
@@ -243,6 +244,10 @@ class _Harness {
           ),
         ),
         liveSyncApiProviderGlitch.overrideWithValue(api),
+        if (poll != null)
+          liveSyncRuntimeProviderGlitch.overrideWith(
+            () => LiveSyncRuntimeGlitch(poll: poll!),
+          ),
       ],
     );
     addTearDown(() async {
@@ -314,7 +319,9 @@ void main() {
     final selection = Completer<File>();
     await h.start('legacy', selection: selection.future);
     expect(h.pushes, 0);
-    selection.complete(File('${h.directory.path}/glitch_live_sync_settings.json'));
+    selection.complete(
+      File('${h.directory.path}/glitch_live_sync_settings.json'),
+    );
     await h.container.read(liveSyncSettingsProviderGlitch.future);
     h.runtime.wake(immediate: true);
     await h.settle();
@@ -500,18 +507,18 @@ void main() {
   test(
     'polling pauses while the websocket is connected and resumes without it',
     () async {
-      final h = _Harness();
+      final h = _Harness()..poll = const Duration(seconds: 1);
       await h.start('poll');
       final before = h.pulls;
-      await Future<void>.delayed(const Duration(seconds: 17));
-      expect(h.pulls, before, reason: 'no 15 s poll while connected');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(h.pulls, before, reason: 'no poll while connected');
       h.allowConnection = false;
       await h.sockets.single.close();
       await h.waitFor(() => !h.status.connected);
       final dropped = h.pulls;
       await h.waitFor(
         () => h.pulls > dropped,
-        timeout: const Duration(seconds: 17),
+        timeout: const Duration(seconds: 3),
       );
     },
   );

@@ -1,0 +1,25 @@
+{
+  "crate": "mihon-apk-runtime",
+  "version": "0.1.0",
+  "commit": "4285d0577087dbbf4ac4274cd3e282b916fc4737",
+  "sha256": {
+    "Cargo.toml": "ce812dda630d147e0854e858d439c30d495635ca2ce4d47c818add17cce3196f",
+    "LICENSE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+    "src/apk.rs": "222436cbfa1f32068a86831a7c8c632382cb017d22bcc58c6b94f779cc4a1531",
+    "src/cache.rs": "66f2ac3ed693086a84257c4f79bdafbedf86e84989b676351f9f5b18d993a35a",
+    "src/decimal.rs": "04226feab207a431c3b24b435328bd7104a99329df65037c13f85c5551370773",
+    "src/dex.rs": "86912d2f77bedbab43b95cf0dc47dff7075be857a52f79dda5559bbb055be08b",
+    "src/graphics.rs": "3cb43f2a8615d44488f5a512bf4c309c3949dea94ecc4b5f12cdc157e6265c30",
+    "src/heap.rs": "e8af1d755f8ba4fc64d6e9bde3db3d69fc2738d9417e6d74ee2839a9d6b49df6",
+    "src/http.rs": "609d34f956a69452047da183d3e46cfef202443ccf4805a8cac28e4b11a4b540",
+    "src/lib.rs": "9f3713ad86afdf84f76f4ef1da3d21ce58beb0c085125c09bf6c08335a02a9a7",
+    "src/pace.rs": "f96a98ac7a5363ba57ebc29f3c0f79beb03d55576f3428eea6797d2ea3020890",
+    "src/preferences.rs": "aeca89ce1c14cc40e128ee62c914d61369fe4e7c2ad9f0b31cab4f21c6516587",
+    "src/rx.rs": "776b53ed0fa23d56e0ed9cbaee2e7fe620bed21cc8779402a260d7b54352dfee",
+    "src/serialization.rs": "8edcdb58c37b67efde75decdcfab5c3be8900f4b9b6f91ae0b0d995079f9a69e",
+    "src/store.rs": "03663133d9333b3b3ab1174bc17e2ceaf2de8cbef6210c373caa070d832e4ae6",
+    "src/time.rs": "90d6ae1f73815e8dd4518fd591c1cdf89880849bdaeb9b0804d921ee06c9b151",
+    "src/vm.rs": "5b2fb212f4e36451a8572903aac4b62e81e60c67f1b2503e8d1257037c542a9c",
+    "src/xml.rs": "21f5cc2b1a0e70d7287e5bf9eaa32a4c01a067562a0e6350ac59f2e6f57c28c1"
+  }
+}

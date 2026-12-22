@@ -1,5 +1,9 @@
 const architectureImportsGlitch = <(String, String)>{
   (
+    'lib/glitch/eval/mihon/jellyfin_origin_glitch.dart',
+    'package:mangayomi/repositories/db.dart',
+  ),
+  (
     'lib/glitch/repositories/live_sync_journal_glitch.dart',
     'package:mangayomi/glitch/services/live_sync/e2ee_journal_glitch.dart',
   ),
@@ -165,6 +169,10 @@ const architectureImportsGlitch = <(String, String)>{
   ),
   (
     'lib/glitch/services/sync/sync_worker_glitch.dart',
+    'package:mangayomi/repositories/db.dart',
+  ),
+  (
+    'lib/glitch/services/update_manga_detail_glitch.dart',
     'package:mangayomi/repositories/db.dart',
   ),
   ('lib/utils/headers.dart', 'package:mangayomi/repositories/db.dart'),

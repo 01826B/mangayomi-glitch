@@ -76,6 +76,13 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
   LiveSyncSettingsGlitch _settingsValue() {
     final selected =
         ref.read(liveSyncSettingsProviderGlitch).value ?? <String>{};
+    final extensions =
+        account.supportsSettings2 &&
+            selected.contains('installed_extensions') &&
+            journal != null &&
+            _hasCollection(SourceSchema.name)
+        ? extensionSnapshotGlitch(journal!)
+        : null;
     final deferred = journal?.getSync('control', 'extension_preferences');
     final waiting = deferred == null
         ? <String, dynamic>{}
@@ -149,18 +156,13 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       if (account.supportsReaderKeys)
         'reader_keys': ref.read(readerKeysConfigGlitchProvider).toJson(),
       if (account.supportsSettings2) ...liveSyncGlitchOptionsGlitch(ref),
-      if (account.supportsSettings2 &&
-          selected.contains('installed_extensions') &&
-          journal != null &&
-          _hasCollection(SourceSchema.name))
-        'installed_extensions': liveSyncInstalledExtensionsGlitch(journal!.db),
-      if (account.supportsExtensionVersions &&
-          selected.contains('installed_extensions') &&
-          journal != null &&
-          _hasCollection(SourceSchema.name))
-        'installed_extension_versions': liveSyncExtensionVersionsGlitch(
-          journal!.db,
-        ),
+      if (extensions != null)
+        'installed_extensions': extensions.keys.toList()..sort(),
+      if (extensions != null && account.supportsExtensionVersions)
+        'installed_extension_versions': {
+          for (final e in extensions.entries)
+            if (e.value.isNotEmpty) e.key: e.value,
+        },
       if (account.supportsPageTranslate &&
           ref.read(pageTranslateProviderGlitch).hasValue)
         'page_translate': ref
@@ -311,6 +313,70 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
     } finally {
       if (!captured) _settingsDirty = true;
     }
+  }
+
+  void _resumeExtensionInstalls(LiveSyncJournalGlitch j, int epoch) {
+    bool enabled() =>
+        epoch == _epoch &&
+        _foreground &&
+        !_incognito &&
+        !readingSessionActiveGlitch &&
+        account.supportsSettings2 &&
+        identical(app.isar, j.db) &&
+        ref
+                .read(liveSyncSettingsProviderGlitch)
+                .value
+                ?.contains('installed_extensions') ==
+            true;
+    if (_installingExtensions || !enabled()) return;
+    final row = j.getSync('control', pendingExtensionsGlitch);
+    if (row == null) {
+      _extensionAttempt = null;
+      return;
+    }
+    final repos = repositoriesGlitch(j.db.settings.getSync(227) ?? Settings());
+    final attempt = (
+      row.data,
+      jsonEncode(repos.map((r) => r.jsonUrl).toList()),
+    );
+    if (_extensionAttempt == attempt && _now().isBefore(_extensionRetryAt!)) {
+      return;
+    }
+    _extensionAttempt = attempt;
+    _extensionRetryAt = _now().add(const Duration(minutes: 5));
+    _installingExtensions = true;
+    bool current() =>
+        enabled() &&
+        j.getSync('control', pendingExtensionsGlitch)?.data == row.data;
+    unawaited(() async {
+      try {
+        final pending = pendingInstallsGlitch(j);
+        await installLiveSyncExtensionsGlitch(j.db, pending.keys, current);
+        if (current()) {
+          await dbWriteQueue.run(
+            () => j.db.writeTxnSync(() {
+              if (!current()) return;
+              stageExtensionInstallsGlitch(j, pending.keys.toList(), pending);
+              final remaining = j.getSync('control', pendingExtensionsGlitch);
+              _extensionAttempt = remaining == null
+                  ? null
+                  : (remaining.data, attempt.$2);
+            }),
+          );
+        }
+      } catch (_) {
+        LiveSyncDiagnosticsGlitch.event(
+          'extensions.deferred',
+          reason: 'install_failed',
+        );
+      } finally {
+        _installingExtensions = false;
+        final next = journal;
+        if (next != null && (epoch != _epoch || !current())) {
+          _resumeExtensionInstalls(next, _epoch);
+        }
+      }
+    }());
   }
 
   Future<void> _applySettings(
@@ -647,26 +713,26 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
               settings.updatedAt = DateTime.now().millisecondsSinceEpoch;
               j.db.settings.putSync(settings);
             }
+            if (account.supportsSettings2 &&
+                _hasCollection(SourceSchema.name)) {
+              final wanted = value('installed_extensions') as List?;
+              final versions = account.supportsExtensionVersions
+                  ? value('installed_extension_versions') as Map?
+                  : null;
+              if (wanted != null || versions != null) {
+                stageExtensionInstallsGlitch(
+                  j,
+                  wanted?.cast<String>(),
+                  versions?.cast<String, String>(),
+                );
+              }
+            }
             return changed;
           }),
         );
         if (epoch != _epoch) return;
         invalidateExtensionPreferencesGlitch(changedSources);
         refreshLiveSyncAppSettingsGlitch(ref, changed);
-        final wantedExtensions = value('installed_extensions') as List?;
-        final wantedVersions = value('installed_extension_versions') as Map?;
-        if ((wantedExtensions != null || wantedVersions != null) &&
-            !_installingExtensions) {
-          _installingExtensions = true;
-          unawaited(
-            installLiveSyncExtensionsGlitch(
-              ref,
-              j.db,
-              wantedExtensions?.cast<String>() ?? const [],
-              versions: wantedVersions?.cast<String, String>() ?? const {},
-            ).whenComplete(() => _installingExtensions = false),
-          );
-        }
       }
       if (epoch != _epoch) return;
       if (only != null || row == null) {
@@ -677,6 +743,22 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
         () => j.db.writeTxnSync(() {
           final previous = settingEntriesBeforeGlitch(j);
           final current = _settingsValue();
+          final mergedExtensions = <String, dynamic>{};
+          if (!previous.containsKey('installed_extensions')) {
+            for (final key in [
+              'installed_extensions',
+              'installed_extension_versions',
+            ]) {
+              if (!current.values.containsKey(key)) continue;
+              mergedExtensions[key] = current.values[key];
+              final remote = value(key);
+              if (remote == null) {
+                current.values.remove(key);
+              } else {
+                current.values[key] = remote;
+              }
+            }
+          }
           final reconcile =
               current.values.keys.any(repoSettingGlitch) &&
               (incomingRepos.isNotEmpty ||
@@ -690,16 +772,24 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
               ? rememberedSettingEntriesGlitch(current.values, fields, before)
               : current.values;
           LiveSyncApplyGlitch(j).remember(LiveSyncSettingsGlitch(remembered));
-          if (reconcile) {
-            final merged = sharedReposGlitch(
-              j.db.settings.getSync(227) ?? Settings(),
-              before: incomingRepos,
-              previous: previous,
-            );
+          if (reconcile || mergedExtensions.isNotEmpty) {
+            final merged = reconcile
+                ? sharedReposGlitch(
+                    j.db.settings.getSync(227) ?? Settings(),
+                    before: incomingRepos,
+                    previous: previous,
+                  )
+                : <String, dynamic>{};
             if (!account.supportsClientSettings) {
               merged.removeWhere((key, _) => key.startsWith(repoPrefixGlitch));
             }
-            j.captureSync(LiveSyncSettingsGlitch({...remembered, ...merged}));
+            j.captureSync(
+              LiveSyncSettingsGlitch({
+                ...remembered,
+                ...merged,
+                ...mergedExtensions,
+              }),
+            );
           }
           if (j.getSync('control', 'glitch_settings')?.data == row.data) {
             j.records.deleteSync(row.id);

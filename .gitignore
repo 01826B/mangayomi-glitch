@@ -56,7 +56,6 @@ libisar.dylib
 libisar.so
 isar.dll
 libisar.dll
-tool/glitch_scroll_profiler/.dart_tool/ # GLITCH
 .orca/
 
 # GLITCH

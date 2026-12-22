@@ -20,7 +20,6 @@ import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/modules/library/providers/file_scanner.dart';
 import 'package:mangayomi/modules/manga/detail/providers/export_metadata.dart';
 import 'package:mangayomi/modules/manga/download/providers/convert_to_cbz.dart';
-import 'package:mangayomi/modules/more/settings/browse/providers/browse_state_provider.dart';
 import 'package:mangayomi/modules/more/settings/downloads/providers/downloads_state_provider.dart';
 import 'package:mangayomi/modules/more/settings/general/providers/general_state_provider.dart';
 import 'package:mangayomi/providers/l10n_providers.dart';
@@ -402,7 +401,6 @@ class DownloadsGlitch with WidgetsBindingObserver {
         source: source,
         url: chapter.url!,
         query: manga.name ?? '',
-        proxyServer: _container.read(androidProxyServerStateProvider),
         serviceType: 'getHtmlContent',
       );
     },

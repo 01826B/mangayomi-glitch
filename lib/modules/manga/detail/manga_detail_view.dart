@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/manga/detail/chapter_access_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/providers/chapter_number_notice_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/modules/manga/detail/widgets/missing_chapters_label.dart';
@@ -189,6 +190,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
   }
 
   Widget _buildWidget({required List<Chapter> chapters}) {
+    final accessGlitch = chapterAccessLabelGlitch(context, ref.watch(chapterAccessGlitch(widget.manga!.id!))); // GLITCH
     final chapterList = ref.read(chaptersListStateProvider); // GLITCH
     final current = resumeChapterFor(
       widget.manga!,
@@ -284,7 +286,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
                                                           MainAxisSize.min,
                                                       children: [
                                                         Text(
-                                                          widget
+                                                          accessGlitch ?? (widget // GLITCH
                                                                       .manga!
                                                                       .itemType !=
                                                                   ItemType.anime
@@ -295,7 +297,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
                                                               : l10n.n_episodes(
                                                                   chapters
                                                                       .length,
-                                                                ),
+                                                                )),
                                                           style: context
                                                               .shiori
                                                               .text

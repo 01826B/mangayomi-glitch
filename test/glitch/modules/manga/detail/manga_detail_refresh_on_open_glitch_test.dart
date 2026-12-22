@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/eval/model/m_chapter.dart';
 import 'package:mangayomi/eval/model/m_manga.dart';
+import 'package:mangayomi/glitch/eval/mihon/detail_glitch.dart';
 import 'package:mangayomi/glitch/services/library_update_concurrency_glitch.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/l10n/l10n_delegates.dart';
@@ -85,9 +86,10 @@ class _Harness {
     await settle();
   }
 
-  Future<void> tick() async {
+  // Advance animations on the test clock while still yielding to native Isar.
+  Future<void> tick([int waitMs = 1]) async {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      () => Future<void>.delayed(Duration(milliseconds: waitMs)),
     );
     await tester.pump(const Duration(milliseconds: 20));
   }
@@ -99,7 +101,7 @@ class _Harness {
     var idle = false;
     unawaited(dbWriteQueue.run(() {}).then((_) => idle = true));
     for (var i = 0; i < 1000 && !idle; i++) {
-      await tick();
+      await tick(20);
     }
     expect(idle, isTrue);
     for (var i = 0; i < 5; i++) {
@@ -197,6 +199,27 @@ void main() {
 
   List<Chapter> stored(Manga manga) =>
       db.chapters.filter().mangaIdEqualTo(manga.id).findAllSync();
+
+  testWidgets(
+    'a restricted first fetch shows sign-in status instead of a zero count',
+    (tester) async {
+      final h = _Harness(tester, refreshOnOpen: true);
+      final fresh = work(cached: false);
+      await h.start();
+      await h.open(fresh.id!);
+      final denied = MihonDetailGlitch(description: 'Public description');
+      await denied.loadChapters(() async => throw UnsupportedError('HTTP 401'));
+      h.responses.remove(fresh.link)!.complete(denied);
+      await h.settle();
+      expect(find.text('Sign in required'), findsWidgets);
+      expect(find.textContaining('0 chapters'), findsNothing);
+      expect(db.mangas.getSync(fresh.id!)!.description, 'Public description');
+      tester.view.physicalSize = const Size(1600, 1200);
+      await h.settle();
+      expect(find.text('Sign in required'), findsWidgets);
+      await h.close();
+    },
+  );
 
   testWidgets('off leaves a cached series alone', (tester) async {
     final h = _Harness(tester, refreshOnOpen: false);

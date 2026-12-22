@@ -62,7 +62,7 @@ import 'package:mangayomi/utils/legacy_material.dart';
 import 'package:mangayomi/services/library_updater.dart';
 import 'package:mangayomi/services/sync_server.dart';
 import 'package:mangayomi/services/http/m_client.dart';
-import 'package:mangayomi/services/m_extension_server.dart';
+// GLITCH
 import 'package:mangayomi/services/download_manager/m_downloader.dart';
 import 'package:mangayomi/src/rust/frb_generated.dart';
 import 'package:mangayomi/utils/discord_rpc.dart';
@@ -365,10 +365,6 @@ class _MyAppState extends ConsumerState<MyApp>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(DownloadsGlitch.start(ref)); // GLITCH
-      if (!Platform.isIOS ||
-          ref.read(autoStartExtensionServerOnLaunchStateProvider)) {
-        MExtensionServerPlatform(ref).startServer();
-      }
       if (ref.read(clearChapterCacheOnAppLaunchStateProvider)) {
         // Watch before calling clearcache to keep it alive, so that _getTotalDiskSpace completes safely
         ref.watch(totalChapterCacheSizeStateProvider);
@@ -586,7 +582,7 @@ class _MyAppState extends ConsumerState<MyApp>
       windowManager.removeListener(this);
       unawaited(WindowGeometryStore.save());
     }
-    MExtensionServerPlatform(ref).stopServer();
+    // GLITCH
     _linkSubscription?.cancel();
     discordRpc?.destroy();
     stopwebviewServer();

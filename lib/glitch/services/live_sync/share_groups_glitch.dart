@@ -37,6 +37,9 @@ const liveSyncShareGroupsGlitch = [
   LiveSyncShareGroupGlitch('assistant', '글리치 어시스턴트', 'Glitch Assistant', [
     'assistant',
   ], e2ee: true),
+  LiveSyncShareGroupGlitch('extension_cookies', '확장 쿠키', 'Extension cookies', [
+    'extension_cookies',
+  ], e2ee: true),
   LiveSyncShareGroupGlitch(
     'app',
     '글리치 플레이어·다운로드·네트워크',
@@ -56,12 +59,22 @@ const liveSyncShareGroupsGlitch = [
     'reader_settings',
     'novel_reader_settings',
     'player_settings',
-    'browse_settings',
   ]),
-  LiveSyncShareGroupGlitch('extensions', '확장', 'Extensions', [
-    'extension_preferences',
+  LiveSyncShareGroupGlitch(
+    'browse',
+    '탐색 및 저장소 URL',
+    'Browse and repository URLs',
+    ['browse_settings'],
+  ),
+  LiveSyncShareGroupGlitch('extensions', '설치된 확장', 'Installed extensions', [
     'installed_extensions',
   ]),
+  LiveSyncShareGroupGlitch(
+    'extension_preferences',
+    '확장기능 변수',
+    'Extension preferences',
+    ['extension_preferences'],
+  ),
 ];
 
 extension LiveSyncSharedSettingSupportGlitch on LiveSyncAccountGlitch {
@@ -77,7 +90,7 @@ extension LiveSyncSharedSettingSupportGlitch on LiveSyncAccountGlitch {
     'title_ocr' || 'title_upscale' => supportsTitleReaderSettings,
     'page_translate' => supportsPageTranslate,
     'remote_upscale' => supportsRemoteUpscale,
-    'ai_api' || 'assistant' => supportsClientSettings,
+    'ai_api' || 'assistant' || 'extension_cookies' => supportsClientSettings,
     _ when key.startsWith('client.') => supportsClientSettings,
     _ when liveSyncSettings2GroupsGlitch.contains(key) => supportsSettings2,
     _ when liveSyncExtendedSettingGroupsGlitch.contains(key) =>

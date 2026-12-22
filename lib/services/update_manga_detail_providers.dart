@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/eval/mihon/detail_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/services/update_manga_detail_glitch.dart'; // GLITCH
 import 'package:mangayomi/utils/chapter_recognition.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -24,6 +25,7 @@ Future<dynamic> updateMangaDetail(
   required bool isInit,
   bool showToast = true,
 }) async {
+  final containerGlitch = ref.container; // GLITCH
   var cachedOpenGlitch = false; // GLITCH
   try {
     final initialManga = mangaRepository.findById(mangaId!);
@@ -50,7 +52,7 @@ Future<dynamic> updateMangaDetail(
     final requestedLang = manga.lang;
     final requestedItemType = manga.itemType;
 
-    final getManga = await sharedDetailGlitch(ref, source.id, manga.link!, () => ref.read( // GLITCH
+    final (getManga, hintGlitch) = await detailGlitch(ref, source, manga, () => ref.read( // GLITCH
       getDetailProvider(url: manga.link!, source: source).future,
     ));
 
@@ -91,6 +93,7 @@ Future<dynamic> updateMangaDetail(
 
     final metadata = manga;
     final aliases = <int, Chapter>{};
+    var matchedGlitch = false; // GLITCH
     await mangaRepository.writeTransactionAsync(() async {
       // Reading, another refresh, or source migration may have changed the
       // stored objects while the network request was in flight.
@@ -103,6 +106,12 @@ Future<dynamic> updateMangaDetail(
           current.itemType != requestedItemType) {
         return;
       }
+      matchedGlitch = true; // GLITCH
+      if (getManga is MihonDetailGlitch && getManga.chapterFailure != null) { // GLITCH
+        getManga.mergePublicDetails(current);
+        await mangaRepository.putAsync(current);
+        return;
+      }
       final originalChapters = await chapterRepository.getAllByMangaIds([
         mangaId,
       ]);
@@ -111,7 +120,7 @@ Future<dynamic> updateMangaDetail(
         mangaName: current.name ?? '',
         now: now,
         isScheduled: isDownloadScheduled,
-        liveUrlsGlitch: claimedUrlKeysGlitch(chaps ?? const []), // GLITCH
+        liveUrlsGlitch: claimedUrlKeysGlitch(chaps ?? const [], hintGlitch.stored(originalChapters)), // GLITCH
         resolveDirectories: downloadedMangaDirectories,
       );
       aliases.addAll(consolidated.canonicalById);
@@ -161,7 +170,7 @@ Future<dynamic> updateMangaDetail(
 
       final existingByUrl = <String, Chapter>{};
       final existingByComposite = <String, Chapter>{};
-      final claimedGlitch = claimedUrlKeysGlitch(chaps); // GLITCH
+      final claimedGlitch = claimedUrlKeysGlitch(chaps, hintGlitch.stored(originalChapters)); // GLITCH
       for (final c in originalChapters) {
         final candidate = consolidated.canonicalById[c.id] ?? c;
         final u = c.url?.trim();
@@ -339,6 +348,13 @@ Future<dynamic> updateMangaDetail(
         if (glitchBefore.shouldWriteAfterChapters(manga, newChapters: newChapters, chaptersToUpdate: chaptersToUpdate, duplicateIds: {for (final entry in aliases.entries) if (entry.key != entry.value.id) entry.key})) await mangaRepository.putAsync(manga); // GLITCH
       }
     }, afterCommit: () => chapterRepository.publishAliases(aliases));
+    if (matchedGlitch && getManga is MihonDetailGlitch && containerGlitch.exists(chapterAccessGlitch(mangaId))) { // GLITCH
+      containerGlitch.read(chapterAccessGlitch(mangaId).notifier).state = getManga.chapterAccessStatus;
+    }
+    if (getManga is MihonDetailGlitch && getManga.chapterFailure != null) { // GLITCH
+      throw getManga.chapterAccessError; // GLITCH
+    }
+    await hintGlitch.commit(); // GLITCH
   } catch (e, s) {
     if (cachedOpenGlitch && showToast) { // GLITCH
       recordError(e, stack: s, source: 'updateMangaDetail');

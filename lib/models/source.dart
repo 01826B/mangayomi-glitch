@@ -93,6 +93,8 @@ class Source {
 
   int? updatedAt;
 
+  String? originApprovalGlitch; // GLITCH
+
   Source({
     this.id = 0,
     this.name = '',

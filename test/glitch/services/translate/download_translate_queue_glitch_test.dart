@@ -146,8 +146,11 @@ void main() {
           pageTranslateSupportedProviderGlitch.overrideWith((_) async => false),
           downloadTranslateSettingProviderGlitch.overrideWith(_Enabled.new),
           downloadTranslateRunnerProviderGlitch.overrideWith((ref) {
-            final runner = DownloadTranslateGlitch(ref, runtime: runtime)
-              ..start();
+            final runner = DownloadTranslateGlitch(
+              ref,
+              runtime: runtime,
+              debounce: const Duration(seconds: 1),
+            )..start();
             ref.onDispose(runner.dispose);
             return runner;
           }),
@@ -244,7 +247,7 @@ void main() {
           1,
           reason: 'retain lease through the queued handoff',
         );
-        await Future<void>.delayed(const Duration(seconds: 4));
+        await Future<void>.delayed(const Duration(seconds: 2));
         expect(requests, 0);
         expect(downloadTranslateJobsGlitch, isEmpty);
         expect(downloadTranslateStatesGlitch.value, isEmpty);
@@ -258,7 +261,7 @@ void main() {
                 target: 'ko',
               ),
             );
-        await Future<void>.delayed(const Duration(seconds: 4));
+        await Future<void>.delayed(const Duration(seconds: 2));
         expect(requests, 0);
         readingSessionActiveGlitch = false;
         await requested.future.timeout(const Duration(seconds: 10));
@@ -289,7 +292,7 @@ void main() {
         binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         downloadTranslateJobsGlitch[3]!.retry!();
-        await Future<void>.delayed(const Duration(seconds: 4));
+        await Future<void>.delayed(const Duration(seconds: 2));
         expect(requests, 3, reason: 'iPhone starts nothing in the background');
         expect(markers.listSync(), hasLength(1));
         binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -336,7 +339,7 @@ void main() {
                 target: 'en',
               ),
             );
-        await Future<void>.delayed(const Duration(seconds: 4));
+        await Future<void>.delayed(const Duration(seconds: 2));
         expect(
           requests,
           4,

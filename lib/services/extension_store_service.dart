@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/eval/mihon/source_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/services/extension_repositories_glitch.dart'; // GLITCH
 import 'dart:convert';
 import 'dart:io';
@@ -442,6 +443,7 @@ class ExtensionStoreService {
                     : ItemType.manga
                 ..iconUrl = '$repoBaseUrl/icon/$pkg.png'
                 ..notes = null;
+              preserveMihonIdGlitch(src, source['id']); // GLITCH
               src.id = 'mihon-${source['id'] ?? '$pkg-${source['name']}-${source['lang']}'}'.hashCode; // GLITCH
               sources.add(src);
             }
@@ -609,7 +611,8 @@ class ExtensionStoreService {
           ? ItemType.anime
           : ItemType.manga;
 
-      if (ext.sources.isEmpty) {
+      final catalog = catalogSourcesGlitch(ext); // GLITCH
+      if (catalog.isEmpty) { // GLITCH
         final lang = _extractLangFromPkg(pkgName);
         final cleanName = _cleanExtensionName(ext.name);
         final source = Source()
@@ -644,7 +647,7 @@ class ExtensionStoreService {
         source.id = 'mihon-${pkgName.isEmpty ? apkUrl : pkgName}'.hashCode;
         sources.add(source);
       } else {
-        for (final src in ext.sources) {
+        for (final src in catalog) { // GLITCH
           final source = Source()
             ..apiUrl = ''
             ..appMinVerReq = ''
@@ -674,6 +677,7 @@ class ExtensionStoreService {
             ..itemType = itemType
             ..notes = null;
 
+          if (src.hasField(1)) preserveMihonIdGlitch(source, src.id.toString()); // GLITCH
           source.id = 'mihon-${src.id}'.hashCode;
           sources.add(source);
         }
@@ -764,6 +768,7 @@ class ExtensionStoreService {
             ..itemType = itemType
             ..notes = null;
 
+          preserveMihonIdGlitch(source, srcJson['id']); // GLITCH
           source.id = 'mihon-$srcId'.hashCode;
           sources.add(source);
         }
@@ -850,6 +855,7 @@ class ExtensionStoreService {
       sources: sourcesList.map((s) {
         final srcMap = s as Map<String, dynamic>;
         return ExtensionStoreSource(
+          id: mihonProtoIdGlitch(srcMap['id']), // GLITCH
           name: srcMap['name'] as String?,
           language:
               (srcMap['language'] as String?) ?? (srcMap['lang'] as String?),

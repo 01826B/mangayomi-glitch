@@ -379,7 +379,7 @@ void main() {
       if (brightness == Brightness.light &&
           (duo ||
               (mode == ReaderMode.ltr
-                  ? spread != curl
+                  ? spread || curl
                   : !mode.isContinuous || spread))) {
         continue;
       }
@@ -457,18 +457,6 @@ void main() {
                 await tester.pump();
                 await tester.pump();
                 await tester.pump();
-                final mirror = (mode == ReaderMode.rtl) != previous;
-                for (final x
-                    in spread
-                        ? [1.0, size.width - 2]
-                        : [mirror ? 1.0 : size.width - 2]) {
-                  final edge = await pixel(tester, Offset(x, 400));
-                  if (edge.toARGB32() != expected.toARGB32()) {
-                    failures.add(
-                      '$name ${background.name} back=$previous p=$progress x=$x: $edge != $expected',
-                    );
-                  }
-                }
                 await capture(
                   tester,
                   '${name}_${background.name}_${previous ? 'back' : 'next'}_$progress',

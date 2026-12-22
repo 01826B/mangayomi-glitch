@@ -550,12 +550,6 @@ void main() {
       expect(account.supportsExtensionReading, false);
       expect(account.supportsExtensionUpscale, false);
       expect(account.supportsReaderBothEdges, false);
-      expect(account.supportsUpscaleMode('anime4k'), true);
-      expect(account.supportsUpscaleMode('janaiSpan'), false);
-      expect(account.supportsUpscaleMode('metalfx'), false);
-      expect(account.supportsUpscaleMode('remote'), false);
-      expect(account.supportsUpscaleMode('realcugan'), false);
-      expect(account.supportsUpscaleMode('realesrgan'), false);
       expect(account.supportsReaderKeys, false);
       extendedSettings = true;
       await account.negotiate(refresh: true);
@@ -578,10 +572,6 @@ void main() {
       await account.negotiate(refresh: true);
       expect(account.supportsPageTranslate, false);
       expect(account.supportsBrowseLayout, false);
-      expect(account.supportsUpscaleMode('realcugan'), true);
-      expect(account.supportsUpscaleMode('janaiSpan'), true);
-      expect(account.supportsUpscaleMode('realesrgan'), false);
-      expect(account.supportsUpscaleMode('mangajanai'), false);
       expect(account.supportsRemoteUpscale, false);
       expect(account.supportsReaderKeys, true);
       expect(account.syncProtocol, 3);
@@ -596,7 +586,6 @@ void main() {
       expect(account.supportsSettingsGroups, true);
       expect(account.supportsPageTranslate, true);
       expect(account.supportsBrowseLayout, true);
-      expect(account.supportsUpscaleMode('remote'), false);
       v3 = false;
       await expectLater(
         account.negotiate(refresh: true),

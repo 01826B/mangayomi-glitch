@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart';
 import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -6,10 +7,15 @@ String mpvExitProxyGlitch(int? port) =>
 
 Future<Map<String, String>?> applyPlayerExitGlitch(
   Player player,
-  Map<String, String>? headers,
-) async {
+  Map<String, String>? headers, {
+  bool mihon = false,
+}) async {
   final exit = ExitRouteGlitch.of(headers);
-  final port = exit == null ? null : await ExitRouteGlitch.port(exit);
+  final port = exit != null
+      ? await ExitRouteGlitch.port(exit)
+      : mihon
+      ? GlitchSniProxy.managedPort
+      : null;
   final native = player.platform;
   if (native is NativePlayer) {
     await native.setProperty('http-proxy', mpvExitProxyGlitch(port));

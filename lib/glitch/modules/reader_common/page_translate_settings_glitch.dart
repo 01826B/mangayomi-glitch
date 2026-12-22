@@ -92,11 +92,6 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
 
     final appLanguage = ko ? '앱 언어' : 'App language';
     return ShioriSettingsGroup(
-      footer: novel
-          ? (ko
-                ? '이 작품에 적용됩니다. 번역은 자동 저장되며, 다운로드한 회차도 이어서 번역합니다.'
-                : 'Applies to this series. Translations are saved automatically, including downloaded chapters.')
-          : null,
       children: [
         if (manga && mangaId != null)
           ShioriSwitchRow(

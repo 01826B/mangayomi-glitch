@@ -11,6 +11,7 @@ import 'package:mangayomi/glitch/providers/seek_hide_glitch.dart';
 import 'package:mangayomi/glitch/providers/skip_chapter_page_glitch.dart';
 import 'package:mangayomi/glitch/services/custom_fonts_glitch.dart';
 import 'package:mangayomi/glitch/services/desktop_update_glitch.dart';
+import 'package:mangayomi/glitch/services/http/cloudflare_headers_glitch.dart';
 import 'package:mangayomi/glitch/services/novel_defaults_glitch.dart';
 import 'package:mangayomi/glitch/services/page_turn_glitch.dart';
 import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
@@ -21,6 +22,7 @@ void postLaunchGlitch() {
     unawaited(acknowledgeDesktopUpdateGlitch());
     unawaited(getIsolateService.warmUpGlitch());
     unawaited(NovelDefaultsGlitch.load());
+    unawaited(webviewAgentGlitch.load());
     unawaited(PageTurnGlitch.load());
     unawaited(UpscaleLimitGlitch.load());
     unawaited(FitResizeGlitch.load());

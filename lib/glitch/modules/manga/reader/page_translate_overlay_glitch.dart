@@ -26,6 +26,7 @@ import 'package:mangayomi/glitch/services/translate/device_ocr_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/page_translate_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/crop_rect_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/translate_status_glitch.dart';
+import 'package:mangayomi/glitch/modules/manga/reader/spread_status_glitch.dart';
 import 'package:mangayomi/utils/error_toast.dart';
 import 'package:mangayomi/utils/extensions/others.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
@@ -135,6 +136,9 @@ class _PageTranslateOverlayGlitchState
   @override
   void didUpdateWidget(covariant PageTranslateOverlayGlitch old) {
     super.didUpdateWidget(old);
+    if (!identical(widget.data, old.data)) {
+      spreadTranslateGlitch.report(this, old.data, null);
+    }
     if (widget.data != old.data || (!old.visible && widget.visible)) {
       _cacheDeleted = false;
       _cacheVersion = pageTranslationCacheGlitch.version(
@@ -159,6 +163,7 @@ class _PageTranslateOverlayGlitchState
 
   @override
   void dispose() {
+    spreadTranslateGlitch.report(this, widget.data, null);
     _scroll?.removeListener(_checkVisibility);
     pageTranslationCacheGlitch.removeListener(_cacheChanged);
     _cancel();
@@ -370,8 +375,18 @@ class _PageTranslateOverlayGlitchState
     }
   }
 
+  TranslateStageGlitch? _pill;
+
   @override
   Widget build(BuildContext context) {
+    final spread = SpreadStatusScopeGlitch.of(context);
+    _pill = null;
+    final child = _overlay(context, spread);
+    spreadTranslateGlitch.report(this, widget.data, spread ? _pill : null);
+    return child;
+  }
+
+  Widget _overlay(BuildContext context, bool spread) {
     _checkVisibility();
     if (_cacheDeleted) return const SizedBox.shrink();
     final setting = ref
@@ -416,17 +431,19 @@ class _PageTranslateOverlayGlitchState
         (blocks == null
             ? TranslateStageGlitch.preparing
             : TranslateStageGlitch.ready);
+    _pill = stage;
     return Stack(
       fit: StackFit.passthrough,
       children: [
         if (blocks != null && blocks.isNotEmpty) _layer(blocks),
-        Positioned(
-          left: 8,
-          bottom: 8,
-          child: PageCurlOverlayGlitch(
-            child: TranslateStatusGlitch(current: stage),
+        if (!spread)
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: PageCurlOverlayGlitch(
+              child: TranslateStatusGlitch(current: stage),
+            ),
           ),
-        ),
       ],
     );
   }

@@ -9,6 +9,7 @@ import 'package:mangayomi/glitch/services/download_engine/fetch_glitch.dart';
 import 'package:mangayomi/glitch/models/download_job_glitch.dart';
 import 'package:mangayomi/glitch/services/download_engine/transport_glitch.dart';
 import 'package:mangayomi/glitch/services/download_manager/download_receipt_glitch.dart';
+import 'package:mangayomi/glitch/services/http/request_pace_glitch.dart';
 import 'package:mangayomi/models/page.dart';
 
 void main() {
@@ -320,5 +321,26 @@ void main() {
     release.complete();
     expect(data, body);
     expect(calls, 2);
+  });
+
+  test('a source that limits its own requests also limits downloads', () async {
+    handler = (request) async {
+      request.response.write('ok');
+      await request.response.close();
+    };
+    final asked = <String>[];
+    final paced = DownloadFetchGlitch(
+      client,
+      cancelled: () => false,
+      onCancel: (_) => () {},
+      pace: SourcePaceGlitch((url) async {
+        asked.add(url.host);
+        return [(1, const Duration(milliseconds: 300))];
+      }),
+    );
+    final clock = Stopwatch()..start();
+    await Future.wait([for (var i = 0; i < 3; i++) paced.bytes(url(), null)]);
+    expect(clock.elapsedMilliseconds, greaterThanOrEqualTo(590));
+    expect(asked, ['127.0.0.1']);
   });
 }

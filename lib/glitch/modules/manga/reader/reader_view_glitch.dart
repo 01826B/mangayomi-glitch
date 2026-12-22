@@ -268,6 +268,29 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                               ),
                             ),
                       ),
+                      Positioned.fill(
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _sequence,
+                            _currentPageViewIndex,
+                            _currentPageDisplayIndex,
+                          ]),
+                          builder: (context, _) {
+                            final unit = _spreadGlitch(
+                              pages.elementAtOrNull(
+                                pageViewToActualIndex(_currentIndex ?? 0),
+                              ),
+                            );
+                            return SpreadStatusGlitch(
+                              number:
+                                  '${currentIndexLabel(_currentPageDisplayIndex.value)} / ${_readerController.getCachedPageLength(_chapterUrlModel.pageUrls)}',
+                              pages: _sequence.reverse
+                                  ? unit.reversed.toList()
+                                  : unit,
+                            );
+                          },
+                        ),
+                      ),
                       ValueListenableBuilder<bool>(
                         valueListenable: _hasCurrentPageImageError,
                         builder: (context, hasCurrentError, child) {

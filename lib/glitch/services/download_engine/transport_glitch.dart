@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:mangayomi/glitch/eval/mihon/text_page_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/delegated_image_glitch.dart';
 import 'package:mangayomi/glitch/services/download_manager/download_receipt_glitch.dart';
 import 'package:mangayomi/models/page.dart';
@@ -133,7 +134,9 @@ class DartDownloadTransportGlitch implements DownloadTransportGlitch {
         final page = queue.removeFirst();
         await storeDownloadedPageGlitch(
           page,
-          await fetch.bytes(page.url, page.headers),
+          isMihonTextPageGlitch(page.url)
+              ? await mihonTextPageGlitch(page.url)
+              : await fetch.bytes(page.url, page.headers),
         );
         done++;
         progress(done / pages.length);
