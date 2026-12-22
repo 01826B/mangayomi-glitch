@@ -28,3 +28,4 @@ xml = "1.2.1"
 regex = "1"
 fancy-regex = "0.21"
 sha2 = "0.10"
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }

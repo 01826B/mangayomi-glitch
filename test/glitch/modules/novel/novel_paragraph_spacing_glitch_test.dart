@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -16,9 +15,10 @@ import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+import '../../repositories/settle_database_glitch.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -215,17 +215,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      // Closing the database waits for the reader's last writes, which only move while the test pumps.
-      for (var i = 0; i < 8; i++) {
-        var written = false;
-        unawaited(dbWriteQueue.run(() => written = true));
-        while (!written) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 1)),
-          );
-          await tester.pump(const Duration(milliseconds: 10));
-        }
-      }
+      await settleDatabaseGlitch(tester);
     });
   });
 }

@@ -26,8 +26,9 @@ import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+import '../repositories/settle_database_glitch.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -290,22 +291,13 @@ void main() {
       await until(() => middle.scrolled);
       expect(middle.scrolled, isTrue);
       // Finish the replacement's history write before disposing its providers.
-      var saved = false;
-      dbWriteQueue.run(() {}).then((_) => saved = true);
-      await until(() => saved, attempts: 200);
-      expect(saved, isTrue);
+      await settleDatabaseGlitch(tester);
       await tester.pumpWidget(const SizedBox());
       expect(fullscreenChanges, [false]);
       lease.close();
       container.dispose();
       await tester.pump(const Duration(seconds: 3));
-      var drained = false;
-      dbWriteQueue
-          .run(() {})
-          .then((_) => dbWriteQueue.run(() {}))
-          .then((_) => drained = true);
-      await until(() => drained, attempts: 200);
-      expect(drained, true);
+      await settleDatabaseGlitch(tester);
       expect(tester.takeException(), isNull);
     },
   );

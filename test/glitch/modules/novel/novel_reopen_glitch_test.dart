@@ -23,6 +23,7 @@ import 'package:mangayomi/services/get_html_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'novel_reader_harness_glitch.dart';
+import '../../repositories/settle_database_glitch.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
@@ -35,7 +36,6 @@ import 'package:mangayomi/modules/novel/novel_reader_controller_provider.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _CountingController extends NovelReaderController {
@@ -81,21 +81,6 @@ void main() {
           80,
           (i) => '<p>Paragraph $i with enough text to fill many pages.</p>',
         ).join();
-        Future<void> drainWrites() async {
-          var drained = false;
-          dbWriteQueue
-              .run(() {})
-              .then((_) => dbWriteQueue.run(() {}))
-              .then((_) => drained = true);
-          for (var i = 0; i < 500 && !drained; i++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
-            );
-            await tester.pump();
-          }
-          expect(drained, isTrue);
-        }
-
         Future<void> settle() async {
           for (var i = 0; i < 60; i++) {
             await tester.runAsync(
@@ -103,7 +88,7 @@ void main() {
             );
             await tester.pump(const Duration(milliseconds: 16));
           }
-          await drainWrites();
+          await settleDatabaseGlitch(tester);
         }
 
         Widget application() {
@@ -178,7 +163,7 @@ void main() {
             await tester.pump();
           }
           expect(find.byType(NovelWebView), findsNothing);
-          await drainWrites();
+          await settleDatabaseGlitch(tester);
         }
 
         void check(double expected) {
@@ -230,7 +215,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
         check(0.6);
-        await drainWrites();
+        await settleDatabaseGlitch(tester);
         final first =
             (firstState as dynamic).readerController as _CountingController;
         first.history.clear();
@@ -255,7 +240,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
         check(0.35);
-        await drainWrites();
+        await settleDatabaseGlitch(tester);
         final dynamic replaced = tester.state(find.byType(NovelWebView));
         final controller = replaced.readerController as _CountingController;
         controller.history.clear();
@@ -579,11 +564,6 @@ void main() {
     final page = pages.singleWhere((page) => page.contains('<img'));
     expect(page, isNot(contains('Paragraph')));
     await tester.pumpWidget(const SizedBox());
-    for (var i = 0; i < 30; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await settleDatabaseGlitch(tester);
   });
 }

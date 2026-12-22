@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'novel_reader_harness_glitch.dart';
+import '../../repositories/settle_database_glitch.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/glitch/modules/novel/widgets/novel_tap_zones_glitch.dart';
@@ -67,11 +68,6 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
-    for (var i = 0; i < 20; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 10));
-    }
+    await settleDatabaseGlitch(tester);
   });
 }

@@ -33,6 +33,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:shiori/shiori.dart';
 
 import '../../../services/translate/title_translate_fake_glitch.dart';
+import '../../../repositories/settle_database_glitch.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -345,7 +346,7 @@ void main() {
       expect(find.text('No downloads'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await settleDatabaseGlitch(tester);
     },
   );
 }

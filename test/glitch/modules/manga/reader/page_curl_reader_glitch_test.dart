@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -23,12 +22,13 @@ import 'package:mangayomi/modules/manga/reader/reader_view.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/repositories/db.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:mangayomi/repositories/history_repository.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/services/reader/u_chap_data_preload.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+import '../../../repositories/settle_database_glitch.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -381,22 +381,7 @@ void main() {
         }
       }
       await tester.pumpWidget(const SizedBox());
-      await wait(tester, 30);
-      final deadline = DateTime.now().add(const Duration(seconds: 20));
-      var saved = false;
-      unawaited(dbWriteQueue.run<void>(() => saved = true));
-      while (!saved && DateTime.now().isBefore(deadline)) {
-        await wait(tester, 1);
-      }
-      expect(saved, isTrue, reason: 'Reader history writes did not finish');
-      var readyForNextTest = false;
-      await tester.runAsync(() async {
-        unawaited(dbWriteQueue.run<void>(() => readyForNextTest = true));
-      });
-      while (!readyForNextTest && DateTime.now().isBefore(deadline)) {
-        await wait(tester, 1);
-      }
-      expect(readyForNextTest, isTrue);
+      await settleDatabaseGlitch(tester);
       expect(historyRepository.findFirstByMangaId(1)?.chapterId, chapter.id);
       expect(tester.takeException(), isNull);
     });

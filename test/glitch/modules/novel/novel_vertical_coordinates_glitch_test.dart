@@ -11,6 +11,7 @@ import 'package:mangayomi/services/get_html_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'novel_reader_harness_glitch.dart';
+import '../../repositories/settle_database_glitch.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
@@ -19,7 +20,6 @@ import 'package:mangayomi/l10n/l10n_delegates.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -107,18 +107,7 @@ void main() {
         Future<void> close() async {
           router.pop();
           await settle();
-          var drained = false;
-          dbWriteQueue
-              .run(() {})
-              .then((_) => dbWriteQueue.run(() {}))
-              .then((_) => drained = true);
-          for (var i = 0; i < 500 && !drained; i++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
-            );
-            await tester.pump();
-          }
-          expect(drained, true);
+          await settleDatabaseGlitch(tester);
         }
 
         Future<void> open() async {
@@ -218,7 +207,7 @@ void main() {
         }
         await close();
         await tester.pumpWidget(const SizedBox());
-        await settle();
+        await settleDatabaseGlitch(tester);
       }
     }
   });

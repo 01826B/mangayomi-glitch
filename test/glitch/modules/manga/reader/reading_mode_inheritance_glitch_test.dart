@@ -19,10 +19,11 @@ import 'package:mangayomi/modules/manga/reader/reader_view.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_bottom_bar.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:mangayomi/repositories/db.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/services/reader/u_chap_data_preload.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
+
+import '../../../repositories/settle_database_glitch.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -160,18 +161,7 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    var saved = false;
-    dbWriteQueue
-        .run(() {})
-        .then((_) => dbWriteQueue.run(() {}))
-        .then((_) => saved = true);
-    for (var i = 0; i < 200 && !saved; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    expect(saved, isTrue);
+    await settleDatabaseGlitch(tester);
     await tester.pump();
     expect(tester.takeException(), isNull);
   }

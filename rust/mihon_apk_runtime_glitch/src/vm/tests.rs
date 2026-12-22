@@ -21,6 +21,9 @@ fn fixture<'a>(dex: &'a Program, cancel: &'a AtomicBool) -> Vm<'a> {
         calls: 0,
         status: 0,
         listing_origin: None,
+        page_turns: None,
+        gathers: false,
+        spare_steps: 0,
         partial: false,
         statics: HashMap::new(),
         heap: vec![],
@@ -1171,6 +1174,13 @@ fn listing_budget_stops_after_sixteen_and_rejects_origin_changes() -> Result<()>
     vm.set(&request, "url", S("https://another.example.org/".into()))?;
     assert!(vm.exchange(&call, true).is_err());
     assert!(vm.listing_origin.is_none());
+    // A video list asks several hosts, so it gets the sixteen whatever the site.
+    (vm.calls, vm.gathers) = (12, true);
+    for _ in 0..4 {
+        vm.exchange(&call, true)?;
+    }
+    assert!(vm.exchange(&call, true).is_err());
+    vm.gathers = false;
     let hard = vm.exchange(&call, true).unwrap_err();
     assert!(hard.downcast_ref::<GuestException>().is_none());
     vm.partial = true;
@@ -1182,6 +1192,82 @@ fn listing_budget_stops_after_sixteen_and_rejects_origin_changes() -> Result<()>
             "HTTP limit"
         ))
     ));
+    Ok(())
+}
+#[test]
+fn a_chapter_list_turns_pages_apart_from_the_request_budget() -> Result<()> {
+    struct Web(std::cell::Cell<usize>);
+    impl crate::Host for Web {
+        fn get(&self, _: &url::Url, _: &crate::Headers, _: &AtomicBool) -> Result<crate::Response> {
+            Ok(crate::Response {
+                status: 200,
+                headers: Default::default(),
+                body: "a".repeat(self.0.get()),
+            })
+        }
+    }
+    let web = Web(std::cell::Cell::new(200 << 10));
+    let mut vm = blank();
+    vm.bytes = 1 << 30;
+    vm.host = Some(&web);
+    let call = vm.alloc("Lokhttp3/Call;")?;
+    let request = vm.alloc("Lokhttp3/Request;")?;
+    vm.set(&call, "request", request.clone())?;
+    let mut ask = |vm: &mut Vm<'_>, link: String| {
+        vm.set(&request, "url", S(link.into()))?;
+        vm.exchange(&call, true)
+    };
+
+    // Outside a chapter list every request counts, and the ninth may not be large.
+    for page in 1..=8 {
+        ask(&mut vm, format!("https://example.org/list?page={page}"))?;
+    }
+    assert!(ask(&mut vm, "https://example.org/list?page=9".into()).is_err());
+
+    // Inside one, the first request counts and each new page of it is a turn.
+    (vm.calls, vm.page_turns) = (0, Some((0, None)));
+    for page in 1..=65 {
+        ask(&mut vm, format!("https://example.org/list?page={page}"))?;
+    }
+    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (1, 64));
+    // A list that never ends stops, and keeps stopping.
+    for page in 66..=67 {
+        let over = ask(&mut vm, format!("https://example.org/list?page={page}"));
+        assert_eq!(over.unwrap_err().to_string(), "HTTP limit");
+    }
+
+    // The same page again, another path and another site are ordinary requests.
+    web.0.set(0);
+    (vm.calls, vm.page_turns) = (0, Some((0, None)));
+    for link in ["/list?page=1", "/list?page=1", "/other?page=2"] {
+        ask(&mut vm, format!("https://example.org{link}"))?;
+    }
+    ask(&mut vm, "https://example.com/other?page=3".into())?;
+    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (4, 0));
+    ask(&mut vm, "https://example.com/other?page=3#top".into())?;
+    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (4, 1));
+    for page in 0..8 {
+        ask(&mut vm, format!("https://example.org/{page}"))?;
+    }
+    let over = ask(&mut vm, "https://example.org/8".into());
+    assert_eq!(over.unwrap_err().to_string(), "HTTP limit");
+
+    // A video list may bring large answers until its thirteenth request.
+    web.0.set(200 << 10);
+    (vm.calls, vm.page_turns, vm.gathers) = (11, None, true);
+    ask(&mut vm, "https://example.org/host".into())?;
+    let over = ask(&mut vm, "https://example.org/host".into());
+    assert_eq!(over.unwrap_err().to_string(), "listing response limit");
+    vm.gathers = false;
+
+    // A turn has its own, larger page size, and nothing beyond it.
+    (vm.calls, vm.page_turns) = (0, Some((0, None)));
+    ask(&mut vm, "https://example.org/list".into())?;
+    web.0.set(512 << 10);
+    ask(&mut vm, "https://example.org/list?page=2".into())?;
+    web.0.set((512 << 10) + 1);
+    let over = ask(&mut vm, "https://example.org/list?page=3".into());
+    assert_eq!(over.unwrap_err().to_string(), "listing response limit");
     Ok(())
 }
 #[test]
@@ -1964,6 +2050,9 @@ fn limits_grow_only_with_what_was_received() -> Result<()> {
     assert_eq!((vm.room(4096), vm.object_room()), (4096, 81920));
     assert!(vm.steps == 6 << 20 && vm.bytes < 40 << 20);
     assert_eq!(vm.text_room(), 200 << 10);
+    let before = vm.bytes;
+    vm.receive(200 << 10)?;
+    assert_eq!(vm.bytes, before + (600 << 10));
     vm.receive(16 << 20)?;
     assert!(vm.room(4096) > 200_000 && vm.object_room() > 500_000);
     vm.receive(16 << 20)?;
@@ -2013,6 +2102,21 @@ fn endless_guests_stop_after_a_large_answer() -> Result<()> {
     let (unit, method) = guest(1, &[0x0000, 0xff28]);
     let error = vm.execute(&unit, &method, &[], 0).err().context("ran on")?;
     assert!(error.to_string().contains("instruction limit"), "{error}");
+    assert!(error.downcast_ref::<GuestException>().is_none());
+
+    // A video list lets the host that ran on fail by itself once, and stops for good at the next.
+    (vm.steps, vm.spare_steps) = (1000, 500);
+    let error = vm.execute(&unit, &method, &[], 0).err().context("ran on")?;
+    assert!(matches!(
+        error.downcast_ref(),
+        Some(GuestException::Raised(
+            "Ljava/io/IOException;",
+            "instruction limit"
+        ))
+    ));
+    assert_eq!((vm.steps, vm.spare_steps), (500, 0));
+    let error = vm.execute(&unit, &method, &[], 0).err().context("ran on")?;
+    assert!(error.downcast_ref::<GuestException>().is_none());
     Ok(())
 }
 #[test]
@@ -3402,5 +3506,175 @@ fn hmac_sha256_and_url_safe_base64() -> Result<()> {
         invoke(&mut vm, "Lokio/ByteString;", "base64", &[raw])?.text()?,
         "+//+"
     );
+    Ok(())
+}
+
+#[test]
+fn p256_keys_sign_as_rfc_6979_and_verify() -> Result<()> {
+    use p256::pkcs8::EncodePrivateKey;
+    fn hex(text: &str) -> Vec<u8> {
+        let digit = |i| u8::from_str_radix(&text[i..i + 2], 16).unwrap();
+        (0..text.len()).step_by(2).map(digit).collect()
+    }
+    fn read(vm: &Vm<'_>, v: &V) -> Vec<u8> {
+        let items = &vm.get(v).unwrap().items;
+        items.iter().map(|b| b.num().unwrap() as u8).collect()
+    }
+    fn array(vm: &mut Vm<'_>, bytes: &[u8]) -> V {
+        let items = bytes.iter().map(|b| N(*b as i8 as i64)).collect();
+        vm.collection("[B", items).unwrap()
+    }
+    const FACTORY: &str = "Ljava/security/KeyFactory;";
+    const SIGNATURE: &str = "Ljava/security/Signature;";
+    const KEY: &str = "Ljava/security/Key;";
+    let mut vm = blank();
+    vm.bytes = 65536;
+
+    // RFC 6979 A.2.5: the P-256 key, and its SHA-256 signature of "sample".
+    let secret = hex("C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721");
+    let der = p256::SecretKey::from_slice(&secret).unwrap();
+    let der = der.to_pkcs8_der().unwrap();
+    let spec = array(&mut vm, der.as_bytes());
+    vm.edit(&spec)?.class = "Ljava/security/spec/PKCS8EncodedKeySpec;".into();
+    let factory = invoke(&mut vm, FACTORY, "getInstance", &[S("EC".into())])?;
+    let private = invoke(
+        &mut vm,
+        FACTORY,
+        "generatePrivate",
+        &[factory.clone(), spec],
+    )?;
+    let signer = invoke(
+        &mut vm,
+        SIGNATURE,
+        "getInstance",
+        &[S("SHA256withECDSA".into())],
+    )?;
+    let sample = array(&mut vm, b"sample");
+    invoke(
+        &mut vm,
+        SIGNATURE,
+        "initSign",
+        &[signer.clone(), private.clone()],
+    )?;
+    invoke(
+        &mut vm,
+        SIGNATURE,
+        "update",
+        &[signer.clone(), sample.clone()],
+    )?;
+    let signed = invoke(&mut vm, SIGNATURE, "sign", &[signer.clone()])?;
+    let expected = p256::ecdsa::Signature::from_slice(&hex(concat!(
+        "EFD48B2AACB6A8FD1140DD9CD45E81D69D2C877B56AAF991C34D0EA84EAF3716",
+        "F7CB1C942D657C41D436C7A1B6E29F65F3E900DBB9AFF4064DC4AB2F843ACDA8"
+    )))
+    .unwrap();
+    assert_eq!(read(&vm, &signed), expected.to_der().as_bytes());
+    let encoded = invoke(&mut vm, KEY, "getEncoded", &[private])?;
+    assert_eq!(read(&vm, &encoded), der.as_bytes());
+
+    // A generated pair: the public half verifies, and survives its encoding.
+    const GENERATOR: &str = "Ljava/security/KeyPairGenerator;";
+    let generator = invoke(&mut vm, GENERATOR, "getInstance", &[S("EC".into())])?;
+    let curve = vm.object(
+        "Ljava/security/spec/ECGenParameterSpec;",
+        "name",
+        S("secp256r1".into()),
+    )?;
+    invoke(
+        &mut vm,
+        GENERATOR,
+        "initialize",
+        &[generator.clone(), curve.clone()],
+    )?;
+    let pair = invoke(&mut vm, GENERATOR, "generateKeyPair", &[generator.clone()])?;
+    let private = invoke(
+        &mut vm,
+        "Ljava/security/KeyPair;",
+        "getPrivate",
+        &[pair.clone()],
+    )?;
+    let public = invoke(&mut vm, "Ljava/security/KeyPair;", "getPublic", &[pair])?;
+    invoke(&mut vm, SIGNATURE, "initSign", &[signer.clone(), private])?;
+    invoke(
+        &mut vm,
+        SIGNATURE,
+        "update",
+        &[signer.clone(), sample.clone()],
+    )?;
+    let signed = invoke(&mut vm, SIGNATURE, "sign", &[signer.clone()])?;
+    let spec = invoke(&mut vm, KEY, "getEncoded", &[public.clone()])?;
+    vm.edit(&spec)?.class = "Ljava/security/spec/X509EncodedKeySpec;".into();
+    let restored = invoke(&mut vm, FACTORY, "generatePublic", &[factory, spec])?;
+    assert_eq!(read(&vm, &restored), read(&vm, &public));
+    let other = array(&mut vm, b"samplf");
+    for (message, valid) in [(sample, 1), (other, 0)] {
+        invoke(
+            &mut vm,
+            SIGNATURE,
+            "initVerify",
+            &[signer.clone(), restored.clone()],
+        )?;
+        invoke(&mut vm, SIGNATURE, "update", &[signer.clone(), message])?;
+        let verdict = invoke(
+            &mut vm,
+            SIGNATURE,
+            "verify",
+            &[signer.clone(), signed.clone()],
+        )?;
+        assert_eq!(verdict, N(valid));
+    }
+
+    // The point's coordinates come out as Java prints a positive BigInteger.
+    const POINT: &str = "Ljava/security/spec/ECPoint;";
+    let w = invoke(
+        &mut vm,
+        "Ljava/security/interfaces/ECPublicKey;",
+        "getW",
+        &[public.clone()],
+    )?;
+    let mut point = vec![4];
+    for part in ["getAffineX", "getAffineY"] {
+        let n = invoke(&mut vm, POINT, part, &[w.clone()])?;
+        let bytes = invoke(&mut vm, "Ljava/math/BigInteger;", "toByteArray", &[n])?;
+        let bytes = read(&vm, &bytes);
+        assert!(bytes[0] < 0x80 && (bytes.len() < 2 || bytes[0] != 0 || bytes[1] >= 0x80));
+        let digits = &bytes[bytes.len().saturating_sub(32)..];
+        point.extend(std::iter::repeat_n(0, 32 - digits.len()).chain(digits.iter().copied()));
+    }
+    assert_eq!(point, read(&vm, &public));
+
+    // Anything else is refused the way Java refuses it.
+    let raised = |e: anyhow::Error| match e.downcast_ref() {
+        Some(GuestException::Raised(class, _)) => *class,
+        _ => "",
+    };
+    let rsa = invoke(&mut vm, GENERATOR, "getInstance", &[S("RSA".into())]);
+    assert_eq!(
+        raised(rsa.unwrap_err()),
+        "Ljava/security/NoSuchAlgorithmException;"
+    );
+    vm.set(&curve, "name", S("secp384r1".into()))?;
+    let wide = invoke(&mut vm, GENERATOR, "initialize", &[generator, curve]);
+    assert_eq!(
+        raised(wide.unwrap_err()),
+        "Ljava/security/InvalidAlgorithmParameterException;"
+    );
+    let wrong = invoke(&mut vm, SIGNATURE, "initSign", &[signer, public]);
+    assert_eq!(
+        raised(wrong.unwrap_err()),
+        "Ljava/security/InvalidKeyException;"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_one_thread_is_interrupted_when_its_call_is_cancelled() -> Result<()> {
+    let mut vm = blank();
+    let thread = invoke(&mut vm, "Ljava/lang/Thread;", "currentThread", &[])?;
+    let one = std::slice::from_ref(&thread);
+    assert!(invoke(&mut vm, "Ljava/lang/Thread;", "isInterrupted", one)? == N(0));
+    invoke(&mut vm, "Ljava/lang/Thread;", "interrupt", one)?;
+    vm.cancel.store(true, Ordering::Relaxed);
+    assert!(invoke(&mut vm, "Ljava/lang/Thread;", "isInterrupted", one)? == N(1));
     Ok(())
 }

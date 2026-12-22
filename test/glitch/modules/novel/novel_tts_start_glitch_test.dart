@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'novel_reader_harness_glitch.dart';
+import '../../repositories/settle_database_glitch.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
@@ -118,7 +119,7 @@ void main() {
       expect(state.chapter.id, chapters[3].id);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await settle();
+      await settleDatabaseGlitch(tester);
     },
     skip: Platform.isLinux,
   );
@@ -237,7 +238,7 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await settle();
+      await settleDatabaseGlitch(tester);
       expect(novelTtsCompletedGlitch, isNull);
       expect(novelTtsCancelGlitch, isNull);
     });
@@ -369,7 +370,7 @@ void main() {
       expect(state.chapter.id, chapter.id);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await settle();
+      await settleDatabaseGlitch(tester);
     }, skip: Platform.isLinux);
   }
 }

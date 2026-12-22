@@ -109,7 +109,13 @@ pub struct Vm<'a> {
     pub calls: usize,
     pub status: u16,
     pub listing_origin: Option<url::Origin>,
+    /// Set while a whole chapter list is being read: how many page turns it took, and the last GET.
+    pub page_turns: Option<(usize, Option<url::Url>)>,
     pub(crate) partial: bool,
+    /// A call that gathers from several places, as a video list does from its hosts.
+    pub(crate) gathers: bool,
+    /// Steps kept back for such a call: the place that runs out fails alone, once.
+    pub(crate) spare_steps: usize,
     pub dex: &'a Program,
     pub statics: HashMap<Arc<str>, V>,
     pub heap: Vec<Object>,
@@ -882,7 +888,14 @@ impl Vm<'_> {
         }
         loop {
             ensure!(!self.cancel.load(Ordering::Relaxed), "cancelled");
-            self.tick(1, "instruction limit")?;
+            if let Err(limit) = self.tick(1, "instruction limit") {
+                ensure!(self.spare_steps > 0, limit);
+                self.steps = std::mem::take(&mut self.spare_steps);
+                bail!(GuestException::Raised(
+                    "Ljava/io/IOException;",
+                    "instruction limit"
+                ));
+            }
             self.audit()?;
             ensure!(pc < size, "bad jump");
             let start = pc;

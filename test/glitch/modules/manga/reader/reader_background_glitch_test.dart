@@ -33,11 +33,12 @@ import 'package:mangayomi/modules/manga/reader/image_view_webtoon.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/repositories/db.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
 import 'package:mangayomi/services/reader/u_chap_data_preload.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+import '../../../repositories/settle_database_glitch.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -185,6 +186,15 @@ void main() {
     }
   }
 
+  WidgetTesterCallback closing(WidgetTesterCallback body) => (tester) async {
+    try {
+      await body(tester);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await settleDatabaseGlitch(tester);
+    }
+  };
+
   Future<void> capture(WidgetTester tester, String name) async {
     final dir = _captureDir;
     if (dir == null) return;
@@ -248,15 +258,7 @@ void main() {
     Future<void> closeReader() async {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpWidget(const SizedBox());
-      var saved = false;
-      dbWriteQueue
-          .run(() {})
-          .then((_) => dbWriteQueue.run(() {}))
-          .then((_) => saved = true);
-      for (var i = 0; !saved && i < 300; i++) {
-        await wait(tester, 1);
-      }
-      expect(saved, isTrue);
+      await settleDatabaseGlitch(tester);
     }
 
     Future<void> check(double width, {int page = 1, bool atTop = false}) async {
@@ -357,6 +359,7 @@ void main() {
     await tester.pumpWidget(reader());
     expect(controller.offset, 123);
     await tester.pumpWidget(const SizedBox());
+    await settleDatabaseGlitch(tester);
   });
 
   for (final brightness in Brightness.values) {
@@ -385,125 +388,130 @@ void main() {
       }
       final name =
           '${brightness.name}_${mode.name}_${spread ? "double" : "single"}_${curl ? "curl" : "slide"}_${duo ? "duo" : "normal"}';
-      testWidgets('$name paints all four backgrounds', (tester) async {
-        final size = duo && mode == ReaderMode.vertical
-            ? const Size(550, 900)
-            : const Size(1100, 800);
-        await tester.binding.setSurfaceSize(size);
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.runAsync(() => start(mode, spread: spread, curl: curl));
-        DuoGlitch.current = duo;
-        if (curl) await tester.runAsync(PageCurlGlitch.load);
-        final theme = ThemeData(brightness: brightness);
-        await tester.pumpWidget(
-          RepaintBoundary(
-            key: const ValueKey('capture'),
-            child: UncontrolledProviderScope(
-              container: container,
-              child: MaterialApp(
-                theme: theme,
-                localizationsDelegates: appLocalizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: MangaChapterPageGallery(
-                  chapter: chapter,
-                  chapterUrlModel: pages(),
+      testWidgets(
+        '$name paints all four backgrounds',
+        closing((tester) async {
+          final size = duo && mode == ReaderMode.vertical
+              ? const Size(550, 900)
+              : const Size(1100, 800);
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.runAsync(() => start(mode, spread: spread, curl: curl));
+          DuoGlitch.current = duo;
+          if (curl) await tester.runAsync(PageCurlGlitch.load);
+          final theme = ThemeData(brightness: brightness);
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: const ValueKey('capture'),
+              child: UncontrolledProviderScope(
+                container: container,
+                child: MaterialApp(
+                  theme: theme,
+                  localizationsDelegates: appLocalizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  home: MangaChapterPageGallery(
+                    chapter: chapter,
+                    chapterUrlModel: pages(),
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-        await wait(tester);
-        expect(find.byType(ReaderPageError), findsNothing);
-        final failures = <String>[];
-        for (final background in BackgroundColor.values) {
-          container.read(backgroundColorStateProvider.notifier).set(background);
-          await wait(tester, 30);
-          final expected = switch (background) {
-            BackgroundColor.black => Colors.black,
-            BackgroundColor.grey => Colors.grey,
-            BackgroundColor.white => Colors.white,
-            BackgroundColor.automatic => theme.colorScheme.surface,
-          };
-          final context = tester.element(find.byType(MangaChapterPageGallery));
-          expect(readerBackgroundColorGlitch(context, background), expected);
-          var backgroundPoint = const Offset(1, 400);
-          if (mode == ReaderMode.horizontalContinuous) {
-            final images = find.byType(ImageViewVertical);
-            final first = tester.getRect(images.at(0));
-            final second = tester.getRect(images.at(1));
-            expect(second.left - first.right, ShioriSpace.s8);
-            backgroundPoint = Offset(
-              (first.right + second.left) / 2,
-              first.center.dy,
+          );
+          await wait(tester);
+          expect(find.byType(ReaderPageError), findsNothing);
+          final failures = <String>[];
+          for (final background in BackgroundColor.values) {
+            container
+                .read(backgroundColorStateProvider.notifier)
+                .set(background);
+            await wait(tester, 30);
+            final expected = switch (background) {
+              BackgroundColor.black => Colors.black,
+              BackgroundColor.grey => Colors.grey,
+              BackgroundColor.white => Colors.white,
+              BackgroundColor.automatic => theme.colorScheme.surface,
+            };
+            final context = tester.element(
+              find.byType(MangaChapterPageGallery),
             );
-          }
-          final actual = await pixel(tester, backgroundPoint);
-          if (actual.toARGB32() != expected.toARGB32()) {
-            failures.add('${background.name}: $actual != $expected');
-          }
-          await capture(tester, '${name}_${background.name}');
-          if (curl) {
-            final controller =
-                tester.widget<PageView>(find.byType(PageView)).controller
-                    as ReaderPageController;
-            for (final previous in [false, true]) {
-              controller.jumpToPage(1);
-              await wait(tester, 10);
-              for (final progress in [0.1, 0.4, 0.7, 0.999]) {
-                controller.jumpTo(
-                  (1 + (previous ? -progress : progress)) *
-                      controller.position.viewportDimension,
-                );
-                await tester.pump();
-                await tester.pump();
-                await tester.pump();
-                await capture(
-                  tester,
-                  '${name}_${background.name}_${previous ? 'back' : 'next'}_$progress',
-                );
+            expect(readerBackgroundColorGlitch(context, background), expected);
+            var backgroundPoint = const Offset(1, 400);
+            if (mode == ReaderMode.horizontalContinuous) {
+              final images = find.byType(ImageViewVertical);
+              final first = tester.getRect(images.at(0));
+              final second = tester.getRect(images.at(1));
+              expect(second.left - first.right, ShioriSpace.s8);
+              backgroundPoint = Offset(
+                (first.right + second.left) / 2,
+                first.center.dy,
+              );
+            }
+            final actual = await pixel(tester, backgroundPoint);
+            if (actual.toARGB32() != expected.toARGB32()) {
+              failures.add('${background.name}: $actual != $expected');
+            }
+            await capture(tester, '${name}_${background.name}');
+            if (curl) {
+              final controller =
+                  tester.widget<PageView>(find.byType(PageView)).controller
+                      as ReaderPageController;
+              for (final previous in [false, true]) {
+                controller.jumpToPage(1);
+                await wait(tester, 10);
+                for (final progress in [0.1, 0.4, 0.7, 0.999]) {
+                  controller.jumpTo(
+                    (1 + (previous ? -progress : progress)) *
+                        controller.position.viewportDimension,
+                  );
+                  await tester.pump();
+                  await tester.pump();
+                  await tester.pump();
+                  await capture(
+                    tester,
+                    '${name}_${background.name}_${previous ? 'back' : 'next'}_$progress',
+                  );
+                }
               }
+              controller.jumpToPage(0);
+              await wait(tester, 10);
             }
-            controller.jumpToPage(0);
-            await wait(tester, 10);
-          }
-          if (spread && !mode.isContinuous) {
-            final photo = tester.widget<PhotoView>(
-              find.byType(PhotoView).first,
-            );
-            photo.controller!.scale = 0.5;
-            await tester.pump();
-            final zoomed = await pixel(tester, const Offset(1, 400));
-            if (zoomed.toARGB32() != expected.toARGB32()) {
-              failures.add('zoom ${background.name}: $zoomed');
+            if (spread && !mode.isContinuous) {
+              final photo = tester.widget<PhotoView>(
+                find.byType(PhotoView).first,
+              );
+              photo.controller!.scale = 0.5;
+              await tester.pump();
+              final zoomed = await pixel(tester, const Offset(1, 400));
+              if (zoomed.toARGB32() != expected.toARGB32()) {
+                failures.add('zoom ${background.name}: $zoomed');
+              }
+              photo.controller!.scale = 1;
+              await tester.pump();
             }
-            photo.controller!.scale = 1;
-            await tester.pump();
           }
-        }
-        if (!spread && mode == ReaderMode.ltr && !curl) {
-          for (final scale in ScaleType.values) {
-            container.read(scaleTypeStateProvider.notifier).set(scale);
-            await wait(tester, 10);
-            final surface = tester.widget<UpscaleReaderSurfaceGlitch>(
-              find.byType(UpscaleReaderSurfaceGlitch),
-            );
-            expect(surface.backgroundColor, theme.colorScheme.surface);
-            final actual = (await pixel(
-              tester,
-              const Offset(1, 400),
-            )).toARGB32();
-            expect(
-              [theme.colorScheme.surface.toARGB32(), Colors.cyan.toARGB32()],
-              contains(actual),
-              reason: scale.name,
-            );
+          if (!spread && mode == ReaderMode.ltr && !curl) {
+            for (final scale in ScaleType.values) {
+              container.read(scaleTypeStateProvider.notifier).set(scale);
+              await wait(tester, 10);
+              final surface = tester.widget<UpscaleReaderSurfaceGlitch>(
+                find.byType(UpscaleReaderSurfaceGlitch),
+              );
+              expect(surface.backgroundColor, theme.colorScheme.surface);
+              final actual = (await pixel(
+                tester,
+                const Offset(1, 400),
+              )).toARGB32();
+              expect(
+                [theme.colorScheme.surface.toARGB32(), Colors.cyan.toARGB32()],
+                contains(actual),
+                reason: scale.name,
+              );
+            }
           }
-        }
-        await tester.pumpWidget(const SizedBox());
-        await wait(tester, 5);
-        expect(failures, isEmpty);
-        expect(tester.takeException(), isNull);
-      });
+          expect(failures, isEmpty);
+          expect(tester.takeException(), isNull);
+        }),
+      );
     }
   }
 
@@ -569,6 +577,7 @@ void main() {
       }
     }
     await tester.pumpWidget(const SizedBox());
+    await settleDatabaseGlitch(tester);
   });
 
   for (final failed in [false, true]) {
@@ -609,7 +618,7 @@ void main() {
           expect(tester.takeException(), isNull);
         }
         await tester.pumpWidget(const SizedBox());
-        await wait(tester, 5);
+        await settleDatabaseGlitch(tester);
       },
     );
   }

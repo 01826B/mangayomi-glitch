@@ -12,6 +12,7 @@ import 'package:mangayomi/services/get_html_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'novel_reader_harness_glitch.dart';
+import '../../repositories/settle_database_glitch.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
@@ -21,7 +22,6 @@ import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 import 'package:mangayomi/providers/reader_state_provider.dart';
-import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -91,21 +91,6 @@ void main() {
             ),
           ),
         );
-        Future<void> drain() async {
-          var done = false;
-          dbWriteQueue
-              .run(() {})
-              .then((_) => dbWriteQueue.run(() {}))
-              .then((_) => done = true);
-          for (var i = 0; i < 500 && !done; i++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
-            );
-            await tester.pump();
-          }
-          expect(done, isTrue);
-        }
-
         Future<void> settle() async {
           for (var i = 0; i < 100; i++) {
             await tester.runAsync(
@@ -113,7 +98,7 @@ void main() {
             );
             await tester.pump(const Duration(milliseconds: 16));
           }
-          await drain();
+          await settleDatabaseGlitch(tester);
         }
 
         String visible() => tester
@@ -173,7 +158,7 @@ void main() {
           }
           await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();
-          await drain();
+          await settleDatabaseGlitch(tester);
           expect(find.byType(NovelWebView), findsNothing);
         }
 

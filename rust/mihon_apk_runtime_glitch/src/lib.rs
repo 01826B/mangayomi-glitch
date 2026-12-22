@@ -59,6 +59,71 @@ fn keep_chapter_memos(
     }
 }
 
+fn keep_listed_pages(
+    kept: &mut std::collections::HashMap<(String, String), Value>,
+    request: &Value,
+    pages: &Value,
+) {
+    let Some(id) = request["sourceId"].as_str() else {
+        return;
+    };
+    for page in pages.as_array().into_iter().flatten() {
+        let (Some(image), Some(path)) = (page["imageUrl"].as_str(), page["url"].as_str()) else {
+            continue;
+        };
+        if path.is_empty() || path.len() > 16384 || !page["index"].is_u64() {
+            continue;
+        }
+        // shortcut: forgets everything at the cap instead of the oldest; a
+        // forgotten page only loses the backups its package keeps outside the
+        // picture address. Keep an order if long sessions start missing them.
+        if kept.len() >= 4096 {
+            kept.clear();
+        }
+        kept.insert(
+            (id.to_owned(), image.to_owned()),
+            json!({"index": page["index"], "url": path, "imageUrl": image}),
+        );
+    }
+}
+
+fn listed_page(
+    kept: &std::collections::HashMap<(String, String), Value>,
+    request: &Value,
+) -> Option<Value> {
+    let page = &request["pageData"];
+    if request["method"] != "getImageFallback" || page["url"].as_str() != Some("") {
+        return None;
+    }
+    let key = (
+        request["sourceId"].as_str()?.into(),
+        page["imageUrl"].as_str()?.into(),
+    );
+    let mut request = request.clone();
+    request["pageData"] = kept.get(&key)?.clone();
+    Some(request)
+}
+
+#[test]
+fn a_failed_picture_is_asked_about_as_the_page_its_package_listed() {
+    let mut kept = Default::default();
+    let list = json!({"sourceId": "7", "method": "getPageList"});
+    let pages = json!([
+        {"index": 3, "url": "[\"a\",\"b\"]", "imageUrl": "https://a/1.jpg"},
+        {"index": 4, "url": "", "imageUrl": "https://a/2.jpg"},
+    ]);
+    keep_listed_pages(&mut kept, &list, &pages);
+    let ask = |source: &str, image: &str| json!({"sourceId": source, "method": "getImageFallback", "pageData": {"index": 0, "url": "", "imageUrl": image}});
+    let found = listed_page(&kept, &ask("7", "https://a/1.jpg")).unwrap();
+    assert_eq!(found["pageData"], pages[0]);
+    assert_eq!(found["method"], "getImageFallback");
+    assert!(listed_page(&kept, &ask("7", "https://a/2.jpg")).is_none());
+    assert!(listed_page(&kept, &ask("8", "https://a/1.jpg")).is_none());
+    let mut pace = ask("7", "https://a/1.jpg");
+    pace["method"] = json!("requestPace");
+    assert!(listed_page(&kept, &pace).is_none());
+}
+
 #[test]
 fn chapter_memos_stay_out_of_the_stored_chapter_list() {
     let mut kept = Default::default();
@@ -116,6 +181,8 @@ pub struct Session {
     memos: std::collections::VecDeque<(i64, Value)>,
     /// The app stores a chapter as its address alone and tells chapters apart by it, so this never travels in the address.
     chapters: std::collections::HashMap<(i64, String), Value>,
+    /// A page as its package listed it, found again by its picture: the app asks about a failed picture by address alone.
+    listed: std::collections::HashMap<(String, String), Value>,
     responses: std::cell::RefCell<cache::Cache>,
 }
 
@@ -178,7 +245,10 @@ impl Session {
             calls: 0,
             status: 0,
             listing_origin: None,
+            page_turns: None,
             partial: false,
+            gathers: false,
+            spare_steps: 0,
             dex: &dex,
             heap: vec![],
             statics: Default::default(),
@@ -248,6 +318,7 @@ impl Session {
             recent: Default::default(),
             memos: Default::default(),
             chapters: Default::default(),
+            listed: Default::default(),
             responses: Default::default(),
             statics,
         })
@@ -271,6 +342,8 @@ impl Session {
         cancel: &AtomicBool,
         host: Option<&dyn Host>,
     ) -> Result<Value> {
+        let listed = listed_page(&self.listed, request);
+        let request = listed.as_ref().unwrap_or(request);
         let mut result = self.request_once(request, cancel, host);
         // Memos live only while the package is loaded; the chapter list of the work brings a missing one back.
         if result.is_err()
@@ -286,6 +359,7 @@ impl Session {
         }
         if request["method"] == "getPageList" {
             if let Ok(pages) = &mut result {
+                keep_listed_pages(&mut self.listed, request, pages);
                 self.settle_images(request, pages, cancel);
             }
         }
@@ -380,6 +454,11 @@ impl Session {
                         | "getVideoList"
                 )
             ),
+            page_turns: matches!(
+                request["method"].as_str(),
+                Some("getChapterList" | "getEpisodeList")
+            )
+            .then_some((0, None)),
             listing_origin: if matches!(
                 request["method"].as_str(),
                 Some("getPopularManga" | "getLatestManga" | "getSearchManga")
@@ -394,6 +473,12 @@ impl Session {
             heap: self.heap.clone(),
             statics: self.statics.clone(),
             cancel,
+            gathers: request["method"] == "getVideoList",
+            spare_steps: if request["method"] == "getVideoList" {
+                150000
+            } else {
+                0
+            },
             steps: 150000,
             bytes: TEXT_LIMIT,
         };

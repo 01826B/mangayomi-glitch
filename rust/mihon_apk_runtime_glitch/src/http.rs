@@ -71,6 +71,15 @@ pub trait Host {
     fn get(&self, url: &Url, headers: &Headers, cancel: &AtomicBool) -> Result<Response>;
 }
 
+/// Page turns one chapter list may take. Measured 2026-12-23 on the lists that stopped
+/// at twelve requests: the longest took 52 turns (13 pages of about 255 KiB, each asked
+/// for under four fragments, 13 MiB in all); another site's longest took 31 (624
+/// chapters at 20 a page, about 27 KiB each), and 21 of its 60 listed works took more
+/// than twelve.
+const PAGE_TURNS: usize = 64;
+/// The largest page a turn may bring: twice the heaviest page measured.
+const PAGE_TURN_BODY: usize = 512 << 10;
+
 /// Tags jsoup lays out as blocks.
 const BLOCK_TAGS: [&str; 64] = [
     "html",
@@ -271,7 +280,29 @@ impl Vm<'_> {
         {
             self.listing_origin = None;
         }
-        if self.calls > 12 && (self.calls > 16 || self.listing_origin.is_none()) {
+        // A chapter list has no page argument, so the package reads every page of it in
+        // one call: the same address again with another query or fragment. Those turns
+        // are counted apart from the twelve requests a call may make.
+        let get = !self.get(request)?.fields.contains_key("post");
+        let mut turn = false;
+        if let Some((turns, last)) = &mut self.page_turns {
+            turn = get
+                && last.as_ref().is_some_and(|last| {
+                    last.origin() == url.origin() && last.path() == url.path() && *last != url
+                });
+            *last = get.then(|| url.clone());
+            if turn {
+                self.calls -= 1;
+                *turns += 1;
+                if *turns > PAGE_TURNS {
+                    return Err(self.over("HTTP limit"));
+                }
+            }
+        }
+        // A list of one site's works, and a video list that asks several hosts, get sixteen.
+        // Measured 2026-12-23: a video list took fourteen where one host wanted the device attested.
+        let wide = self.gathers || self.listing_origin.is_some();
+        if self.calls > 12 && (self.calls > 16 || !wide) {
             return Err(self.over("HTTP limit"));
         }
         let host = self.host.context("HTTP host required")?;
@@ -327,7 +358,12 @@ impl Vm<'_> {
         if response.body.len() > 512 << 10 {
             self.listing_origin = None;
         }
-        if self.calls > 8 && response.body.len() > 64 << 10 {
+        // Large answers are for the first requests: eight, or the twelve a video list
+        // may spend before its last hosts (one came ninth with a 117 KiB page once
+        // another host had the device attested).
+        let room = if turn { PAGE_TURN_BODY } else { 64 << 10 };
+        let early = if self.gathers { 12 } else { 8 };
+        if (turn || self.calls > early) && response.body.len() > room {
             return Err(self.over("listing response limit"));
         }
         self.receive(response.body.len())?;

@@ -560,6 +560,19 @@ struct PublicWeb<'a> {
     source: String,
     agent: &'a str,
     webview: Option<(u16, &'a str)>,
+    runtime: CallRuntime,
+    clients: std::cell::RefCell<Vec<(String, Vec<std::net::SocketAddr>, reqwest::Client)>>,
+}
+
+#[derive(Default)]
+struct CallRuntime(std::cell::OnceCell<tokio::runtime::Runtime>);
+
+impl Drop for CallRuntime {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
 }
 
 impl<'a> PublicWeb<'a> {
@@ -611,6 +624,8 @@ impl<'a> PublicWeb<'a> {
             sni: req["managedSni"] == true,
             media_only,
             drawing: req["method"] == "renderPage",
+            runtime: Default::default(),
+            clients: Default::default(),
         }
     }
 
@@ -1023,24 +1038,39 @@ impl PublicWeb<'_> {
             if !self.jellyfin {
                 check_destinations(&addresses)?;
             }
-            let mut builder = reqwest::Client::builder()
-                .no_proxy()
-                .https_only(!self.jellyfin)
-                .redirect(reqwest::redirect::Policy::none());
-            if cfg!(target_os = "android") {
-                let roots = crate::api::rhttp::client::webpki_tls_config();
-                builder =
-                    builder.use_preconfigured_tls(roots.map_err(|e| anyhow::anyhow!("{e:?}"))?);
-            }
-            let client = if self.sni && !self.jellyfin {
-                let mut pins = reqwest::header::HeaderMap::new();
-                let list = addresses.iter().map(|a| a.ip().to_string());
-                pins.insert("x-glitch-pin", list.collect::<Vec<_>>().join(",").parse()?);
-                builder.proxy(reqwest::Proxy::https("http://127.0.0.1:48799")?.headers(pins))
+            let kept = self
+                .clients
+                .borrow()
+                .iter()
+                .find_map(|(host, pinned, client)| {
+                    (host == name && *pinned == addresses).then(|| client.clone())
+                });
+            let client = if let Some(client) = kept {
+                client
             } else {
-                builder.resolve_to_addrs(name, &addresses)
-            }
-            .build()?;
+                let mut builder = reqwest::Client::builder()
+                    .no_proxy()
+                    .https_only(!self.jellyfin)
+                    .pool_idle_timeout(Duration::from_secs(5))
+                    .redirect(reqwest::redirect::Policy::none());
+                if cfg!(target_os = "android") {
+                    let roots = crate::api::rhttp::client::webpki_tls_config();
+                    builder =
+                        builder.use_preconfigured_tls(roots.map_err(|e| anyhow::anyhow!("{e:?}"))?);
+                }
+                let client = if self.sni && !self.jellyfin {
+                    let mut pins = reqwest::header::HeaderMap::new();
+                    let list = addresses.iter().map(|a| a.ip().to_string());
+                    pins.insert("x-glitch-pin", list.collect::<Vec<_>>().join(",").parse()?);
+                    builder.proxy(reqwest::Proxy::https("http://127.0.0.1:48799")?.headers(pins))
+                } else {
+                    builder.resolve_to_addrs(name, &addresses)
+                }
+                .build()?;
+                let mut clients = self.clients.borrow_mut();
+                clients.push((name.to_owned(), addresses.clone(), client.clone()));
+                client
+            };
             let mut request = if let Some((mime, text)) = post {
                 client
                     .post(url.clone())
@@ -1189,16 +1219,17 @@ impl PublicWeb<'_> {
         post: Option<(&str, &str)>,
     ) -> Result<Response> {
         ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
+        if self.runtime.0.get().is_none() {
+            let mut runtime = tokio::runtime::Builder::new_current_thread();
+            let _ = self.runtime.0.set(runtime.enable_all().build()?);
+        }
+        let runtime = self.runtime.0.get().context("runtime")?;
         let result=runtime.block_on(async {
             tokio::select!{
                 result=tokio::time::timeout(Duration::from_secs(15),self.fetch(url.clone(),headers,follow,post))=>result.context("Mihon HTTP timeout")?,
                 _=async {while !cancel.load(Ordering::Relaxed){tokio::time::sleep(Duration::from_millis(30)).await}}=>anyhow::bail!("cancelled")
             }
         });
-        runtime.shutdown_background();
         *self.failure.borrow_mut() = match &result {
             Ok(res) if res.status >= 400 => Some(format!("HTTP {}", res.status)),
             Ok(_) => None,
@@ -1820,6 +1851,46 @@ mod tests {
             .block_on(alone.relay(&url, &out, None, true, &mut report))
             .is_none());
         assert_eq!(report.outcome, 0);
+    }
+
+    #[test]
+    fn requests_of_one_call_share_a_connection() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let server = std::thread::spawn(move || {
+            let (mut accepted, mut served) = (0, 0);
+            while served < 3 {
+                let (mut stream, _) = listener.accept().unwrap();
+                accepted += 1;
+                let mut data = vec![];
+                let mut chunk = [0; 4096];
+                while served < 3 {
+                    let n = stream.read(&mut chunk).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    data.extend_from_slice(&chunk[..n]);
+                    if data.ends_with(b"\r\n\r\n") {
+                        data.clear();
+                        served += 1;
+                        write!(stream, "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok").unwrap();
+                    }
+                }
+            }
+            accepted
+        });
+        let mut req = approved_jellyfin();
+        req["preferences"][0]["editTextPreference"]["value"] = json!(address);
+        req["jellyfinApproval"]["address"] = json!(address);
+        req["jellyfinApproval"]["origin"] = json!(address);
+        let cancel = AtomicBool::new(false);
+        let web = PublicWeb::for_request(&req);
+        for path in ["/a", "/b", "/a"] {
+            let url = link(&format!("{address}{path}"));
+            let answer = Host::get(&web, &url, &Headers::new(), &cancel).unwrap();
+            assert_eq!((answer.status, answer.body.as_str()), (200, "ok"));
+        }
+        assert_eq!(server.join().unwrap(), 1);
     }
 
     #[test]

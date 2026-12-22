@@ -205,6 +205,21 @@ impl Vm<'_> {
                 self.set(r, "value", N(n))?;
                 return Ok(N(if name.starts_with("getAnd") { old } else { n }));
             }
+            // shortcut: a BigInteger is its magnitude, never negative; add a sign
+            // and arithmetic when a package computes with one.
+            ("Ljava/math/BigInteger;", "<init>", [r, N(sign @ (0 | 1)), bytes]) => {
+                let mut bytes = self.copy_items(bytes)?;
+                let zeros = bytes.iter().take_while(|b| **b == N(0)).count();
+                bytes.drain(..if *sign == 0 { bytes.len() } else { zeros });
+                self.edit(r)?.items = bytes;
+            }
+            ("Ljava/math/BigInteger;", "toByteArray", [r]) => {
+                let mut bytes = self.copy_items(r)?;
+                if !matches!(bytes.first(), Some(N(0..))) {
+                    bytes.insert(0, N(0));
+                }
+                return self.collection("[B", bytes);
+            }
             ("Ljava/security/SecureRandom;", "<init>", [_]) => (),
             ("Lkotlin/random/Random$Default;", "nextBytes", [_, N(size)]) => {
                 ensure!((0..=65536).contains(size), "array limit {size}");
@@ -258,12 +273,6 @@ impl Vm<'_> {
             ("Ljava/lang/Long;", "compareTo", [a, b]) => return Ok(N(self.compare_values(a, b)?)),
             ("Lkotlin/coroutines/jvm/internal/Boxing;", "boxFloat", [value]) => {
                 return self.object("Ljava/lang/Float;", "value", value.clone());
-            }
-            ("Ljava/security/KeyPairGenerator;", "getInstance", [_]) => {
-                bail!(GuestException::Raised(
-                    "Ljava/security/NoSuchAlgorithmException;",
-                    "unsupported host call Ljava/security/KeyPairGenerator;.getInstance"
-                ))
             }
             ("Ljava/lang/Float;", "parseFloat", [S(text)]) => {
                 let f = text.trim().parse::<f32>().context("invalid float")?;

@@ -225,7 +225,8 @@ impl<'a> Vm<'a> {
         self.gc.received += size;
         ensure!(self.gc.received <= RECEIVED_LIMIT, "response limit");
         self.steps = (self.steps + size * STEPS).min(STEPS_ROOM.max(self.gc.received * 4));
-        if size > SMALL {
+        // Counted over the whole call: fifty pages just under the size earn what one page of their sum would.
+        if self.gc.received > SMALL {
             self.bytes += size * 4;
         }
         self.spend(size, "response limit")?;

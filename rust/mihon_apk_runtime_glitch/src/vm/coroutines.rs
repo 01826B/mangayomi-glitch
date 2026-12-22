@@ -98,6 +98,14 @@ impl Vm<'_> {
                 self.pause((*nanos).max(0))?;
                 return Ok(N(0));
             }
+            ("Ljava/lang/Thread;", "currentThread", []) => {
+                return self.alloc("Ljava/lang/Thread;");
+            }
+            // The one thread is interrupted when its call is cancelled.
+            ("Ljava/lang/Thread;", "isInterrupted", [_]) => {
+                return Ok(N(self.cancel.load(Ordering::Relaxed) as i64));
+            }
+            ("Ljava/lang/Thread;", "interrupt", [_]) => return Ok(N(0)),
             ("Ljava/lang/Thread;", "sleep", [N(millis), _]) => {
                 self.pause(millis.checked_mul(1_000_000).context("wait limit")?)?;
                 return Ok(N(0));

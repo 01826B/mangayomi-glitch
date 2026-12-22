@@ -575,6 +575,29 @@ impl Program {
             if class == "Ljavax/crypto/spec/SecretKeySpec;" && base == "Ljava/security/Key;" {
                 return true;
             }
+            if matches!(
+                (class, base),
+                (
+                    "Ljava/security/interfaces/ECPrivateKey;",
+                    "Ljava/security/PrivateKey;"
+                ) | (
+                    "Ljava/security/interfaces/ECPublicKey;",
+                    "Ljava/security/PublicKey;"
+                ) | (
+                    "Ljava/security/interfaces/ECPrivateKey;"
+                        | "Ljava/security/interfaces/ECPublicKey;",
+                    "Ljava/security/Key;" | "Ljava/security/interfaces/ECKey;"
+                ) | (
+                    "Ljava/security/spec/ECGenParameterSpec;",
+                    "Ljava/security/spec/AlgorithmParameterSpec;"
+                ) | (
+                    "Ljava/security/spec/PKCS8EncodedKeySpec;"
+                        | "Ljava/security/spec/X509EncodedKeySpec;",
+                    "Ljava/security/spec/KeySpec;" | "Ljava/security/spec/EncodedKeySpec;"
+                )
+            ) {
+                return true;
+            }
             if class == "Lokhttp3/FormBody;" && base == "Lokhttp3/RequestBody;" {
                 return true;
             }

@@ -14,6 +14,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shiori/shiori.dart';
 
+import '../../../../repositories/settle_database_glitch.dart';
+
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
   final String path;
@@ -178,6 +180,7 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
       await tester.pumpAndSettle();
       await tester.runAsync(() => pageTranslateWritesGlitch.run(() {}));
+      await settleDatabaseGlitch(tester);
       expect(tester.takeException(), isNull);
     },
   );
@@ -252,6 +255,7 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
       await tester.pumpAndSettle();
       await tester.runAsync(() => pageTranslateWritesGlitch.run(() {}));
+      await settleDatabaseGlitch(tester);
       expect(tester.takeException(), isNull);
     },
   );
@@ -265,6 +269,7 @@ void main() {
     expect(find.text('Migrate'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
+    await settleDatabaseGlitch(tester);
     expect(tester.takeException(), isNull);
   });
 }

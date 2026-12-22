@@ -1,5 +1,25 @@
 use super::*;
 use aes::cipher::{generic_array::GenericArray, BlockDecrypt, BlockEncrypt, KeyInit};
+use p256::ecdsa::signature::{Signer, Verifier};
+use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
+use p256::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey};
+
+const PRIVATE: &str = "Ljava/security/interfaces/ECPrivateKey;";
+const PUBLIC: &str = "Ljava/security/interfaces/ECPublicKey;";
+const BAD_CURVE: GuestException = GuestException::Raised(
+    "Ljava/security/InvalidAlgorithmParameterException;",
+    "curve not available",
+);
+const BAD_EC_KEY: GuestException =
+    GuestException::Raised("Ljava/security/InvalidKeyException;", "not a P-256 key");
+const BAD_SPEC: GuestException = GuestException::Raised(
+    "Ljava/security/spec/InvalidKeySpecException;",
+    "not an encoded P-256 key",
+);
+const BAD_SIGNATURE: GuestException = GuestException::Raised(
+    "Ljava/security/SignatureException;",
+    "signature not initialized or malformed",
+);
 
 const NO_ALGORITHM: GuestException = GuestException::Raised(
     "Ljava/security/NoSuchAlgorithmException;",
@@ -125,9 +145,172 @@ impl Vm<'_> {
         }
         items.iter().map(|b| Ok(b.num()? as u8)).collect()
     }
+    fn byte_array(&mut self, class: &str, bytes: &[u8]) -> Result<V> {
+        let items = bytes.iter().map(|b| N(*b as i8 as i64)).collect();
+        self.collection(class, items)
+    }
+    fn signing_key(&self, key: &V) -> Result<SigningKey> {
+        ensure!(&*self.get(key)?.class == PRIVATE, BAD_EC_KEY);
+        Ok(SigningKey::from_slice(&self.byte_part(key, &[])?).map_err(|_| BAD_EC_KEY)?)
+    }
+    fn verifying_key(&self, key: &V) -> Result<VerifyingKey> {
+        ensure!(&*self.get(key)?.class == PUBLIC, BAD_EC_KEY);
+        Ok(VerifyingKey::from_sec1_bytes(&self.byte_part(key, &[])?).map_err(|_| BAD_EC_KEY)?)
+    }
+    fn public_key(&mut self, key: &VerifyingKey) -> Result<V> {
+        self.byte_array(PUBLIC, key.to_encoded_point(false).as_bytes())
+    }
     pub(super) fn crypto(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
         match (class, &*m.name, args) {
+            // shortcut: elliptic-curve keys on P-256 with SHA256withECDSA; add
+            // another curve, digest or RSA when a package asks for one.
+            ("Ljava/security/spec/ECGenParameterSpec;", "<init>", [r, S(name)]) => {
+                self.set(r, "name", S(name.clone()))?
+            }
+            ("Ljava/security/spec/ECGenParameterSpec;", "getName", [r]) => {
+                return Ok(self.field(r, "name", "curve name")?.clone());
+            }
+            (
+                "Ljava/security/KeyPairGenerator;" | "Ljava/security/KeyFactory;",
+                "getInstance",
+                [S(name), ..],
+            ) => {
+                ensure!(name.eq_ignore_ascii_case("EC"), NO_ALGORITHM);
+                return self.alloc(class);
+            }
+            ("Ljava/security/KeyPairGenerator;", "initialize", [_, N(256), ..]) => (),
+            ("Ljava/security/KeyPairGenerator;", "initialize", [_, spec @ R(_), ..]) => {
+                let curve = self
+                    .get(spec)?
+                    .fields
+                    .get("name")
+                    .and_then(|v| v.text().ok());
+                let known = ["secp256r1", "prime256v1", "P-256"];
+                ensure!(
+                    curve.is_some_and(|c| known.iter().any(|k| c.eq_ignore_ascii_case(k))),
+                    BAD_CURVE
+                );
+            }
+            ("Ljava/security/KeyPairGenerator;", "generateKeyPair" | "genKeyPair", [_]) => {
+                let key = loop {
+                    let mut secret = [0; 32];
+                    getrandom::fill(&mut secret)
+                        .map_err(|_| anyhow::anyhow!("random unavailable"))?;
+                    // A draw outside the curve's order is thrown away, not reduced.
+                    if let Ok(key) = SigningKey::from_slice(&secret) {
+                        break key;
+                    }
+                };
+                let private = self.byte_array(PRIVATE, &key.to_bytes())?;
+                let public = self.public_key(key.verifying_key())?;
+                let pair = self.object("Ljava/security/KeyPair;", "private", private)?;
+                self.set(&pair, "public", public)?;
+                return Ok(pair);
+            }
+            ("Ljava/security/KeyPair;", "getPrivate", [r]) => {
+                return Ok(self.field(r, "private", "key pair")?.clone());
+            }
+            ("Ljava/security/KeyPair;", "getPublic", [r]) => {
+                return Ok(self.field(r, "public", "key pair")?.clone());
+            }
+            (_, "getEncoded", [r]) if &*self.get(r)?.class == PRIVATE => {
+                let der = p256::SecretKey::from(self.signing_key(r)?).to_pkcs8_der();
+                let der = der.map_err(|_| BAD_EC_KEY)?;
+                return self.byte_array("[B", der.as_bytes());
+            }
+            (_, "getEncoded", [r]) if &*self.get(r)?.class == PUBLIC => {
+                let der = p256::PublicKey::from(self.verifying_key(r)?).to_public_key_der();
+                return self.byte_array("[B", der.map_err(|_| BAD_EC_KEY)?.as_bytes());
+            }
+            (_, "getAlgorithm", [r]) if [PRIVATE, PUBLIC].contains(&&*self.get(r)?.class) => {
+                return Ok(S("EC".into()));
+            }
+            (_, "getFormat", [r]) if [PRIVATE, PUBLIC].contains(&&*self.get(r)?.class) => {
+                let private = &*self.get(r)?.class == PRIVATE;
+                return Ok(S(if private { "PKCS#8" } else { "X.509" }.into()));
+            }
+            (PUBLIC, "getW", [r]) => {
+                let point = self.verifying_key(r)?.to_encoded_point(false);
+                let (x, y) = (point.x().context("point")?, point.y().context("point")?);
+                let mut parts = Vec::new();
+                for part in [x, y] {
+                    let zeros = part.iter().take_while(|b| **b == 0).count();
+                    parts.push(self.byte_array("Ljava/math/BigInteger;", &part[zeros..])?);
+                }
+                return self.collection("Ljava/security/spec/ECPoint;", parts);
+            }
+            ("Ljava/security/spec/ECPoint;", "getAffineX" | "getAffineY", [r]) => {
+                let at = (&*m.name == "getAffineY") as usize;
+                return Ok(self.get(r)?.items.get(at).context("point")?.clone());
+            }
+            (
+                "Ljava/security/spec/PKCS8EncodedKeySpec;"
+                | "Ljava/security/spec/X509EncodedKeySpec;",
+                "<init>",
+                [r, bytes],
+            ) => self.edit(r)?.items = self.copy_items(bytes)?,
+            (
+                "Ljava/security/spec/PKCS8EncodedKeySpec;"
+                | "Ljava/security/spec/X509EncodedKeySpec;"
+                | "Ljava/security/spec/EncodedKeySpec;",
+                "getEncoded",
+                [r],
+            ) => {
+                let bytes = self.copy_items(r)?;
+                return self.collection("[B", bytes);
+            }
+            ("Ljava/security/KeyFactory;", "generatePrivate", [_, spec]) => {
+                let pkcs8 = &*self.get(spec)?.class == "Ljava/security/spec/PKCS8EncodedKeySpec;";
+                ensure!(pkcs8, BAD_SPEC);
+                let key = SigningKey::from_pkcs8_der(&self.byte_part(spec, &[])?);
+                return self.byte_array(PRIVATE, &key.map_err(|_| BAD_SPEC)?.to_bytes());
+            }
+            ("Ljava/security/KeyFactory;", "generatePublic", [_, spec]) => {
+                let x509 = &*self.get(spec)?.class == "Ljava/security/spec/X509EncodedKeySpec;";
+                ensure!(x509, BAD_SPEC);
+                let key = VerifyingKey::from_public_key_der(&self.byte_part(spec, &[])?);
+                return self.public_key(&key.map_err(|_| BAD_SPEC)?);
+            }
+            ("Ljava/security/Signature;", "getInstance", [S(name), ..]) => {
+                ensure!(name.eq_ignore_ascii_case("SHA256withECDSA"), NO_ALGORITHM);
+                return self.alloc(class);
+            }
+            ("Ljava/security/Signature;", "initSign", [r, key, ..]) => {
+                self.signing_key(key)?;
+                self.set(r, "key", key.clone())?;
+                self.edit(r)?.items.clear();
+            }
+            ("Ljava/security/Signature;", "initVerify", [r, key]) => {
+                self.verifying_key(key)?;
+                self.set(r, "key", key.clone())?;
+                self.edit(r)?.items.clear();
+            }
+            ("Ljava/security/Signature;", "update", [r, bytes, range @ ..]) => {
+                let more = self.byte_part(bytes, range)?;
+                self.spend(more.len() * std::mem::size_of::<V>(), "signature budget")?;
+                let more = more.into_iter().map(|b| N(b as i8 as i64));
+                self.edit(r)?.items.extend(more);
+            }
+            ("Ljava/security/Signature;", "sign", [r]) => {
+                let key = self.get(r)?.fields.get("key").ok_or(BAD_SIGNATURE)?;
+                let key = self.signing_key(key).map_err(|_| BAD_SIGNATURE)?;
+                let data = self.byte_part(r, &[])?;
+                self.tick(data.len() / 64, "signature budget")?;
+                self.edit(r)?.items.clear();
+                let signature: Signature = key.sign(&data);
+                return self.byte_array("[B", signature.to_der().as_bytes());
+            }
+            ("Ljava/security/Signature;", "verify", [r, signature]) => {
+                let key = self.get(r)?.fields.get("key").ok_or(BAD_SIGNATURE)?;
+                let key = self.verifying_key(key).map_err(|_| BAD_SIGNATURE)?;
+                let data = self.byte_part(r, &[])?;
+                self.tick(data.len() / 64, "signature budget")?;
+                self.edit(r)?.items.clear();
+                let signature = Signature::from_der(&self.byte_part(signature, &[])?);
+                let signature = signature.map_err(|_| BAD_SIGNATURE)?;
+                return Ok(N(key.verify(&data, &signature).is_ok() as i64));
+            }
             ("Ljavax/crypto/spec/SecretKeySpec;", "<init>", [r, key, S(_)]) => {
                 self.edit(r)?.items = self.copy_items(key)?;
             }

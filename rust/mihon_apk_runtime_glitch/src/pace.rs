@@ -69,7 +69,11 @@ impl Vm<'_> {
         self.pace = Some(1_000_000 * MILLI);
         let page = self.image_page(&req["pageData"], S(image.into()))?;
         let client = self.call(source, "getClient", &[])?;
-        let request = self.http_builtin(HTTP, "imageRequest", &[source.clone(), page])?;
+        // The package's own request carries what its interceptors read; one that cannot be built leaves the plain one.
+        let request = match self.call(source, "imageRequest", &[page.clone()]) {
+            Ok(request) => request,
+            Err(_) => self.http_builtin(HTTP, "imageRequest", &[source.clone(), page])?,
+        };
         let call = self.http_builtin("Lokhttp3/OkHttpClient;", "newCall", &[client, request])?;
         for status in [0, 503] {
             self.refused = Some((status, vec![]));

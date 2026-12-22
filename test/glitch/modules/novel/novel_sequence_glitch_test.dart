@@ -13,6 +13,7 @@ import 'package:mangayomi/glitch/modules/novel/utils/novel_prepared_chapter_glit
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'novel_reader_harness_glitch.dart';
+import '../../repositories/settle_database_glitch.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
@@ -142,7 +143,7 @@ void main() {
       expect(tester.element(find.byType(Scrollable).first), same(viewport));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await settle();
+      await settleDatabaseGlitch(tester);
     });
 
     testWidgets(
@@ -218,7 +219,7 @@ void main() {
         expect(state.chapter.id, chapter.id);
         expect(state.offset, greaterThan(0.9));
         await tester.pumpWidget(const SizedBox());
-        await settle();
+        await settleDatabaseGlitch(tester);
       },
     );
 
@@ -356,7 +357,7 @@ void main() {
       expect(tester.element(find.byType(Scrollable).first), same(viewport));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await settle();
+      await settleDatabaseGlitch(tester);
     });
   }
   testWidgets(
@@ -414,7 +415,7 @@ void main() {
       expect(button.hitTestable(), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await settle();
+      await settleDatabaseGlitch(tester);
     },
   );
 
@@ -488,7 +489,7 @@ void main() {
       expect(db.chapters.getSync(chapters[2].id!)!.lastPageRead, "0");
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
-      await settle();
+      await settleDatabaseGlitch(tester);
     },
   );
 }

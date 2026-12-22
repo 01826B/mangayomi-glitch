@@ -22,6 +22,8 @@ import 'package:mangayomi/repositories/db_write_queue.dart';
 import 'package:mangayomi/services/get_detail.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../repositories/settle_database_glitch.dart';
+
 class _Store extends LibraryUpdateConfigStoreGlitch {
   _Store(this.config) : super(() async => Directory.systemTemp);
   final LibraryUpdateConfigGlitch config;
@@ -113,8 +115,7 @@ class _Harness {
     BotToast.cleanAll();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 5));
-    await settle();
-    await tester.runAsync(() => dbWriteQueue.run(() {}));
+    await settleDatabaseGlitch(tester);
     expect(tester.takeException(), isNull);
   }
 }

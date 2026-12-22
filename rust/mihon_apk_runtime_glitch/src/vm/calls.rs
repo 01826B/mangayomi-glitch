@@ -49,7 +49,10 @@ impl Vm<'_> {
             | "Ljava/lang/Math;" => self.numbers(m, args, depth),
             c if c.starts_with("Lkotlin/math/") => self.numbers(m, args, depth),
             c if c.starts_with("Ljava/math/") => self.numbers(m, args, depth),
-            c if c.starts_with("Ljava/security/") => self.numbers(m, args, depth),
+            "Ljava/security/MessageDigest;" | "Ljava/security/SecureRandom;" => {
+                self.numbers(m, args, depth)
+            }
+            c if c.starts_with("Ljava/security/") => self.crypto(m, args, depth),
             c if c.starts_with("Ljavax/crypto/") => self.crypto(m, args, depth),
             "Ljava/util/UUID;" | "Lkotlin/random/Random$Default;" => self.numbers(m, args, depth),
             "Ljava/util/PropertyResourceBundle;" | "Ljava/util/ResourceBundle;" => {

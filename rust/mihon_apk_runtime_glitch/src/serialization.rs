@@ -1142,6 +1142,8 @@ impl Vm<'_> {
                 let value = match (name, rest) {
                     ("encodeBooleanElement", [N(n)]) => json!(*n != 0),
                     ("encodeIntElement", [N(n)]) | ("encodeLongElement", [N(n), _]) => json!(n),
+                    ("encodeDoubleElement", [N(n), _]) => json!(f64::from_bits(*n as u64)),
+                    ("encodeFloatElement", [N(n)]) => json!(f32::from_bits(*n as u32)),
                     ("encodeStringElement", [S(s)]) => {
                         self.spend(s.len(), "JSON limit")?;
                         json!(&**s)

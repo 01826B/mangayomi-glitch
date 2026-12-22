@@ -148,6 +148,10 @@ impl Vm<'_> {
                 S(text.into())
             }
             ("Lokio/ByteString;", "size", [r]) => N(self.get(r)?.items.len() as i64),
+            ("Lokio/ByteString;", "toByteArray", [r]) => {
+                let bytes = self.copy_items(r)?;
+                self.collection("[B", bytes)?
+            }
             ("Lokio/BufferedSource;", "rangeEquals", [S(s), N(offset), _, bytes]) => {
                 let expected = &self.get(bytes)?.items;
                 N(usize::try_from(*offset)
