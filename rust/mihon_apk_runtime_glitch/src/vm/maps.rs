@@ -1,5 +1,17 @@
 use super::*;
 
+macro_rules! map_class {
+    () => {
+        "Ljava/util/Map;"
+            | "Ljava/util/AbstractMap;"
+            | "Ljava/util/SortedMap;"
+            | "Ljava/util/HashMap;"
+            | "Ljava/util/LinkedHashMap;"
+            | "Ljava/util/concurrent/ConcurrentHashMap;"
+            | "Ljava/util/concurrent/ConcurrentMap;"
+    };
+}
+
 impl Vm<'_> {
     pub(super) fn maps(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
@@ -13,7 +25,7 @@ impl Vm<'_> {
             }
             ("Ljava/util/LinkedHashMap;" | "Ljava/util/HashMap;", "<init>", [_] | [_, N(0..)]) => {}
             ("Ljava/util/LinkedHashMap;" | "Ljava/util/HashMap;", "<init>", [r, map @ R(_)]) => {
-                self.edit(r)?.items = self.copy_items(map)?;
+                self.edit(r)?.items = self.map_pairs(map)?;
             }
             ("Ljava/util/LinkedHashMap;" | "Ljava/util/HashMap;", "<init>", [_, N(0..), N(f)])
                 if f32::from_bits(*f as u32) > 0.0 => {}
@@ -28,7 +40,7 @@ impl Vm<'_> {
                 [map, other],
             ) => {
                 if map != other {
-                    let entries = self.copy_items(other)?;
+                    let entries = self.map_pairs(other)?;
                     ensure!(
                         entries.len() % 2 == 0 && entries.len() <= 8192,
                         "invalid map entries"
@@ -62,51 +74,71 @@ impl Vm<'_> {
                     None => Ok(N(0)),
                 };
             }
-            (
-                "Ljava/util/Map;"
-                | "Ljava/util/AbstractMap;"
-                | "Ljava/util/LinkedHashMap;"
-                | "Ljava/util/HashMap;",
-                "containsKey",
-                [map, key],
-            ) => {
-                return Ok(N(self
-                    .get(map)?
-                    .items
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .any(|pair| pair[0] == *key) as i64));
+            (map_class!(), "containsKey", [map, key]) => {
+                return Ok(N(self.slot(map, key)?.is_some() as i64))
             }
-            (
-                "Ljava/util/Map;" | "Ljava/util/LinkedHashMap;" | "Ljava/util/HashMap;",
-                "get",
-                [r, k],
-            )
+            (map_class!(), "clear", [map]) => self.edit(map)?.items.clear(),
+            (map_class!(), "remove", [map, key]) => {
+                let Some(at) = self.slot(map, key)? else {
+                    return Ok(N(0));
+                };
+                let old = self.edit(map)?.items.drain(at - 1..=at).next_back();
+                return old.context("map entry");
+            }
+            (map_class!(), "merge", [map, key, value, block]) => {
+                let old = self.slot(map, key)?;
+                let old = old.map(|at| anyhow::Ok(self.get(map)?.items[at].clone()));
+                let made = match old.transpose()?.filter(|old| *old != N(0)) {
+                    Some(old) => self.call(block, "apply", &[old, value.clone()])?,
+                    None => value.clone(),
+                };
+                let step = if made == N(0) { "remove" } else { "put" };
+                let args = [map.clone(), key.clone(), made.clone()];
+                self.maps(
+                    &Member::host(class, step),
+                    &args[..2 + (made != N(0)) as usize],
+                    depth,
+                )?;
+                return Ok(made);
+            }
+            (map_class!(), "getOrDefault", [map, key, default]) => {
+                let at = self.slot(map, key)?;
+                return Ok(match at {
+                    Some(i) => self.get(map)?.items[i].clone(),
+                    None => default.clone(),
+                });
+            }
+            (map_class!(), "putIfAbsent" | "computeIfAbsent", [map, key, value]) => {
+                if let Some(i) = self.slot(map, key)? {
+                    let old = self.get(map)?.items[i].clone();
+                    if old != N(0) {
+                        return Ok(old);
+                    }
+                }
+                let value = if &*m.name == "computeIfAbsent" {
+                    self.call(value, "apply", std::slice::from_ref(key))?
+                } else {
+                    value.clone()
+                };
+                if &*m.name == "putIfAbsent" || value != N(0) {
+                    self.insert(map, key, &value)?;
+                }
+                if &*m.name == "computeIfAbsent" {
+                    return Ok(value);
+                }
+            }
+            (map_class!(), "get", [r, k])
             | ("Lkotlin/collections/MapsKt;", "getValue", [r, k])
-            | (
-                "Ljava/util/Map;"
-                | "Ljava/util/AbstractMap;"
-                | "Ljava/util/LinkedHashMap;"
-                | "Ljava/util/HashMap;",
-                "put",
-                [r, k, _],
-            ) => {
-                let wrapper = self.get(r)?.fields.get("map").cloned();
-                let obj = self.edit(wrapper.as_ref().unwrap_or(r))?;
-                let items = &mut obj.items;
-                if let Some(index) = items
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .position(|pair| pair[0] == *k)
-                {
-                    let old = items[2 * index + 1].clone();
+            | (map_class!(), "put", [r, k, _]) => {
+                let map = self.get(r)?.fields.get("map").unwrap_or(r).clone();
+                if let Some(at) = self.slot(&map, k)? {
+                    let obj = self.edit(&map)?;
+                    let old = obj.items[at].clone();
                     if let [_, _, value] = args {
-                        items[2 * index + 1] = value.clone();
+                        obj.items[at] = value.clone();
                     }
                     if obj.fields.get("accessOrder") == Some(&N(1)) {
-                        items[index * 2..].rotate_left(2);
+                        obj.items[at - 1..].rotate_left(2);
                     }
                     return Ok(old);
                 }
@@ -116,38 +148,18 @@ impl Vm<'_> {
                     return self.execute(unit, f, &[block, k.clone()], depth + 1);
                 }
                 if let [_, _, value] = args {
-                    ensure!(items.len() < 8192, "map limit");
-                    items.extend_from_slice(&[k.clone(), value.clone()]);
+                    self.insert(&map, k, value)?;
                 }
-                return Ok(N(0));
             }
-            (
-                "Ljava/util/Map;"
-                | "Ljava/util/LinkedHashMap;"
-                | "Ljava/util/HashMap;"
-                | "Ljava/util/concurrent/ConcurrentHashMap;",
-                "keySet",
-                [r],
-            ) => {
-                let list = self.alloc("Ljava/util/Set;")?;
-                self.edit(&list)?.items = self.get(r)?.items.iter().step_by(2).cloned().collect();
-                return Ok(list);
+            (map_class!() | "Lkotlinx/serialization/json/JsonObject;", "keySet", [r]) => {
+                let pairs = self.map_pairs(r)?;
+                let keys = pairs.into_iter().step_by(2).collect();
+                return self.collection("Ljava/util/Set;", keys);
             }
-            (
-                "Ljava/util/Map;" | "Ljava/util/LinkedHashMap;" | "Ljava/util/HashMap;",
-                "values",
-                [r],
-            ) => {
-                let list = self.alloc("Ljava/util/List;")?;
-                self.edit(&list)?.items = self
-                    .get(r)?
-                    .items
-                    .iter()
-                    .skip(1)
-                    .step_by(2)
-                    .cloned()
-                    .collect();
-                return Ok(list);
+            (map_class!() | "Lkotlinx/serialization/json/JsonObject;", "values", [r]) => {
+                let pairs = self.map_pairs(r)?;
+                let values = pairs.into_iter().skip(1).step_by(2).collect();
+                return self.collection("Ljava/util/List;", values);
             }
             ("Lkotlinx/serialization/json/JsonObject;", "<init>", [r, map]) => {
                 let mut fields = serde_json::Map::new();
@@ -158,96 +170,28 @@ impl Vm<'_> {
                     .insert(r.index()?, serde_json::Value::Object(fields));
                 self.set(r, "map", map.clone())?
             }
-            (
-                "Ljava/util/concurrent/ConcurrentHashMap;" | "Ljava/util/concurrent/ConcurrentMap;",
-                "putIfAbsent",
-                [r, S(key), v],
-            ) => {
-                if let Some(prev) = self.get(r)?.fields.get(key) {
-                    return Ok(prev.clone());
-                }
-                self.set(r, key, v.clone())?;
-            }
-            (
-                "Ljava/util/concurrent/ConcurrentHashMap;",
-                "computeIfAbsent",
-                [r, S(key), function],
-            ) => {
-                if let Some(value) = self.get(r)?.fields.get(key).filter(|value| **value != N(0)) {
-                    return Ok(value.clone());
-                }
-                let value = self.call(function, "apply", &[S(key.clone())])?;
-                if value != N(0) {
-                    self.set(r, key, value.clone())?;
-                }
-                return Ok(value);
-            }
-            (
-                "Ljava/util/concurrent/ConcurrentHashMap;" | "Ljava/util/concurrent/ConcurrentMap;",
-                "put",
-                [r, S(key), v],
-            ) => {
-                ensure!(self.get(r)?.fields.len() < 4096, "map limit");
-                let prior = self.get(r)?.fields.get(key).cloned();
-                self.set(r, key, v.clone())?;
-                return Ok(prior.unwrap_or(N(0)));
-            }
-            ("Ljava/util/concurrent/ConcurrentHashMap;", "remove", [r, S(key)]) => {
-                return Ok(self.edit(r)?.fields.remove(key).unwrap_or(N(0)))
-            }
             ("Ljava/util/concurrent/ConcurrentHashMap;", "newKeySet", []) => {
                 return self.alloc("Ljava/util/concurrent/ConcurrentHashMap$KeySetView;")
             }
-            ("Lkotlinx/serialization/json/JsonObject;", "values", [r]) => {
-                let values = self.alloc("Ljava/util/List;")?;
-                if let Some(map) = self.get(r)?.fields.get("map") {
-                    let items = self
-                        .get(map)?
-                        .items
-                        .iter()
-                        .skip(1)
-                        .step_by(2)
-                        .cloned()
-                        .collect();
-                    self.edit(&values)?.items = items;
+            ("Lkotlin/collections/MapsKt;", "plus", [left, right]) => {
+                let pairs = self.map_pairs(left)?;
+                let map = self.collection("Ljava/util/LinkedHashMap;", pairs)?;
+                let added = if &*self.get(right)?.class == "Lkotlin/Pair;" {
+                    let fields = &self.get(right)?.fields;
+                    vec![fields["getFirst"].clone(), fields["getSecond"].clone()]
                 } else {
-                    let data = self
-                        .serial
-                        .get(&r.index()?)
-                        .and_then(|v| v.as_object())
-                        .context("JSON object")?;
-                    ensure!(data.len() <= self.room(4096), "JSON object limit");
-                    for v in data.values().cloned().collect::<Vec<_>>() {
-                        let item = self.json_element(v)?;
-                        self.edit(&values)?.items.push(item);
-                    }
+                    self.map_pairs(right)?
+                };
+                self.tick(added.len() * self.get(&map)?.items.len() / 64, "map budget")?;
+                for [key, value] in added.as_chunks::<2>().0 {
+                    self.insert(&map, key, value)?;
                 }
-                return Ok(values);
-            }
-            ("Lkotlin/collections/MapsKt;", "plus", [left, right])
-                if &*self.get(right)?.class != "Lkotlin/Pair;" =>
-            {
-                let mut pairs = self.map_pairs(left)?;
-                for new in self.map_pairs(right)?.as_chunks::<2>().0 {
-                    let mut old = pairs.as_chunks_mut::<2>().0.iter_mut();
-                    match old.find(|pair| pair[0] == new[0]) {
-                        Some(pair) => pair[1] = new[1].clone(),
-                        None => pairs.extend_from_slice(new),
-                    }
-                }
-                return self.collection("Ljava/util/LinkedHashMap;", pairs);
+                return Ok(map);
             }
             ("Lkotlin/collections/MapsKt;", "emptyMap", []) => {
                 return self.alloc("Ljava/util/Map;")
             }
-            (
-                "Ljava/util/Map;"
-                | "Ljava/util/LinkedHashMap;"
-                | "Ljava/util/HashMap;"
-                | "Lkotlinx/serialization/json/JsonObject;",
-                "size" | "isEmpty",
-                [r],
-            ) => {
+            (map_class!() | "Lkotlinx/serialization/json/JsonObject;", "size" | "isEmpty", [r]) => {
                 let len = if let Some(serde_json::Value::Object(map)) = self.serial.get(&r.index()?)
                 {
                     map.len()
@@ -260,12 +204,7 @@ impl Vm<'_> {
                     len as i64
                 }));
             }
-            (
-                "Ljava/util/Map;" | "Ljava/util/LinkedHashMap;" | "Ljava/util/HashMap;",
-                "entrySet",
-                [map],
-            )
-            | ("Lkotlinx/serialization/json/JsonObject;", "entrySet", [map]) => {
+            (map_class!() | "Lkotlinx/serialization/json/JsonObject;", "entrySet", [map]) => {
                 let set = self.alloc("Ljava/util/Set;")?;
                 let pairs = self.map_pairs(map)?;
                 for pair in pairs.as_chunks::<2>().0.iter() {
@@ -294,7 +233,7 @@ impl Vm<'_> {
             ("Lkotlin/collections/MapsKt;", "toList", [r]) => {
                 let actual = self.get(r)?.fields.get("map").unwrap_or(r).clone();
                 let list = self.alloc("Ljava/util/ArrayList;")?;
-                for kv in self.copy_items(&actual)?.as_chunks::<2>().0 {
+                for kv in self.map_pairs(&actual)?.as_chunks::<2>().0 {
                     let pair = self.pair(kv[0].clone(), kv[1].clone())?;
                     self.edit(&list)?.items.push(pair);
                 }
@@ -308,7 +247,8 @@ impl Vm<'_> {
             }
             (
                 "Lkotlin/collections/MapsKt;",
-                "mapOf" | "hashMapOf" | "mutableMapOf" | "linkedMapOf" | "toMap",
+                name @ ("mapOf" | "hashMapOf" | "mutableMapOf" | "linkedMapOf" | "sortedMapOf"
+                | "toMap"),
                 [values],
             ) => {
                 let list = if &*self.get(values)?.class == "Lkotlin/Pair;" {
@@ -323,17 +263,11 @@ impl Vm<'_> {
                     let fields = &self.get(&item)?.fields;
                     let key = fields.get("getFirst").context("pair key")?.clone();
                     let val = fields.get("getSecond").context("pair value")?.clone();
-                    let pairs = &mut self.edit(&map)?.items;
-                    if let Some(existing) = pairs
-                        .as_chunks_mut::<2>()
-                        .0
-                        .iter_mut()
-                        .find(|p| p[0] == key)
-                    {
-                        existing[1] = val;
-                    } else {
-                        pairs.extend([key, val])
-                    }
+                    self.insert(&map, &key, &val)?;
+                }
+                if name == "sortedMapOf" {
+                    let sort = Member::host(class, "toSortedMap");
+                    return self.maps(&sort, &[map], depth);
                 }
                 return Ok(map);
             }
@@ -367,12 +301,8 @@ impl Vm<'_> {
                 return Ok(old);
             }
             ("Lkotlin/collections/MapsKt;", "toMutableMap" | "toSortedMap", [map]) => {
-                ensure!(
-                    self.serial.get(&map.index()?).is_none(),
-                    "unsupported map copy"
-                );
-                let mut pairs: Vec<Vec<V>> =
-                    self.copy_items(map)?.chunks(2).map(<[V]>::to_vec).collect();
+                let pairs = self.map_pairs(map)?;
+                let mut pairs: Vec<Vec<V>> = pairs.chunks(2).map(<[V]>::to_vec).collect();
                 if &*m.name == "toSortedMap" {
                     self.sort_values(&mut pairs, |pair| &pair[0])?;
                 }
@@ -381,5 +311,17 @@ impl Vm<'_> {
             _ => return self.common(m, args, depth),
         }
         Ok(N(0))
+    }
+
+    fn insert(&mut self, map: &V, key: &V, value: &V) -> Result<()> {
+        let at = self.slot(map, key)?;
+        let items = &mut self.edit(map)?.items;
+        if let Some(i) = at {
+            items[i] = value.clone();
+            return Ok(());
+        }
+        ensure!(items.len() < 8192, "map limit");
+        items.extend_from_slice(&[key.clone(), value.clone()]);
+        Ok(())
     }
 }

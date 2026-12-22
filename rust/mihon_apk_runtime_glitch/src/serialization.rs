@@ -50,7 +50,29 @@ fn flag(data: &Value) -> Option<bool> {
     data.as_bool().or_else(|| data.as_str()?.parse().ok())
 }
 
+/// The decoder also reads a quoted number.
+fn whole(data: &Value) -> Result<i64> {
+    data.as_i64()
+        .or_else(|| data.as_str()?.parse().ok())
+        .context(GuestException::bad_json("expected integer"))
+}
+fn real(data: &Value) -> Result<f64> {
+    data.as_f64()
+        .or_else(|| data.as_str()?.parse().ok())
+        .context(GuestException::bad_json("expected number"))
+}
+
 impl Vm<'_> {
+    /// Only a lenient decoder reads a number or a truth value as text.
+    fn json_text(&self, data: Value, config: &V) -> Result<V> {
+        let lenient = matches!(data, Value::Number(_) | Value::Bool(_))
+            && self.get(config)?.fields.get("setLenient") == Some(&N(1));
+        match data {
+            Value::String(text) => Ok(S(text.into())),
+            data if lenient => Ok(S(data.to_string().into())),
+            _ => bail!(GuestException::bad_json("expected string")),
+        }
+    }
     pub(crate) fn copy_json(&mut self, value: &V) -> Result<Value> {
         let data = self.serial.get(&value.index()?).context("JSON element")?;
         self.bytes = self
@@ -249,25 +271,27 @@ impl Vm<'_> {
                 }
                 Ok(out)
             }
-            STRING => Ok(S(data.as_str().context("expected string")?.into())),
+            STRING => self.json_text(data, config),
+            "Lkotlinx/serialization/internal/UnitSerializer;" => self.alloc("Lkotlin/Unit;"),
+            "Lkotlinx/serialization/internal/InstantSerializer;" => {
+                let text = self.json_text(data, config)?;
+                let args = [N(0), text];
+                self.java_time("Lkotlin/time/Instant$Companion;", "parse", &args)
+            }
             FLOAT => {
                 let boxed = self.alloc("Ljava/lang/Float;")?;
-                let value = data.as_f64().context("expected number")? as f32;
+                let value = real(&data)? as f32;
                 self.set(&boxed, "value", N(value.to_bits() as i64))?;
                 Ok(boxed)
             }
             DOUBLE => {
                 let boxed = self.alloc("Ljava/lang/Double;")?;
-                self.set(
-                    &boxed,
-                    "value",
-                    N(data.as_f64().context("expected number")?.to_bits() as i64),
-                )?;
+                self.set(&boxed, "value", N(real(&data)?.to_bits() as i64))?;
                 Ok(boxed)
             }
             INT | LONG | BOOL => {
                 let n = if &*ty != BOOL {
-                    data.as_i64().context("expected integer")?
+                    whole(&data)?
                 } else {
                     flag(&data).context("expected bool")? as i64
                 };
@@ -545,6 +569,25 @@ impl Vm<'_> {
         }
         Ok(())
     }
+    fn descriptor_of(&mut self, codec: &V, depth: usize) -> Result<V> {
+        let class = self.get(codec)?.class.clone();
+        if let Some((unit, method)) = self.dex.find(&class, "getDescriptor")? {
+            return self.execute(unit, method, std::slice::from_ref(codec), depth + 1);
+        }
+        if &*class != NULLABLE {
+            let items = self.copy_items(codec)?;
+            let out = self.collection(DESCRIPTOR, items)?;
+            self.set(&out, "serializer", codec.clone())?;
+            return Ok(out);
+        }
+        let inner = self.get(codec)?.items.first().context("nullable codec")?;
+        let inner = self.descriptor_of(&inner.clone(), depth + 1)?;
+        let out = self.with_fields(DESCRIPTOR, &inner)?;
+        self.edit(&out)?.items = self.copy_items(&inner)?;
+        self.set(&out, "nullable", N(1))?;
+        Ok(out)
+    }
+
     pub fn serialization(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {
         let value = match (&*m.class, &*m.name, args) {
             (
@@ -576,6 +619,21 @@ impl Vm<'_> {
                 let d = self.object(DESCRIPTOR, "serialName", S(name.clone()))?;
                 let kind = self.alloc("Lkotlinx/serialization/descriptors/StructureKind$CLASS;")?;
                 self.set(&d, "kind", kind)?;
+                d
+            }
+            (
+                "Lkotlinx/serialization/KSerializer;"
+                | "Lkotlinx/serialization/DeserializationStrategy;",
+                "getDescriptor",
+                [of],
+            ) => self.descriptor_of(of, depth)?,
+            (
+                "Lkotlinx/serialization/descriptors/SerialDescriptorsKt;",
+                "SerialDescriptor",
+                [S(name), original],
+            ) => {
+                let d = self.with_fields(DESCRIPTOR, original)?;
+                self.set(&d, "serialName", S(name.clone()))?;
                 d
             }
             ("Lkotlinx/serialization/json/JsonDecoder;", "decodeJsonElement", [r]) => {
@@ -657,7 +715,16 @@ impl Vm<'_> {
                 self.serial.insert(r.index()?, json!({}));
                 N(0)
             }
-            ("Lkotlinx/serialization/json/JsonElementBuildersKt;", "add", [r, v]) => {
+            ("Lkotlinx/serialization/json/JsonArrayBuilder;", "<init>", [r]) => {
+                self.serial.insert(r.index()?, json!([]));
+                N(0)
+            }
+            (
+                "Lkotlinx/serialization/json/JsonElementBuildersKt;"
+                | "Lkotlinx/serialization/json/JsonArrayBuilder;",
+                "add",
+                [r, v],
+            ) => {
                 let item = self.builder_value(v)?;
                 let room = self.room(4096);
                 self.spend(json_len(&item), "JSON budget")?;
@@ -703,7 +770,12 @@ impl Vm<'_> {
                     None => N(0),
                 }
             }
-            ("Lkotlinx/serialization/json/JsonObjectBuilder;", "build", [r]) => self.json_element(
+            (
+                "Lkotlinx/serialization/json/JsonObjectBuilder;"
+                | "Lkotlinx/serialization/json/JsonArrayBuilder;",
+                "build",
+                [r],
+            ) => self.json_element(
                 self.serial
                     .get(&r.index()?)
                     .context("JSON builder")?
@@ -806,6 +878,11 @@ impl Vm<'_> {
             }
             (
                 "Lkotlinx/serialization/builtins/BuiltinSerializersKt;",
+                "ListSerializer",
+                [value],
+            ) => self.collection(ARRAY, vec![value.clone()])?,
+            (
+                "Lkotlinx/serialization/builtins/BuiltinSerializersKt;",
                 "MapSerializer",
                 [key, value],
             ) => self.collection(MAP, vec![key.clone(), value.clone()])?,
@@ -892,15 +969,14 @@ impl Vm<'_> {
                     .get(usize::try_from(*index)?)
                     .context("descriptor index")?
                     .clone();
-                if let Some((unit, method)) =
-                    self.dex.find(&self.get(&codec)?.class, "getDescriptor")?
-                {
-                    self.execute(unit, method, &[codec], depth + 1)?
-                } else {
-                    codec
-                }
+                self.descriptor_of(&codec, depth)?
             }
-            (DESCRIPTOR, "isNullable", [r]) => N((&*self.get(r)?.class == NULLABLE) as i64),
+            (DESCRIPTOR, "isNullable", [r]) => {
+                N(self.get(r)?.fields.contains_key("nullable") as i64)
+            }
+            (DESCRIPTOR, "getSerialName", [r]) => {
+                self.field(r, "serialName", "descriptor name")?.clone()
+            }
             (
                 "Lkotlinx/serialization/json/okio/OkioStreamsKt;",
                 "decodeFromBufferedSource",
@@ -1032,19 +1108,15 @@ impl Vm<'_> {
                     None => bail!("missing data"),
                 };
                 match name {
-                    "decodeDoubleElement" => {
-                        N(data.as_f64().context("expected double")?.to_bits() as i64)
-                    }
-                    "decodeFloatElement" => {
-                        N((data.as_f64().context("expected float")? as f32).to_bits() as i64)
-                    }
-                    "decodeLongElement" | "decodeIntElement" => {
-                        N(data.as_i64().context("expected integer")?)
-                    }
+                    "decodeDoubleElement" => N(real(&data)?.to_bits() as i64),
+                    "decodeFloatElement" => N((real(&data)? as f32).to_bits() as i64),
+                    "decodeLongElement" | "decodeIntElement" => N(whole(&data)?),
                     "decodeBooleanElement" => {
                         N(flag(&data).with_context(|| format!("expected boolean {data}"))? as i64)
                     }
-                    "decodeStringElement" => S(data.as_str().context("expected string")?.into()),
+                    "decodeStringElement" => {
+                        self.json_text(data, self.field(r, "config", "json config")?)?
+                    }
                     "decodeNullableSerializableElement" if data.is_null() => N(0),
                     "decodeNullableSerializableElement" | "decodeSerializableElement" => self
                         .decode_json(

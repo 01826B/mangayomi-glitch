@@ -153,6 +153,17 @@ impl Vm<'_> {
             ("Ljava/lang/UnsupportedOperationException;", "<init>", [r]) => {
                 *self.edit(r)?.buffer = "unsupported operation".into()
             }
+            ("Ljava/util/logging/Logger;", "getLogger", [_]) => return self.alloc(class),
+            ("Ljava/util/logging/Logger;", "log", _) => (),
+            ("Ljava/lang/Class;", "getName", [r]) => {
+                let name = self.field(r, "name", "bad class")?.text()?;
+                let name = match name.strip_prefix('L') {
+                    Some(name) => name.trim_end_matches(';').replace('/', "."),
+                    None if name.starts_with('[') => name.replace('/', "."),
+                    None => bail!("primitive class name"),
+                };
+                return self.string(name);
+            }
             ("Ljava/lang/Class;", "getSimpleName", [r]) => {
                 let name = self.field(r, "name", "bad class")?.text()?;
                 return Ok(S(name
@@ -161,6 +172,12 @@ impl Vm<'_> {
                     .next()
                     .context("class name")?
                     .into()));
+            }
+            ("Ljava/lang/System;", "getProperty", [S(key)]) => {
+                return Ok(match &**key {
+                    "line.separator" => S("\n".into()),
+                    _ => N(0),
+                })
             }
             ("Ljava/lang/System;", "currentTimeMillis", []) => {
                 if self.pace.is_some() {
@@ -171,7 +188,7 @@ impl Vm<'_> {
                     .as_millis() as i64));
             }
 
-            ("Lkotlin/jvm/internal/Reflection;", "typeOf", [token])
+            ("Lkotlin/jvm/internal/Reflection;", "typeOf" | "nullableTypeOf", [token])
                 if &*self.get(token)?.class == "Ljava/lang/Class;" =>
             {
                 return self.object("Lkotlin/reflect/KType;", "classifier", token.clone());
@@ -198,6 +215,22 @@ impl Vm<'_> {
                     .get(&m.name)
                     .cloned()
                     .context("bad enum")
+            }
+            ("Ljava/lang/Enum;", "compareTo", [a, b]) => return Ok(N(self.compare_values(a, b)?)),
+            ("Ljava/lang/Enum;", "valueOf", [token, S(name)]) => {
+                let owner = self.field(token, "name", "class token")?.text()?.to_owned();
+                self.initialize(&owner, depth)?;
+                let slot = self.statics.get(owner.as_str()).context("enum class")?;
+                let known = self.get(slot)?.fields.iter().map(|(_, entry)| entry);
+                let entry = known.into_iter().find(|entry| {
+                    self.get(entry).is_ok_and(|entry| {
+                        *entry.class == *owner && entry.fields.get("name") == Some(&S(name.clone()))
+                    })
+                });
+                return entry.cloned().context(GuestException::Raised(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "no such enum constant",
+                ));
             }
             ("Lkotlin/enums/EnumEntriesKt;", "enumEntries", [r]) => return Ok(r.clone()),
             ("Ljava/io/File;", "<init>", [file, dir, part @ S(_)]) => {
@@ -233,6 +266,8 @@ impl Vm<'_> {
             ("Ljava/io/File;", "exists" | "isDirectory", [file]) => {
                 return Ok(N(self.get(file)?.fields.contains_key("directory") as i64))
             }
+            // What Java answers for a directory it cannot list.
+            ("Ljava/io/File;", "listFiles", [_]) => (),
             ("Ljava/io/File;", "mkdirs", [file]) => {
                 let created = self
                     .edit(file)?
@@ -385,17 +420,14 @@ impl Vm<'_> {
                 *self.edit(r)?.buffer = msg.to_string()
             }
             (
-                "Lkotlin/jvm/internal/FunctionReferenceImpl;",
+                "Lkotlin/jvm/internal/FunctionReferenceImpl;"
+                | "Lkotlin/jvm/internal/AdaptedFunctionReference;",
                 "<init>",
                 [r, N(arity), receiver @ .., owner, S(name), S(signature), N(flags)],
             ) if receiver.len() <= 1 => {
                 self.set(r, "arity", N(*arity))?;
                 if let [receiver] = receiver {
-                    self.set(
-                        r,
-                        "Lkotlin/jvm/internal/FunctionReferenceImpl;:receiver",
-                        receiver.clone(),
-                    )?;
+                    self.set(r, &format!("{class}:receiver"), receiver.clone())?;
                 }
                 self.set(r, "owner", owner.clone())?;
                 self.set(r, "name", S(name.clone()))?;

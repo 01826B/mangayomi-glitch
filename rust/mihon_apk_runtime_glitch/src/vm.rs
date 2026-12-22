@@ -38,6 +38,7 @@ mod calls;
 mod collections;
 mod common;
 mod coroutines;
+mod crypto;
 mod dates;
 mod extension;
 mod json;
@@ -77,7 +78,7 @@ pub struct Object {
     pub class: Arc<str>,
     pub fields: Fields,
     pub items: Vec<V>,
-    buffer: Text,
+    pub(crate) buffer: Text,
 }
 /// Elements of one page, in document order.
 pub(crate) type Places = std::rc::Rc<[ego_tree::NodeId]>;
@@ -91,6 +92,8 @@ pub struct Vm<'a> {
     pub utf16: Option<(Arc<str>, Vec<u16>)>,
     pub(crate) graphics: Option<crate::graphics::Drawing>,
     pub(crate) pace: Option<i64>,
+    /// The status a refused request answers with, zero for no answer, and what was asked so far.
+    pub(crate) refused: Option<(i64, Vec<V>)>,
     pub store: crate::store::Store,
     pub cache: HashMap<String, V>,
     pub(crate) pages: Vec<Page>,
@@ -106,6 +109,7 @@ pub struct Vm<'a> {
     pub calls: usize,
     pub status: u16,
     pub listing_origin: Option<url::Origin>,
+    pub(crate) partial: bool,
     pub dex: &'a Program,
     pub statics: HashMap<Arc<str>, V>,
     pub heap: Vec<Object>,
@@ -122,6 +126,7 @@ pub(crate) enum GuestException {
     BadNumber,
     BadJson(String),
     Null(&'static str),
+    Raised(&'static str, &'static str),
     Thrown {
         class: Arc<str>,
         object: usize,
@@ -141,6 +146,7 @@ impl GuestException {
             Self::BadNumber => "Ljava/lang/NumberFormatException;",
             Self::BadJson(_) => "Lkotlinx/serialization/json/internal/JsonDecodingException;",
             Self::Null(_) => "Ljava/lang/NullPointerException;",
+            Self::Raised(class, _) => class,
             Self::Thrown { class, .. } => class,
         }
     }
@@ -153,7 +159,7 @@ impl std::fmt::Display for GuestException {
             Self::MissingField => "missing required serialized field",
             Self::BadDate => "DateTimeParseException",
             Self::BadNumber => "NumberFormatException",
-            Self::Null(message) => message,
+            Self::Null(message) | Self::Raised(_, message) => message,
             Self::BadJson(message) | Self::Thrown { message, .. } => message,
         })
     }
@@ -169,7 +175,8 @@ pub const CHAPTER: &str = "Leu/kanade/tachiyomi/source/model/SChapter;";
 pub(crate) const DEPTH: usize = 64;
 /// A compiled pattern. One Unicode `\w` is 50 KB, and patterns in use reach 250 KB.
 pub(crate) const REGEX_SIZE: usize = 512 << 10;
-const HTTP_EXCEPTION: &str = "Leu/kanade/tachiyomi/network/HttpException;";
+pub(crate) const HTTP_EXCEPTION: &str = "Leu/kanade/tachiyomi/network/HttpException;";
+const REVERSED: &str = "Lkotlin/comparisons/ReversedComparator;";
 const IGNORE_CASE: &str = "Ljava/lang/String$CaseInsensitiveComparator;";
 const COMPARE_BY: &str = "Lkotlin/comparisons/ComparisonsKt$compareBy;";
 
@@ -342,8 +349,15 @@ fn charset_name(name: &str) -> Result<&'static str> {
         "shift_jis" | "shift-jis" | "sjis" | "ms_kanji" | "x-sjis" | "csshiftjis" => "Shift_JIS",
         "euc-kr" | "cseuckr" | "ks_c_5601-1987" | "euc_kr" | "euckr" | "5601" | "ksc5601_1987"
         | "ksc5601" | "ksc_5601" | "ksc5601-1987" => "EUC-KR",
+        "iso-8859-1" | "iso_8859_1" | "iso8859_1" | "latin1" => "ISO-8859-1",
+        "us-ascii" | "us_ascii" | "ascii" => "US-ASCII",
+        "gbk" | "gb2312" | "gb18030" => "GB18030",
+        "big5" => "Big5",
         "x-windows-949" | "ms949" | "ms_949" | "windows-949" | "windows949" => "x-windows-949",
-        _ => bail!("UnsupportedCharsetException"),
+        _ => bail!(GuestException::Raised(
+            "Ljava/nio/charset/UnsupportedCharsetException;",
+            "UnsupportedCharsetException"
+        )),
     })
 }
 fn property_type(class: &str) -> Option<(i64, bool)> {
@@ -370,18 +384,42 @@ impl Vm<'_> {
         self.class_tokens.insert(class, token.clone());
         Ok(token)
     }
-    /// The one boxed object the JVM keeps for each truth value.
-    fn boolean(&mut self, value: bool) -> Result<V> {
-        let name = if value { "TRUE" } else { "FALSE" };
-        let key = format!("Ljava/lang/Boolean;:{name}");
+    /// The one object a platform class keeps under a static name.
+    pub(crate) fn constant(&mut self, class: &str, name: &str) -> Result<V> {
+        let key = format!("{class}:{name}");
         if let Some(existing) = self.class_tokens.get(key.as_str()) {
             return Ok(existing.clone());
         }
-        let boxed = self.object("Ljava/lang/Boolean;", "name", S(name.into()))?;
-        self.set(&boxed, "value", N(value as i64))?;
+        let value = match class.strip_suffix(';').filter(|_| name == "Companion") {
+            Some(outer) => self.alloc(&format!("{outer}$Companion;"))?,
+            None => self.alloc(class)?,
+        };
         self.pin();
-        self.class_tokens.insert(key.into(), boxed.clone());
-        Ok(boxed)
+        self.class_tokens.insert(key.into(), value.clone());
+        self.set(&value, "name", S(name.into()))?;
+        let (field, held) = match (class, name) {
+            ("Ljava/time/format/DateTimeFormatter;", _) => {
+                let pattern = match name {
+                    "ISO_LOCAL_DATE" => "%Y-%m-%d",
+                    "ISO_LOCAL_DATE_TIME" => "%Y-%m-%dT%H:%M[:%S%.f]",
+                    _ => bail!("unsupported static field {class}.{name}"),
+                };
+                ("pattern", S(pattern.into()))
+            }
+            ("Ljava/lang/Boolean;", _) => ("value", N((name == "TRUE") as i64)),
+            (
+                "Leu/kanade/tachiyomi/source/model/UpdateStrategy;"
+                | "Leu/kanade/tachiyomi/animesource/model/AnimeUpdateStrategy;",
+                _,
+            ) => ("ordinal", N((name == "ONLY_FETCH_ONCE") as i64)),
+            _ => return Ok(value),
+        };
+        self.set(&value, field, held)?;
+        Ok(value)
+    }
+    /// The one boxed object the JVM keeps for each truth value.
+    fn boolean(&mut self, value: bool) -> Result<V> {
+        self.constant("Ljava/lang/Boolean;", if value { "TRUE" } else { "FALSE" })
     }
     pub fn alloc(&mut self, class: &str) -> Result<V> {
         ensure!(
@@ -458,12 +496,14 @@ impl Vm<'_> {
                 "reentrant handler dispatch"
             );
             let mut i = 0;
-            while let Some(action) = self.get(&queue)?.items.get(i).cloned() {
-                self.call(&action, "run", &[])?;
+            let mut outcome = Ok(N(0));
+            while let (true, Some(action)) = (outcome.is_ok(), self.get(&queue)?.items.get(i)) {
+                outcome = self.call(&action.clone(), "run", &[]);
                 i += 1;
             }
             self.edit(&queue)?.items.clear();
             self.cache.remove("android.os.dispatching");
+            outcome?;
         }
         Ok(())
     }
@@ -511,6 +551,10 @@ impl Vm<'_> {
                     }
                 }
                 Ok(0)
+            }
+            REVERSED => {
+                let inner = self.field(comparator, "of", "comparator")?.clone();
+                self.compare_by(&inner, b, a, 0)
             }
             IGNORE_CASE => {
                 let fold = |v: &V| Ok::<_, anyhow::Error>(v.text()?.to_uppercase().to_lowercase());
@@ -572,19 +616,7 @@ impl Vm<'_> {
     fn resume(&mut self, mut result: V) -> Result<V> {
         while let Some((call, continuation, success)) = self.pending.take() {
             ensure!(result == N(i64::MIN), "lost suspended continuation");
-            result = self.exchange(&call, success)?;
-            if let Some(callback) = self.get(&call)?.fields.get("callback").cloned() {
-                let class = self.get(&callback)?.class.clone();
-                let (unit, method) = self
-                    .dex
-                    .find(&class, "onResponse")?
-                    .context("missing callback")?;
-                self.execute(unit, method, &[callback, call.clone(), result], 0)?;
-                let state = self.field(&call, "state", "missing continuation state")?;
-                result = self
-                    .field(state, "result", "callback did not resume")
-                    .cloned()?;
-            }
+            let mut outcome = self.answer(&call, success);
             let mut frame = continuation;
             while frame != N(0) {
                 let obj = self.get(&frame)?;
@@ -598,28 +630,80 @@ impl Vm<'_> {
                     .dex
                     .find(&class, "invokeSuspend")?
                     .context("missing resume method")?;
-                result = self.execute(unit, m, &[frame, result], 0)?;
+                let input = outcome.or_else(|e| self.failure(e))?;
+                outcome = self.execute(unit, m, &[frame, input], 0);
                 if self.pending.is_some() {
                     break;
                 }
                 frame = parent
             }
+            result = outcome?;
         }
         Ok(result)
+    }
+    fn answer(&mut self, call: &V, success: bool) -> Result<V> {
+        let response = self.exchange(call, success)?;
+        let Some(callback) = self.get(call)?.fields.get("callback").cloned() else {
+            return Ok(response);
+        };
+        let (unit, method) = self.method(&callback, "onResponse", "missing callback")?;
+        self.execute(unit, method, &[callback, call.clone(), response], 0)?;
+        let state = self.field(call, "state", "missing continuation state")?;
+        self.field(state, "result", "callback did not resume")
+            .cloned()
+    }
+    /// The object a guest handler receives, or the error itself when it is not the guest's to catch.
+    fn caught(&mut self, error: anyhow::Error) -> Result<V> {
+        let Some(guest) = error.downcast_ref::<GuestException>() else {
+            return Err(error);
+        };
+        if let GuestException::Thrown { object, .. } = guest {
+            return Ok(R(*object));
+        }
+        let made = self.alloc(guest.class())?;
+        *self.edit(&made)?.buffer = guest.to_string();
+        Ok(made)
+    }
+    /// A suspended caller is handed the exception, so its own `try` sees it.
+    fn failure(&mut self, error: anyhow::Error) -> Result<V> {
+        let exception = self.caught(error)?;
+        self.object("Lkotlin/Result$Failure;", "exception", exception)
+    }
+    pub(crate) fn thrown(&self, exception: &V) -> Result<GuestException> {
+        let R(object) = *exception else {
+            bail!("exception: null");
+        };
+        let value = self.get(exception)?;
+        let message = if &*value.class == HTTP_EXCEPTION {
+            let code = value.fields.get("code").context("missing HTTP code")?;
+            format!("HTTP {}", code.num()?)
+        } else {
+            format!("exception: {}", &*value.buffer)
+        };
+        Ok(GuestException::Thrown {
+            class: value.class.clone(),
+            object,
+            message,
+        })
     }
     pub fn initialize(&mut self, class: &str, depth: usize) -> Result<()> {
         if self.statics.contains_key(class) {
             return Ok(());
         }
-        if let Some((unit, m)) = self.dex.find(class, "<clinit>")? {
+        let start = self.dex.find(class, "<clinit>")?;
+        let given = self.dex.default_statics(class);
+        if start.is_some() || given.is_some() {
             let fields = self.alloc(class)?;
             self.pin();
+            for (name, value) in given.unwrap_or_default() {
+                self.edit(&fields)?
+                    .fields
+                    .insert(name.clone(), value.clone());
+            }
             self.statics.insert(class.into(), fields);
+        }
+        if let Some((unit, m)) = start {
             self.execute(unit, m, &[], depth + 1)?;
-        } else if self.dex.has_default_statics(class) {
-            let fields = self.alloc(class)?;
-            self.pin();
-            self.statics.insert(class.into(), fields);
         }
         Ok(())
     }
@@ -640,10 +724,37 @@ impl Vm<'_> {
             "UTF-8" => Ok(encoding_rs::UTF_8),
             "windows-31j" | "Shift_JIS" => Ok(encoding_rs::SHIFT_JIS),
             "EUC-KR" | "x-windows-949" => Ok(encoding_rs::EUC_KR),
+            "GB18030" => Ok(encoding_rs::GB18030),
+            "Big5" => Ok(encoding_rs::BIG5),
             _ => bail!("UnsupportedCharsetException"),
         }
     }
+    fn decode_bytes(&self, bytes: &[u8], charset: &V) -> Result<String> {
+        Ok(match self.charset_label(charset)? {
+            "ISO-8859-1" => encoding_rs::mem::decode_latin1(bytes).into_owned(),
+            "US-ASCII" => String::from_utf8_lossy(bytes).into_owned(),
+            _ => {
+                let codec = self.charset(charset)?;
+                codec.decode_without_bom_handling(bytes).0.into_owned()
+            }
+        })
+    }
     fn encode_text<'t>(&self, text: &'t str, charset: &V) -> Result<std::borrow::Cow<'t, [u8]>> {
+        let last = match self.charset_label(charset)? {
+            "ISO-8859-1" => 0xff,
+            "US-ASCII" => 0x7f,
+            _ => 0,
+        };
+        if last > 0 {
+            let byte = |unit: char| {
+                if unit as u32 <= last {
+                    unit as u8
+                } else {
+                    b'?'
+                }
+            };
+            return Ok(text.chars().map(byte).collect::<Vec<_>>().into());
+        }
         let codec = self.charset(charset)?;
         if codec == encoding_rs::EUC_KR {
             // encoding_rs includes UHC extensions. Java EUC-KR only accepts KS X 1001.
@@ -939,13 +1050,20 @@ impl Vm<'_> {
                 }
                 0x23 => {
                     let len = get!(b).num()?;
+                    let class = unit.types.get(next!()).context("bad array type")?;
+                    // An array of plain numbers can hold every letter of one text.
+                    let room = if class.len() == 2 {
+                        self.text_room()
+                    } else {
+                        self.room(4096)
+                    };
                     ensure!(
-                        (0..=self.room(4096) as i64).contains(&len),
+                        (0..=room as i64).contains(&len),
                         "array limit {len} in {}.{}",
                         m.class,
                         m.name
                     );
-                    let array = self.alloc(unit.types.get(next!()).context("bad array type")?)?;
+                    let array = self.alloc(class)?;
                     self.spend(len as usize * std::mem::size_of::<V>(), "array budget")?;
                     self.edit(&array)?.items = vec![N(0); len as usize];
                     put!(a, array)
@@ -961,28 +1079,13 @@ impl Vm<'_> {
                 }
                 0x27 => {
                     let thrown = get!(hi);
-                    let R(object) = thrown else {
-                        bail!("exception: null");
-                    };
-                    let value = self.get(&thrown)?;
-                    let message = if &*value.class == HTTP_EXCEPTION {
-                        let code = value.fields.get("code").context("missing HTTP code")?;
-                        format!("HTTP {}", code.num()?)
-                    } else {
-                        format!("exception: {}", &*value.buffer)
-                    };
-                    let class = value.class.clone();
-                    if let Some(to) = self.catches(unit, code, size, start, &class)? {
+                    let error = self.thrown(&thrown)?;
+                    if let Some(to) = self.catches(unit, code, size, start, error.class())? {
                         pc = to;
                         exception = Some(thrown);
                         continue;
                     }
-                    return Err(GuestException::Thrown {
-                        class,
-                        object,
-                        message,
-                    }
-                    .into());
+                    return Err(error.into());
                 }
                 0x28 => pc = start.wrapping_add_signed(hi as i8 as isize),
                 0x29 => pc = start.wrapping_add_signed(u16at(words, pc * 2)? as i16 as isize),
@@ -1050,9 +1153,9 @@ impl Vm<'_> {
                     let f = unit.fields.get(next!()).context("bad static")?;
                     if op == 0x62
                         && &*f.class == "Landroid/os/Build;"
-                        && matches!(&*f.name, "MANUFACTURER" | "MODEL")
+                        && matches!(&*f.name, "MANUFACTURER" | "MODEL" | "ID")
                     {
-                        // A guest sees neither the host model nor its user-supplied device name.
+                        // A guest sees neither the host model and build nor its user-supplied device name.
                         put!(hi, S("unknown".into()));
                         continue;
                     }
@@ -1061,6 +1164,10 @@ impl Vm<'_> {
                     {
                         // AndroidCompat uses zero and null on non-Android hosts.
                         put!(hi, N(0));
+                        continue;
+                    }
+                    if op == 0x62 && &*f.class == "Ljava/lang/Integer;" && &*f.name == "TYPE" {
+                        put!(hi, self.class_token("I".into())?);
                         continue;
                     }
                     if op == 0x62
@@ -1091,6 +1198,7 @@ impl Vm<'_> {
                                     | "Lkotlin/Result;"
                                     | "Leu/kanade/tachiyomi/animesource/model/Hoster;"
                                     | "Lokhttp3/RequestBody;"
+                                    | "Lokhttp3/ResponseBody;"
                                     | "Lokhttp3/MediaType;"
                                     | "Lokhttp3/HttpUrl;"
                                     | "Lokhttp3/Headers;"
@@ -1103,8 +1211,9 @@ impl Vm<'_> {
                             || (&*f.class == "Ljava/math/RoundingMode;" && &*f.name == "HALF_UP")
                             || (&*f.class == "Ljava/math/BigInteger;" && &*f.name == "ZERO")
                             || (&*f.class == "Lokio/ByteString;" && &*f.name == "EMPTY")
-                            || (&*f.class
-                                == "Lkotlinx/serialization/descriptors/PrimitiveKind$STRING;"
+                            || (f
+                                .class
+                                .starts_with("Lkotlinx/serialization/descriptors/PrimitiveKind$")
                                 && &*f.name == "INSTANCE")
                             || matches!(
                                 (&*f.class, &*f.name),
@@ -1122,11 +1231,7 @@ impl Vm<'_> {
                                         "ALIGN_CENTER" | "ALIGN_NORMAL" | "ALIGN_OPPOSITE"
                                     )
                             )
-                            || (&*f.class == "Ljava/time/format/DateTimeFormatter;"
-                                && &*f.name == "ISO_LOCAL_DATE_TIME")
                             || (&*f.class == "Lokhttp3/Dns;" && &*f.name == "SYSTEM")
-                            || (&*f.class == "Ljava/nio/charset/StandardCharsets;"
-                                && &*f.name == "UTF_8")
                             || (&*f.class == "Lkotlinx/serialization/json/Json;"
                                 && &*f.name == "Default")
                             || (&*f.class == "Lkotlin/random/Random;" && &*f.name == "Default")
@@ -1140,6 +1245,7 @@ impl Vm<'_> {
                                     | "Lokhttp3/brotli/Brotli;"
                                     | "Lokhttp3/zstd/Zstd;"
                                     | "Leu/kanade/tachiyomi/animesource/model/FetchType;"
+                                    | "Leu/kanade/tachiyomi/animesource/model/ChapterType;"
                                     | "Ljava/util/concurrent/TimeUnit;"
                                     | "Ljava/text/Normalizer$Form;"
                                     | "Leu/kanade/tachiyomi/animesource/model/AnimeUpdateStrategy;"
@@ -1161,43 +1267,25 @@ impl Vm<'_> {
                                     | "Lkotlin/io/encoding/Base64;"
                                     | "Lkotlin/time/Clock$System;"
                                     | "Lkotlin/time/DurationUnit;"
+                                    | "Lkotlin/time/TimeSource$Monotonic;"
+                                    | "Ljava/util/logging/Level;"
                                     | "Ljava/time/temporal/ChronoUnit;"
+                                    | "Ljava/time/temporal/ChronoField;"
+                                    | "Ljava/time/temporal/WeekFields;"
+                                    | "Ljava/time/format/DateTimeFormatter;"
+                                    | "Ljava/time/format/TextStyle;"
+                                    | "Lkotlinx/serialization/internal/InstantSerializer;"
+                                    | "Lkotlinx/serialization/internal/UnitSerializer;"
+                                    | "Lkotlinx/serialization/json/JsonObjectSerializer;"
                                     | "Lkotlin/text/RegexOption;"
                                     | "Lkotlin/text/Charsets;"
+                                    | "Ljava/nio/charset/StandardCharsets;"
+                                    | "Lkotlin/io/encoding/Base64$PaddingOption;"
                                     | "Ljava/lang/Boolean;"
                                     | "Leu/kanade/tachiyomi/source/model/UpdateStrategy;"
                             ))
                     {
-                        let key = f.key.clone();
-                        if let Some(existing) = self.class_tokens.get(&key) {
-                            put!(hi, existing.clone());
-                            continue;
-                        }
-                        let value = if &*f.class == "Leu/kanade/tachiyomi/animesource/model/Hoster;"
-                            && &*f.name == "Companion"
-                        {
-                            self.alloc("Leu/kanade/tachiyomi/animesource/model/Hoster$Companion;")?
-                        } else {
-                            self.alloc(&f.class)?
-                        };
-                        self.pin();
-                        self.class_tokens.insert(key, value.clone());
-                        self.set(&value, "name", S(f.name.clone()))?;
-                        if &*f.class == "Ljava/time/format/DateTimeFormatter;" {
-                            let pattern = S("%Y-%m-%dT%H:%M[:%S%.f]".into());
-                            self.set(&value, "pattern", pattern)?;
-                        }
-                        if &*f.class == "Ljava/lang/Boolean;" {
-                            self.set(&value, "value", N((&*f.name == "TRUE") as i64))?;
-                        }
-                        if matches!(
-                            &*f.class,
-                            "Leu/kanade/tachiyomi/source/model/UpdateStrategy;"
-                                | "Leu/kanade/tachiyomi/animesource/model/AnimeUpdateStrategy;"
-                        ) {
-                            self.set(&value, "ordinal", N((&*f.name == "ONLY_FETCH_ONCE") as i64))?
-                        }
-                        put!(hi, value)
+                        put!(hi, self.constant(&f.class, &f.name)?)
                     } else {
                         self.initialize(&f.class, depth)?;
                         let slot = self
@@ -1271,10 +1359,7 @@ impl Vm<'_> {
                                     .iter()
                                     .map(|v| v.num().map(|n| n as u8))
                                     .collect::<Result<Vec<_>>>()?;
-                                self.charset(charset)?
-                                    .decode_without_bom_handling(&bytes)
-                                    .0
-                                    .into_owned()
+                                self.decode_bytes(&bytes, charset)?
                             }
                             ("[C", []) => {
                                 let units = slice
@@ -1306,14 +1391,7 @@ impl Vm<'_> {
                                 return Err(e);
                             };
                             pc = to;
-                            exception = Some(match guest {
-                                GuestException::Thrown { object, .. } => R(*object),
-                                _ => {
-                                    let made = self.alloc(kind)?;
-                                    *self.edit(&made)?.buffer = guest.to_string();
-                                    made
-                                }
-                            })
+                            exception = Some(self.caught(e)?)
                         }
                     }
                 }
@@ -1488,7 +1566,7 @@ impl Vm<'_> {
                 && val.len() <= 8192
                 && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
                 && val.bytes().all(|c| c == b'\t' || (32..=126).contains(&c)),
-            "bad header"
+            GuestException::Raised("Ljava/lang/IllegalArgumentException;", "bad header")
         );
         self.set(r, &key.to_ascii_lowercase(), S(val.into()))
     }
@@ -1511,12 +1589,10 @@ impl Vm<'_> {
         if a == b {
             return Ok(true);
         }
-        let (left, right) = (self.get(a)?, self.get(b)?);
-        if left.class == right.class && left.class.starts_with("Ljava/lang/") {
-            let value = left.fields.get("value");
-            return Ok(value.is_some() && value == right.fields.get("value"));
+        if let Some(value) = self.plain(a) {
+            return Ok(self.plain(b) == Some(value));
         }
-        let class = left.class.clone();
+        let class = self.get(a)?.class.clone();
         let Some((unit, method)) = self.dex.find(&class, "equals")? else {
             return Ok(false);
         };
@@ -1527,6 +1603,7 @@ impl Vm<'_> {
     fn drain(&mut self, v: &V, depth: usize) -> Result<Vec<V>> {
         let class = self.get(v)?.class.clone();
         let Some((unit, method)) = self.dex.find(&class, "iterator")? else {
+            while self.grow(v)? {}
             return self.copy_items(v);
         };
         let it = self.execute(unit, method, std::slice::from_ref(v), depth + 1)?;
@@ -1591,7 +1668,7 @@ impl Vm<'_> {
     pub(crate) fn add_set(&mut self, set: &V, value: &V) -> Result<bool> {
         self.tick(self.get(set)?.items.len().div_ceil(32), "set budget")?;
         let items = &self.get(set)?.items;
-        if items.contains(value) {
+        if self.place_of(items.iter(), value).is_some() {
             return Ok(false);
         }
         ensure!(items.len() < self.room(4096), "set limit");

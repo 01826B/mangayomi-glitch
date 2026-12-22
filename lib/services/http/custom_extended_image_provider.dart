@@ -625,7 +625,7 @@ class CustomExtendedNetworkImageProvider
         // holds the image in its loading state for as long as the system's
         // own connection timeout, once per attempt.
         await SourcePaceGlitch.of(headers)?.wait(resolved); // GLITCH
-        final response = _getResponse(resolved, own); // GLITCH
+        final response = SourcePaceGlitch.send(SourcePaceGlitch.of(headers), resolved, (url, next) => _getResponse(url, next ?? own)); // GLITCH
         return await CancellationTokenSource.register(
           cancelToken,
           timeLimit == null ? response : response.timeout(timeLimit!),

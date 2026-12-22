@@ -1,4 +1,5 @@
 use crate::apk::{u16at, u32at};
+use crate::vm::V;
 use anyhow::{bail, ensure, Context, Result};
 use std::{collections::HashMap, sync::Arc};
 
@@ -26,7 +27,8 @@ pub struct Dex {
     pub strings: Vec<Text>,
     pub types: Vec<Text>,
     pub fields: Vec<Member>,
-    pub default_statics: std::collections::HashSet<Text>,
+    /// Classes with static fields, and the values the file itself gives them.
+    pub default_statics: HashMap<Text, Vec<(Text, V)>>,
     pub public_fields: HashMap<Text, Vec<Text>>,
     pub methods: Vec<Member>,
     pub bridges: std::collections::HashSet<usize>,
@@ -53,6 +55,40 @@ fn table(b: &[u8], p: usize, size: usize) -> Result<impl Iterator<Item = usize>>
         "invalid DEX table"
     );
     Ok((0..count).map(move |i| start + size * i))
+}
+/// The `encoded_array` a class starts its static fields with.
+fn static_values(b: &[u8], mut p: usize, strings: &[Text]) -> Result<Vec<Option<V>>> {
+    let mut out = vec![];
+    for _ in 0..uleb(b, &mut p)? {
+        let head = *b.get(p).context("short static value")?;
+        let (kind, arg) = (head & 31, (head >> 5) as usize);
+        p += 1;
+        let size = match kind {
+            0x1e | 0x1f => 0,
+            0x00 | 0x02 | 0x03 | 0x04 | 0x06 | 0x10..=0x1b => arg + 1,
+            _ => break,
+        };
+        let bytes = b.get(p..p + size).context("short static value")?;
+        p += size;
+        let bits = bytes.iter().rev().fold(0u64, |n, b| n << 8 | *b as u64);
+        let unused = 64 - 8 * size as u32;
+        out.push(match kind {
+            0x1e => None,
+            0x1f => Some(V::N(arg as i64)),
+            0x03 => Some(V::N(bits as i64)),
+            0x00 | 0x02 | 0x04 | 0x06 => Some(V::N((bits << unused) as i64 >> unused)),
+            0x10 => Some(V::N((bits << unused >> 32) as i64)),
+            0x11 => Some(V::N((bits << unused) as i64)),
+            0x17 => Some(V::S(
+                strings
+                    .get(bits as usize)
+                    .context("bad static string")?
+                    .clone(),
+            )),
+            _ => None,
+        });
+    }
+    Ok(out)
 }
 fn modified_utf8(data: &[u8], length: usize) -> Result<String> {
     let mut units = Vec::new();
@@ -175,7 +211,7 @@ impl Dex {
                 .collect()
         };
         let fields = members(80)?;
-        let mut default_statics = std::collections::HashSet::new();
+        let mut default_statics: HashMap<Text, Vec<(Text, V)>> = HashMap::new();
         let mut public_fields: HashMap<Text, Vec<Text>> = HashMap::new();
         let mut methods = members(88)?;
         let mut bridges = std::collections::HashSet::new();
@@ -192,8 +228,13 @@ impl Dex {
                 uleb(b, &mut p)?,
                 uleb(b, &mut p)?,
             ];
-            if counts[0] > 0 && u32at(b, i + 28)? == 0 {
-                default_statics.insert(owner.clone());
+            let given = match u32at(b, i + 28)? {
+                0 => vec![],
+                at => static_values(b, at, &strings)?,
+            };
+            let mut given = given.into_iter();
+            if counts[0] > 0 {
+                default_statics.insert(owner.clone(), vec![]);
             }
             for (kind, n) in counts.into_iter().enumerate() {
                 remaining = remaining.checked_sub(n).context("class data limit")?;
@@ -206,6 +247,10 @@ impl Dex {
                     if kind < 2 {
                         let f = fields.get(idx).context("bad field index")?;
                         ensure!(&f.class == owner, "wrong field owner");
+                        if let Some(value) = given.next().flatten().filter(|_| kind == 0) {
+                            let known = default_statics.entry(owner.clone()).or_default();
+                            known.push((f.name.clone(), value));
+                        }
                         if access & 1 != 0 {
                             public_fields
                                 .entry(owner.clone())
@@ -446,6 +491,24 @@ impl Program {
             {
                 return true;
             }
+            if base.starts_with("Ljava/time/")
+                && matches!(
+                    (class, base),
+                    (
+                        "Ljava/time/temporal/ChronoUnit;",
+                        "Ljava/time/temporal/TemporalUnit;"
+                    ) | (
+                        "Ljava/time/temporal/ChronoField;",
+                        "Ljava/time/temporal/TemporalField;"
+                    ) | ("Ljava/time/ZoneOffset;", "Ljava/time/ZoneId;")
+                        | (
+                            "Ljava/time/ZonedDateTime;",
+                            "Ljava/time/chrono/ChronoZonedDateTime;"
+                        )
+                )
+            {
+                return true;
+            }
             if class == "Lkotlinx/serialization/json/JsonDecoder;"
                 && matches!(
                     base,
@@ -486,7 +549,15 @@ impl Program {
             {
                 return true;
             }
-            if class == "Ljava/util/ArrayList;" && base == "Ljava/util/List;" {
+            if matches!(
+                (class, base),
+                ("Ljava/util/ArrayList;", "Ljava/util/List;")
+                    | ("Ljava/util/List;", "Lkotlin/sequences/Sequence;")
+                    | (
+                        "Lkotlin/text/Charsets;" | "Ljava/nio/charset/StandardCharsets;",
+                        "Ljava/nio/charset/Charset;"
+                    )
+            ) {
                 return true;
             }
             if matches!(
@@ -573,10 +644,10 @@ impl Program {
         }
         false
     }
-    pub fn has_default_statics(&self, class: &str) -> bool {
-        self.classes
-            .get(class)
-            .is_some_and(|info| self.units[info.unit].default_statics.contains(class))
+    pub fn default_statics(&self, class: &str) -> Option<&[(Text, V)]> {
+        let info = self.classes.get(class)?;
+        let known = self.units[info.unit].default_statics.get(class)?;
+        Some(known)
     }
     pub fn contains(&self, class: &str) -> bool {
         self.classes.contains_key(class)
@@ -627,6 +698,20 @@ impl Program {
 mod tests {
     use super::*;
     #[test]
+    fn static_values_keep_their_sign_and_order() -> Result<()> {
+        // int -2, long 300, true, null, string 0, then an array nothing here reads.
+        let bytes = [
+            6, 0x04, 0xfe, 0x26, 0x2c, 0x01, 0x3f, 0x1e, 0x17, 0, 0x1c, 0,
+        ];
+        let given = static_values(&bytes, 0, &["x".into()])?;
+        let text = Some(V::S("x".into()));
+        let expected = [Some(V::N(-2)), Some(V::N(300)), Some(V::N(1)), None, text];
+        assert_eq!(given, expected);
+        assert!(static_values(&bytes[..4], 0, &[]).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn rejects_truncated_tables_and_uleb_overflow() {
         assert!(table(&[1, 0, 0, 0, 7, 0, 0, 0], 0, 4).is_err());
         assert!(uleb(&[0xff; 5], &mut 0).is_err());
@@ -652,6 +737,7 @@ fn throwable_parent(class: &str) -> Option<&'static str> {
         | "Ljava/lang/IndexOutOfBoundsException;"
         | "Ljava/lang/ClassCastException;"
         | "Ljava/lang/ArithmeticException;"
+        | "Ljava/nio/charset/UnsupportedCharsetException;"
         | "Ljava/util/NoSuchElementException;"
         | "Ljava/time/DateTimeException;"
         | "Lkotlin/NoWhenBranchMatchedException;" => RUNTIME,

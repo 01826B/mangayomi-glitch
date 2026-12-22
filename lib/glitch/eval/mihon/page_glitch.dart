@@ -5,6 +5,7 @@ import 'package:mangayomi/models/page.dart';
 import 'package:mangayomi/eval/http_response_extensions.dart';
 import 'package:mangayomi/eval/mihon/service.dart';
 import 'package:mangayomi/eval/model/source_preference.dart';
+import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/source.dart';
 
 import 'package:isar_community/isar.dart';
@@ -13,13 +14,17 @@ import 'package:mangayomi/glitch/repositories/chapter_query_glitch.dart';
 import 'runtime_glitch.dart';
 import 'drawing_glitch.dart';
 
-Map<String, dynamic> mihonChapterWorkGlitch(
-  Source source,
-  String url, [
-  Isar? db,
-]) {
-  final link = workLinkOfChapterGlitch(source.name, source.lang, url, db);
+Map<String, dynamic> mihonChapterGlitch(Source source, String url, [Isar? db]) {
+  final chapter = chapterOfSourceGlitch(source.name, source.lang, url, db);
+  final anime = source.itemType == ItemType.anime;
+  final link = anime ? null : chapter?.manga.value?.link;
   return {
+    anime ? 'episodeData' : 'chapterData': {
+      'url': url,
+      'name': ?chapter?.name,
+      'scanlator': ?chapter?.scanlator,
+      'date_upload': ?int.tryParse(chapter?.dateUpload ?? ''),
+    },
     if (link != null && link.isNotEmpty) 'mangaData': {'url': link},
   };
 }
@@ -130,6 +135,18 @@ Future<List<(int, Duration)>> mihonPaceGlitch(Source source, Uri url) async {
     for (final [int count, int ms] in rules as List)
       (count, Duration(milliseconds: ms)),
   ];
+}
+
+Future<(Uri, Map<String, String>)?> mihonImageFallbackGlitch(
+  Source source,
+  Uri url,
+) async {
+  final asked = await MihonRuntimeGlitch().call(source, {
+    'method': 'getImageFallback',
+    'pageData': {'index': 0, 'url': '', 'imageUrl': '$url'},
+    'preferences': MihonExtensionService(source).getSourcePreferences(),
+  });
+  return asked == null ? null : mihonImageRequestGlitch(asked);
 }
 
 (Uri, Map<String, String>) mihonImageRequestGlitch(dynamic asked) {

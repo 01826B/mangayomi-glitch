@@ -227,6 +227,39 @@ impl Vm<'_> {
                 self.set(r, "url", S(url.as_str().into()))?;
                 r.clone()
             }
+            (
+                "Lokhttp3/HttpUrl$Builder;",
+                "removePathSegment" | "setPathSegment",
+                [r, N(at), new @ ..],
+            ) => {
+                let mut url = self.url(r)?;
+                let mut coded = Url::parse("https://a/")?;
+                if let Some(new) = new.first() {
+                    let mut only = coded.path_segments_mut().ok().context("URL path")?;
+                    only.clear().push(new.text()?);
+                }
+                let mut parts: Vec<_> = url.path_segments().context("URL path")?.collect();
+                let at = usize::try_from(*at)?;
+                ensure!(at < parts.len(), "path segment index");
+                if new.is_empty() {
+                    parts.remove(at);
+                } else {
+                    parts[at] = &coded.path()[1..];
+                }
+                let path = format!("/{}", parts.join("/"));
+                url.set_path(&path);
+                self.set(r, "url", S(url.as_str().into()))?;
+                r.clone()
+            }
+            ("Lokhttp3/HttpUrl;", "pathSize", [r]) => {
+                N(self.url(r)?.path_segments().context("URL path")?.count() as i64)
+            }
+            ("Lokhttp3/HttpUrl;", "queryParameterValues", [r, S(key)]) => {
+                let url = self.url(r)?;
+                let found = url.query_pairs().filter(|(k, _)| k == &**key);
+                let found = found.map(|(_, v)| S(v.into_owned().into())).collect();
+                self.collection("Ljava/util/List;", found)?
+            }
             ("Lokhttp3/HttpUrl;", "isHttps", [r]) => {
                 let url = self.url(r)?;
                 N((url.scheme() == "https") as i64)

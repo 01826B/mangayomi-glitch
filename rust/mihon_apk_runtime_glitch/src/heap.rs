@@ -9,8 +9,10 @@ const HEAP_LIMIT: usize = 128 << 20;
 const RECEIVED_LIMIT: usize = 40 << 20;
 /// Answers up to this size keep the fixed limits.
 const SMALL: usize = 256 << 10;
-/// Steps a received byte earns: unpacking a page of scripts takes about twenty.
-const STEPS: usize = 24;
+/// Steps a received byte earns: unpacking a page of scripts takes twenty, and a reader page matched bracket by bracket over fifty.
+const STEPS: usize = 64;
+/// Where the steps small answers earn end.
+const STEPS_ROOM: usize = 6 << 20;
 
 /// Sorted by name: a list of a hundred thousand rows cannot afford a hash table per row.
 #[derive(Clone, Default, PartialEq)]
@@ -162,7 +164,13 @@ impl<'a> Vm<'a> {
         name: &str,
         missing: &'static str,
     ) -> Result<(&'a crate::dex::Dex, &'a crate::dex::Member)> {
-        self.dex.find(&self.get(r)?.class, name)?.context(missing)
+        let class = &self.get(r)?.class;
+        let found = match self.dex.find(class, name)? {
+            // A property reference is a function that reads the property.
+            None if name == "invoke" => self.dex.find(class, "get")?,
+            found => found,
+        };
+        found.context(missing)
     }
     pub(crate) fn collection(&mut self, class: &str, items: Vec<V>) -> Result<V> {
         let out = self.alloc(class)?;
@@ -216,7 +224,7 @@ impl<'a> Vm<'a> {
     pub(crate) fn receive(&mut self, size: usize) -> Result<()> {
         self.gc.received += size;
         ensure!(self.gc.received <= RECEIVED_LIMIT, "response limit");
-        self.steps = (self.steps + size * STEPS).min((SMALL * STEPS).max(self.gc.received * 4));
+        self.steps = (self.steps + size * STEPS).min(STEPS_ROOM.max(self.gc.received * 4));
         if size > SMALL {
             self.bytes += size * 4;
         }
@@ -267,6 +275,30 @@ impl<'a> Vm<'a> {
     pub(crate) fn string(&mut self, text: impl AsRef<str> + Into<Arc<str>>) -> Result<V> {
         self.spend(text.as_ref().len(), "text limit")?;
         Ok(V::S(text.into()))
+    }
+    /// Where a collection holds this value: boxed numbers are equal by what they hold.
+    pub(crate) fn place_of<'v>(
+        &self,
+        mut items: impl Iterator<Item = &'v V>,
+        wanted: &V,
+    ) -> Option<usize> {
+        let value = self.plain(wanted);
+        items.position(|v| v == wanted || value.is_some() && self.plain(v) == value)
+    }
+    /// What makes two boxed numbers or dates the same one.
+    pub(crate) fn plain(&self, v: &V) -> Option<(&Arc<str>, &V)> {
+        let object = self.get(v).ok()?;
+        let key = match &*object.class {
+            class if class.starts_with("Ljava/lang/") => "value",
+            class if class.starts_with("Ljava/time/") => "ms",
+            _ => return None,
+        };
+        Some((&object.class, object.fields.get(key)?))
+    }
+    /// Where a map keeps the value of a key.
+    pub(crate) fn slot(&self, map: &V, key: &V) -> Result<Option<usize>> {
+        let keys = self.get(map)?.items.iter().step_by(2);
+        Ok(self.place_of(keys, key).map(|i| i * 2 + 1))
     }
     pub(crate) fn field(&self, r: &V, key: &str, missing: &'static str) -> Result<&V> {
         self.get(r)?.fields.get(key).context(missing)
@@ -372,7 +404,9 @@ impl<'a> Vm<'a> {
             S(text) => Key::Text(text.clone()),
             v => {
                 let boxed = self.get(v)?;
-                let n = boxed.fields.get("value").context("not comparable")?.num()?;
+                let held = ["value", "ordinal", "ms"];
+                let held = held.iter().find_map(|key| boxed.fields.get(*key));
+                let n = held.context("not comparable")?.num()?;
                 match &*boxed.class {
                     "Ljava/lang/Float;" => Key::Real(f32::from_bits(n as u32) as f64),
                     "Ljava/lang/Double;" => Key::Real(f64::from_bits(n as u64)),

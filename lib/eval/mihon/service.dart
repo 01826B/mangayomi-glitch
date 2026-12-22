@@ -162,8 +162,7 @@ class MihonExtensionService implements ExtensionService {
     final preferences = getSourcePreferences(); // GLITCH
     final res = await _runtime.call(source, { // GLITCH
       "method": "getPageList",
-      "chapterData": {"url": url},
-      ...mihonChapterWorkGlitch(source, url), // GLITCH
+      ...mihonChapterGlitch(source, url), // GLITCH
       "preferences": preferences, // GLITCH
     });
     final data = res as List; // GLITCH
@@ -174,7 +173,7 @@ class MihonExtensionService implements ExtensionService {
   Future<List<Video>> getVideoList(String url) async {
     final res = await _runtime.call(source, { // GLITCH
       "method": "getVideoList",
-      "episodeData": {"url": url},
+      ...mihonChapterGlitch(source, url), // GLITCH
       "preferences": getSourcePreferences(),
     });
     final data = res as List; // GLITCH

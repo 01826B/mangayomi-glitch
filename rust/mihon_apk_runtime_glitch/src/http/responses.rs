@@ -36,6 +36,26 @@ impl Vm<'_> {
                 N((200..300).contains(&code) as i64)
             }
             ("Lokhttp3/Response;", "close", [_]) => N(0),
+            ("Lokhttp3/Response;", "networkResponse", [r]) => r.clone(),
+            (
+                "Lokhttp3/ResponseBody$Companion;",
+                "create" | "create$default",
+                [_, data, media, ..],
+            ) => {
+                let text = match data {
+                    S(_) => data.clone(),
+                    bytes => {
+                        let bytes = self.get(bytes)?.items.iter();
+                        let bytes = bytes.map(|b| b.num().map(|n| n as u8));
+                        let text = String::from_utf8(bytes.collect::<Result<_>>()?);
+                        self.string(text.ok().context("binary response body")?)?
+                    }
+                };
+                let body = self.object("Lokhttp3/ResponseBody;", "string", text)?;
+                self.set(&body, "contentType", media.clone())?;
+                body
+            }
+            ("Lokhttp3/ResponseBody;", "contentType", [r]) => self.nullable(r, "contentType")?,
             ("Lokhttp3/ResponseBody;", "byteStream" | "source", [r]) => {
                 self.field(r, "string", "body").cloned()?
             }
@@ -100,6 +120,20 @@ impl Vm<'_> {
                     "Lokio/ByteString;",
                     bytes.into_iter().map(|b| N(b as i64)).collect(),
                 )?
+            }
+            ("Lokio/ByteString$Companion;", "of$default", [_, bytes, N(_), N(_), N(mask), _])
+                if mask & 3 == 3 =>
+            {
+                let bytes = self.copy_items(bytes)?;
+                let bytes = bytes.iter().map(|b| Ok(N(b.num()? as u8 as i64)));
+                let bytes = bytes.collect::<Result<_>>()?;
+                self.collection("Lokio/ByteString;", bytes)?
+            }
+            ("Lokio/ByteString;", "base64", [r]) => {
+                use base64::{engine::general_purpose::STANDARD, Engine};
+                let bytes = self.get(r)?.items.iter().map(|b| b.num().map(|n| n as u8));
+                let text = STANDARD.encode(bytes.collect::<Result<Vec<_>>>()?);
+                self.string(text)?
             }
             ("Lokio/ByteString;", "utf8", [r]) => {
                 let bytes = self.get(r)?.items.iter().map(|b| b.num().map(|n| n as u8));

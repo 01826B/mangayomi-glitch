@@ -34,6 +34,23 @@ impl Vm<'_> {
             }
             (
                 "Lkotlinx/serialization/json/JsonElementKt;",
+                "getBoolean" | "getDouble" | "getFloat",
+                [r],
+            ) => {
+                let item = self.serial.get(&r.index()?).context("missing JSON value")?;
+                let text = item.as_str().map_or(item.to_string(), str::to_owned);
+                let bad = GuestException::Raised(
+                    "Ljava/lang/IllegalStateException;",
+                    "unexpected JSON primitive",
+                );
+                return Ok(N(match &*m.name {
+                    "getBoolean" => text.parse::<bool>().context(bad)? as i64,
+                    "getDouble" => text.parse::<f64>().context(bad)?.to_bits() as i64,
+                    _ => text.parse::<f32>().context(bad)?.to_bits() as i64,
+                }));
+            }
+            (
+                "Lkotlinx/serialization/json/JsonElementKt;",
                 numeric @ ("getInt" | "getLong"),
                 [r],
             ) => {

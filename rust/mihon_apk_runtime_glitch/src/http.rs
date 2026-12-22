@@ -1,6 +1,6 @@
 use crate::{
     dex::{Member, ANIME, HTTP, PARSED, PARSED_ANIME},
-    vm::{Vm, V, V::*},
+    vm::{GuestException, Vm, HTTP_EXCEPTION, V, V::*},
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::collections::BTreeMap;
@@ -24,6 +24,11 @@ pub struct Response {
 pub trait Host {
     /// Application identifier exposed to extensions, independent of the APK package.
     fn package_name(&self) -> Option<&str> {
+        None
+    }
+
+    /// The `User-Agent` the application sends for an extension that sets none.
+    fn user_agent(&self) -> Option<&str> {
         None
     }
 
@@ -147,6 +152,14 @@ pub(crate) fn time_unit(name: Option<&V>) -> Result<i64> {
 }
 
 impl Vm<'_> {
+    /// The rows or videos a package has already can go without what one more answer would add. A chapter list cannot.
+    fn over(&self, limit: &'static str) -> anyhow::Error {
+        if self.partial {
+            GuestException::Raised("Ljava/io/IOException;", limit).into()
+        } else {
+            anyhow::anyhow!(limit)
+        }
+    }
     fn url(&self, r: &V) -> Result<Url> {
         Ok(Url::parse(self.field(r, "url", "URL")?.text()?)?)
     }
@@ -162,7 +175,11 @@ impl Vm<'_> {
             )
         }
         let code = self.field(&response, "code", "bad HTTP status")?.num()?;
-        ensure!(!success || (200..300).contains(&code), "HTTP {code}");
+        if success && !(200..300).contains(&code) {
+            let error = self.object(HTTP_EXCEPTION, "code", N(code))?;
+            *self.edit(&error)?.buffer = format!("HTTP {code}");
+            return Err(self.thrown(&error)?.into());
+        }
         Ok(response)
     }
 
@@ -218,6 +235,22 @@ impl Vm<'_> {
                 .context("missing interceptor")?;
             return self.execute(unit, m, &[interceptor, chain], depth + 1);
         }
+        if let Some((status, asked)) = &mut self.refused {
+            let status = *status;
+            asked.push(request.clone());
+            if let [first, .., last] = &asked[..] {
+                let (first, last) = (first.clone(), last.clone());
+                let first = self.field(&first, "url", "missing URL")?;
+                if first != self.field(&last, "url", "missing URL")? {
+                    return Err(crate::pace::Paced.into());
+                }
+            }
+            if status == 0 {
+                bail!(GuestException::Raised("Ljava/io/IOException;", "refused"));
+            }
+            let headers = self.alloc("Lokhttp3/Headers;")?;
+            return self.response(status, request.clone(), headers, String::new());
+        }
         if self.pace.is_some() {
             return Err(crate::pace::Paced.into());
         }
@@ -238,10 +271,9 @@ impl Vm<'_> {
         {
             self.listing_origin = None;
         }
-        ensure!(
-            self.calls <= 12 || (self.calls <= 16 && self.listing_origin.is_some()),
-            "HTTP limit"
-        );
+        if self.calls > 12 && (self.calls > 16 || self.listing_origin.is_none()) {
+            return Err(self.over("HTTP limit"));
+        }
         let host = self.host.context("HTTP host required")?;
         ensure!(!self.cancel.load(Ordering::Relaxed), "cancelled");
         let mut headers = Headers::new();
@@ -295,10 +327,9 @@ impl Vm<'_> {
         if response.body.len() > 512 << 10 {
             self.listing_origin = None;
         }
-        ensure!(
-            self.calls <= 8 || response.body.len() <= 64 << 10,
-            "listing response limit"
-        );
+        if self.calls > 8 && response.body.len() > 64 << 10 {
+            return Err(self.over("listing response limit"));
+        }
         self.receive(response.body.len())?;
         ensure!(!self.cancel.load(Ordering::Relaxed), "cancelled");
         // OkHttp reports the request that produced the body, so a followed redirect shows where it ended.

@@ -1184,6 +1184,10 @@ impl Host for PublicWeb<'_> {
         Some("com.kodjodevf.mangayomi.glitch")
     }
 
+    fn user_agent(&self) -> Option<&str> {
+        Some(self.agent).filter(|agent| !agent.is_empty())
+    }
+
     fn plain_http(&self, url: &url::Url) -> bool {
         self.jellyfin && self.authorize(url).is_ok()
     }

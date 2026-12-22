@@ -1,6 +1,14 @@
 use super::*;
 
 impl Vm<'_> {
+    /// A loop the compiler unrolled reads the ends of a range even when nothing is in it.
+    fn empty_range(&mut self, range: &V, from: i64, to: i64, empty: bool) -> Result<()> {
+        if empty {
+            self.set(range, "from", N(from))?;
+            self.set(range, "to", N(to))?;
+        }
+        Ok(())
+    }
     pub(super) fn collections(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
         if let [set, rest @ ..] = args {
@@ -27,12 +35,15 @@ impl Vm<'_> {
                         return Ok(N(changed as i64));
                     }
                     ("add", [v]) => return Ok(N(self.add_set(set, v)? as i64)),
-                    ("contains", [v]) => return Ok(N(self.get(set)?.items.contains(v) as i64)),
+                    ("contains", [v]) => {
+                        return Ok(N(
+                            self.place_of(self.get(set)?.items.iter(), v).is_some() as i64
+                        ))
+                    }
                     ("remove", [v]) => {
-                        let items = &mut self.edit(set)?.items;
-                        let found = items.iter().position(|x| x == v);
+                        let found = self.place_of(self.get(set)?.items.iter(), v);
                         if let Some(i) = found {
-                            items.remove(i);
+                            self.edit(set)?.items.remove(i);
                         }
                         return Ok(N(found.is_some() as i64));
                     }
@@ -121,7 +132,11 @@ impl Vm<'_> {
                 | "Lkotlin/collections/CollectionsKt;",
                 "contains",
                 [list, v],
-            ) => return Ok(N(self.get(list)?.items.contains(v) as i64)),
+            ) => {
+                return Ok(N(
+                    self.place_of(self.get(list)?.items.iter(), v).is_some() as i64
+                ))
+            }
             ("Ljava/util/ArrayList;" | "Ljava/util/Collection;", "toArray", [r, array]) => {
                 let out = self.alloc(&self.get(array)?.class.clone())?;
                 self.edit(&out)?.items = self.copy_items(r)?;
@@ -154,9 +169,8 @@ impl Vm<'_> {
             ("Ljava/util/List;" | "Ljava/util/ArrayList;", "remove", [r, v])
                 if !matches!(v, N(_)) =>
             {
-                let items = &mut self.edit(r)?.items;
-                if let Some(i) = items.iter().position(|x| x == v) {
-                    items.remove(i);
+                if let Some(i) = self.place_of(self.get(r)?.items.iter(), v) {
+                    self.edit(r)?.items.remove(i);
                     return Ok(N(1));
                 }
                 return Ok(N(0));
@@ -166,9 +180,11 @@ impl Vm<'_> {
                 ensure!(n < self.get(r)?.items.len(), "bad list index");
                 return Ok(self.edit(r)?.items.remove(n));
             }
-            ("Lkotlin/ranges/RangesKt;", "coerceAtLeast", [N(n), N(limit)]) => {
-                return Ok(N(*n.max(limit)))
-            }
+            (
+                "Lkotlin/ranges/RangesKt;",
+                "coerceAtLeast",
+                [N(n), N(limit)] | [N(n), _, N(limit), _],
+            ) => return Ok(N(*n.max(limit))),
             (
                 "Lkotlin/ranges/RangesKt;",
                 "coerceAtMost",
@@ -177,10 +193,20 @@ impl Vm<'_> {
             ("Lkotlin/ranges/RangesKt;", "step", [range, N(stride)]) => {
                 ensure!(*stride > 0, "step must be positive");
                 let values = self.copy_items(range)?;
-                return self.collection(
+                let made = self.collection(
                     "Lkotlin/ranges/IntProgression;",
                     values.into_iter().step_by(*stride as usize).collect(),
-                );
+                )?;
+                let fields = &self.get(range)?.fields;
+                let back = fields.get("step").map_or(Ok(1), V::num)? < 0;
+                let ends = ["from", "to"].map(|end| fields.get(end).cloned());
+                self.set(&made, "step", N(if back { -stride } else { *stride }))?;
+                for (end, value) in ["from", "to"].into_iter().zip(ends) {
+                    if let Some(value) = value {
+                        self.set(&made, end, value)?;
+                    }
+                }
+                return Ok(made);
             }
             ("Lkotlin/ranges/RangesKt;", "downTo", [N(from), N(to)]) => {
                 ensure!(
@@ -191,14 +217,19 @@ impl Vm<'_> {
                     from.saturating_sub(*to).max(0) as usize / 64,
                     "range budget",
                 )?;
-                let range = self.alloc("Lkotlin/ranges/IntProgression;")?;
+                let range = self.object("Lkotlin/ranges/IntProgression;", "step", N(-1))?;
+                self.empty_range(&range, *from, *to, from < to)?;
                 for n in (*to..=*from).rev() {
                     let num = self.object("Ljava/lang/Integer;", "value", N(n))?;
                     self.edit(&range)?.items.push(num)
                 }
                 return Ok(range);
             }
-            ("Lkotlin/ranges/RangesKt;", "coerceIn", [N(v), N(lo), N(hi)]) => {
+            (
+                "Lkotlin/ranges/RangesKt;",
+                "coerceIn",
+                [N(v), N(lo), N(hi)] | [N(v), _, N(lo), _, N(hi), _],
+            ) if m.shorty.as_deref() != Some("DDDD") => {
                 ensure!(lo <= hi, "empty range");
                 return Ok(N((*v).clamp(*lo, *hi)));
             }
@@ -212,6 +243,7 @@ impl Vm<'_> {
                     "range budget",
                 )?;
                 let range = self.alloc("Lkotlin/ranges/IntRange;")?;
+                self.empty_range(&range, *from, to - 1, from >= to)?;
                 for n in *from..*to {
                     let obj = self.object("Ljava/lang/Integer;", "value", N(n))?;
                     self.edit(&range)?.items.push(obj)
@@ -227,6 +259,13 @@ impl Vm<'_> {
                 return Ok(array);
             }
             ("Ljava/util/ArrayList;", "<init>", [_] | [_, N(_)]) => (),
+            (
+                "Ljava/util/ArrayList;"
+                | "Ljava/util/ArrayDeque;"
+                | "Lkotlin/collections/ArrayDeque;",
+                "<init>",
+                [r, from @ R(_)],
+            ) => self.edit(r)?.items = self.drain(from, depth)?,
             ("Ljava/util/List;" | "Ljava/util/ArrayList;", "add", [r, N(index), entry]) => {
                 let i = usize::try_from(*index)?;
                 ensure!(
@@ -240,18 +279,21 @@ impl Vm<'_> {
                 "add",
                 [r, item],
             ) => {
-                ensure!(self.get(r)?.items.len() < self.room(4096), "list limit");
+                // A list can hold every letter of one text.
+                ensure!(self.get(r)?.items.len() < self.text_room(), "list limit");
                 self.spend(std::mem::size_of::<V>(), "list limit")?;
                 self.edit(r)?.items.push(item.clone());
                 return Ok(N(1));
             }
             (
-                "Lkotlin/ranges/RangesKt;" | "Lkotlin/collections/CollectionsKt;",
+                "Lkotlin/ranges/RangesKt;"
+                | "Lkotlin/collections/CollectionsKt;"
+                | "Lkotlin/collections/ArraysKt;",
                 "random",
                 [range, rng],
             ) => {
                 ensure!(
-                    (class == "Lkotlin/collections/CollectionsKt;"
+                    (class != "Lkotlin/ranges/RangesKt;"
                         || matches!(
                             &*self.get(range)?.class,
                             "Lkotlin/ranges/CharRange;" | "Lkotlin/ranges/IntRange;"
@@ -297,7 +339,11 @@ impl Vm<'_> {
             ) => {
                 let it = self.get(r)?;
                 let index = it.fields.get("position").context("bad iterator")?.num()? as usize;
-                let list = self.get(it.fields.get("source").context("bad list")?)?;
+                let source = it.fields.get("source").context("bad list")?.clone();
+                if index == self.get(&source)?.items.len() {
+                    self.grow(&source)?;
+                }
+                let list = self.get(&source)?;
                 if &*m.name == "hasNext" {
                     return Ok(N((index < list.items.len()) as i64));
                 }
@@ -332,7 +378,7 @@ impl Vm<'_> {
             ) => self.edit(r)?.items.clear(),
             (
                 "Lkotlin/collections/CollectionsKt;" | "Lkotlin/ranges/RangesKt;",
-                "reversed" | "asReversed",
+                "reversed" | "asReversed" | "asReversedMutable",
                 [r],
             ) => {
                 let list = self.alloc(if class == "Lkotlin/ranges/RangesKt;" {
@@ -341,6 +387,15 @@ impl Vm<'_> {
                     "Ljava/util/List;"
                 })?;
                 self.edit(&list)?.items = self.get(r)?.items.iter().rev().cloned().collect();
+                if class == "Lkotlin/ranges/RangesKt;" {
+                    let fields = &self.get(r)?.fields;
+                    let step = fields.get("step").map_or(Ok(1), V::num)?;
+                    let ends = fields.get("from").cloned().zip(fields.get("to").cloned());
+                    self.set(&list, "step", N(-step))?;
+                    if let Some((from, to)) = ends {
+                        self.empty_range(&list, to.num()?, from.num()?, true)?;
+                    }
+                }
                 return Ok(list);
             }
             ("Lkotlinx/serialization/json/JsonArray;", "<init>", [r, values]) => {
@@ -375,6 +430,7 @@ impl Vm<'_> {
                     to.saturating_sub(*from).max(0) as usize / 64,
                     "range budget",
                 )?;
+                self.empty_range(r, *from, *to, from > to)?;
                 for n in *from..=*to {
                     let obj = self.object("Ljava/lang/Integer;", "value", N(n))?;
                     self.edit(r)?.items.push(obj);
@@ -413,6 +469,9 @@ impl Vm<'_> {
                 };
                 return Ok(by);
             }
+            ("Ljava/util/Comparator;", "reversed", [comparator]) => {
+                return self.object(REVERSED, "of", comparator.clone())
+            }
             ("Ljava/util/Comparator;", "compare", [comparator, a, b]) => {
                 return Ok(N(self.host_compare(comparator, a, b)?))
             }
@@ -424,15 +483,13 @@ impl Vm<'_> {
                 "indexOf",
                 [r, value],
             ) => {
-                return Ok(N(self
-                    .get(r)?
-                    .items
-                    .iter()
-                    .position(|v| v == value)
-                    .map_or(-1, |i| i as i64)))
+                let at = self.place_of(self.get(r)?.items.iter(), value);
+                return Ok(N(at.map_or(-1, |i| i as i64)));
             }
-            ("Lkotlin/collections/CollectionsKt;", "asSequence", [r])
-            | ("Ljava/util/Collections;", "synchronizedSet" | "synchronizedList", [r]) => {
+            ("Ljava/util/Collections;", "newSetFromMap", [_]) => {
+                return self.alloc("Ljava/util/LinkedHashSet;")
+            }
+            ("Ljava/util/Collections;", "synchronizedSet" | "synchronizedList", [r]) => {
                 return Ok(r.clone())
             }
             ("Lkotlin/Triple;", "<init>", [r, a, b, c]) => {
@@ -462,13 +519,16 @@ impl Vm<'_> {
                 let mut items = self.copy_items(r)?;
                 self.tick(items.len() * keep.len(), "set budget")?;
                 let before = items.len();
-                items.retain(|x| keep.contains(x));
+                items.retain(|x| self.place_of(keep.iter(), x).is_some());
                 let changed = items.len() != before;
                 self.edit(r)?.items = items;
                 return Ok(N(changed as i64));
             }
             ("Ljava/lang/Comparable;", "compareTo", [a, b]) => {
                 return Ok(N(self.compare_values(a, b)?))
+            }
+            ("Lkotlin/ranges/IntRange;" | "Lkotlin/ranges/IntProgression;", "getStep", [r]) => {
+                return Ok(self.get(r)?.fields.get("step").cloned().unwrap_or(N(1)))
             }
             (
                 "Lkotlin/ranges/IntRange;" | "Lkotlin/ranges/IntProgression;",
@@ -477,7 +537,12 @@ impl Vm<'_> {
             ) => {
                 let range = self.get(r)?;
                 let first = &*m.name == "getFirst";
-                if let Some(n) = range.fields.get(if first { "first" } else { "last" }) {
+                let known = if first {
+                    ["first", "from"]
+                } else {
+                    ["last", "to"]
+                };
+                if let Some(n) = known.iter().find_map(|key| range.fields.get(*key)) {
                     return Ok(n.clone());
                 }
                 let edge = if first {

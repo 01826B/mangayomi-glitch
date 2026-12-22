@@ -25,6 +25,44 @@ impl Vm<'_> {
                 };
                 return Ok(N(text.encode_utf16().count() as i64 - 1));
             }
+            ("Lkotlin/text/HexExtensionsKt;", "toHexString$default", [bytes, N(0), ..]) => {
+                let bytes = self.get(bytes)?.items.iter();
+                let text = bytes.map(|b| Ok(format!("{:02x}", b.num()? as u8)));
+                let text = text.collect::<Result<String>>()?;
+                return self.string(text);
+            }
+            ("Lkotlin/text/StringsKt;", "equals$default", [a, b, N(fold), N(mask), _]) => {
+                let fold = *fold != 0 && mask & 2 == 0;
+                return Ok(N(match (a, b) {
+                    (S(a), S(b)) if fold => a.to_lowercase() == b.to_lowercase(),
+                    _ => a == b,
+                } as i64));
+            }
+            ("Lkotlin/text/StringsKt;", "takeLast", [S(text), N(count)]) => {
+                ensure!(*count >= 0, "negative count");
+                let units = text.encode_utf16().collect::<Vec<_>>();
+                let start = units.len().saturating_sub(*count as usize);
+                return self.string(String::from_utf16_lossy(&units[start..]));
+            }
+            ("Lkotlin/text/StringsKt;", "toList", [S(text)]) => {
+                let units = text.encode_utf16().collect::<Vec<_>>();
+                ensure!(units.len() <= self.text_room(), "list limit");
+                let list = self.alloc("Ljava/util/ArrayList;")?;
+                for unit in units {
+                    let unit = self.object("Ljava/lang/Character;", "value", N(unit.into()))?;
+                    self.edit(&list)?.items.push(unit);
+                }
+                return Ok(list);
+            }
+            ("Lkotlin/text/StringsKt;", "getIndices", [text]) => {
+                let last = Member::host("Lkotlin/text/StringsKt;", "getLastIndex");
+                let count = self
+                    .kotlin_text(&last, std::slice::from_ref(text), depth)?
+                    .num()?
+                    + 1;
+                let until = Member::host("Lkotlin/ranges/RangesKt;", "until");
+                return self.collections(&until, &[N(0), N(count)], depth);
+            }
             ("Lkotlin/text/StringsKt;", "encodeToByteArray", [S(text)]) => {
                 self.spend(text.len() * std::mem::size_of::<V>(), "byte array budget")?;
                 return self.collection("[B", text.bytes().map(|v| N(v as i8 as i64)).collect());
@@ -77,6 +115,27 @@ impl Vm<'_> {
                     + new.len().checked_mul(count).context("text limit")?;
                 self.spend(len, "text limit")?;
                 return Ok(S(text.replace(&**old, new).into()));
+            }
+            (
+                "Lkotlin/text/StringsKt;",
+                "replaceFirst$default",
+                [S(text), S(old), S(new), N(ignore), N(mask), _],
+            ) if *ignore == 0 || mask & 4 != 0 => {
+                return self.string(text.replacen(&**old, new, 1));
+            }
+            ("Lkotlin/text/StringsKt;", "random", [S(text), rng]) => {
+                let units = text.encode_utf16().map(|unit| N(unit.into())).collect();
+                let units = self.collection("[C", units)?;
+                let pick = Member::host("Lkotlin/collections/ArraysKt;", "random");
+                return self.collections(&pick, &[units, rng.clone()], depth);
+            }
+            ("Lkotlin/text/StringsKt;", "chunked", [S(text), N(width)]) if *width > 0 => {
+                let units: Vec<_> = text.encode_utf16().collect();
+                let parts = units.chunks(*width as usize);
+                let size = parts.len() * std::mem::size_of::<V>() + text.len();
+                self.spend(size, "list budget")?;
+                let parts = parts.map(|part| S(String::from_utf16_lossy(part).into()));
+                return self.collection("Ljava/util/ArrayList;", parts.collect());
             }
             ("Lkotlin/text/StringsKt;", "decodeToString", [array])
                 if &*self.get(array)?.class == "[B" =>
@@ -230,6 +289,17 @@ impl Vm<'_> {
                     fallback.clone()
                 });
             }
+            ("Lkotlin/text/CharsKt;", "digitToInt", [N(c), radix @ ..]) => {
+                let radix = radix.first().map_or(Ok(10), V::num)?;
+                ensure!((2..=36).contains(&radix), "radix range");
+                let digit = char::from_u32(*c as u32).and_then(|c| c.to_digit(radix as u32));
+                return Ok(N(digit
+                    .context(GuestException::Raised(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "not a digit",
+                    ))?
+                    .into()));
+            }
             ("Lkotlin/text/CharsKt;", "checkRadix", [N(radix)]) => {
                 ensure!((2..=36).contains(radix), "radix range");
                 return Ok(N(*radix));
@@ -285,16 +355,7 @@ impl Vm<'_> {
             ("Lkotlin/text/StringsKt;", "append", [r, items]) => {
                 let parts = self.copy_items(items)?;
                 for v in parts {
-                    let text = match &v {
-                        N(0) => "null".into(),
-                        R(_) if &*self.get(&v)?.class == "Ljava/lang/Character;" => {
-                            let unit = self.field(&v, "value", "character")?;
-                            char::from_u32(unit.num()? as u32)
-                                .context("invalid character")?
-                                .to_string()
-                        }
-                        _ => v.text()?.to_owned(),
-                    };
+                    let text = self.text_of(&v, depth)?;
                     self.spend(text.len(), "text budget")?;
                     let limit = self.text_room();
                     let buf = &mut self.edit(r)?.buffer;

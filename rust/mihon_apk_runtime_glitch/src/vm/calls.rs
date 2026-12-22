@@ -19,7 +19,11 @@ impl Vm<'_> {
             c if c.starts_with("Ljava/nio/charset/") => self.strings(m, args, depth),
             c if c.starts_with("Landroid/text/") => self.strings(m, args, depth),
             "Landroid/util/Base64;"
+            | "Ljava/util/Base64;"
+            | "Ljava/util/Base64$Decoder;"
+            | "Ljava/util/Base64$Encoder;"
             | "Lkotlin/io/encoding/Base64;"
+            | "Lkotlin/io/encoding/Base64$Default;"
             | "Ljava/net/URLEncoder;"
             | "Ljava/net/URLDecoder;" => self.strings(m, args, depth),
             c if c.starts_with("Lkotlin/time/") => self.dates(m, args, depth),
@@ -46,13 +50,15 @@ impl Vm<'_> {
             c if c.starts_with("Lkotlin/math/") => self.numbers(m, args, depth),
             c if c.starts_with("Ljava/math/") => self.numbers(m, args, depth),
             c if c.starts_with("Ljava/security/") => self.numbers(m, args, depth),
-            "Ljava/util/UUID;" => self.numbers(m, args, depth),
+            c if c.starts_with("Ljavax/crypto/") => self.crypto(m, args, depth),
+            "Ljava/util/UUID;" | "Lkotlin/random/Random$Default;" => self.numbers(m, args, depth),
             "Ljava/util/PropertyResourceBundle;" | "Ljava/util/ResourceBundle;" => {
                 self.lang(m, args, depth)
             }
             c if c.starts_with("Lkotlinx/coroutines/") => self.coroutines(m, args, depth),
             c if c.starts_with("Lkotlin/coroutines/") => self.coroutines(m, args, depth),
             c if c.starts_with("Ljava/util/concurrent/locks/") => self.coroutines(m, args, depth),
+            "Ljava/util/concurrent/CountDownLatch;" => self.coroutines(m, args, depth),
             "Ljava/lang/Thread;" | "Landroid/os/Handler;" | "Landroid/os/Looper;" => {
                 self.coroutines(m, args, depth)
             }
@@ -62,6 +68,7 @@ impl Vm<'_> {
             | "Ljava/util/Map;"
             | "Ljava/util/Map$Entry;"
             | "Ljava/util/AbstractMap;"
+            | "Ljava/util/SortedMap;"
             | "Ljava/util/HashMap;"
             | "Ljava/util/LinkedHashMap;"
             | "Ljava/util/concurrent/ConcurrentHashMap;"
@@ -79,6 +86,7 @@ impl Vm<'_> {
             "Lkotlin/Pair;" | "Lkotlin/Triple;" | "Lkotlin/TuplesKt;" => {
                 self.collections(m, args, depth)
             }
+            c if c.starts_with("Ljava/util/logging/") => self.lang(m, args, depth),
             c if c.starts_with("Ljava/util/") => self.collections(m, args, depth),
             "Ljava/lang/Iterable;" | "Ljava/lang/Comparable;" => self.collections(m, args, depth),
             c if c.starts_with("Lkotlinx/serialization/") => self.json(m, args, depth),

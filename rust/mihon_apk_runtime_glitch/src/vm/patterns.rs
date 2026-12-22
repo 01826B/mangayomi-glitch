@@ -130,6 +130,11 @@ impl Vm<'_> {
             ("Lkotlin/text/MatchResult$Destructured;", "getMatch", [r]) => {
                 return self.field(r, "match", "missing match").cloned();
             }
+            ("Lkotlin/text/MatchResult$Destructured;", "toList", [r]) => {
+                let groups = self.field(r, "match", "missing match")?.clone();
+                let groups = self.copy_items(&groups)?.split_off(1);
+                return self.collection("Ljava/util/List;", groups);
+            }
             ("Lkotlin/text/Regex;", "<init>", [r, S(pattern), opt]) => {
                 // One option, or a set of them.
                 let options = if self.get(opt)?.fields.contains_key("name") {

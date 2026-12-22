@@ -215,6 +215,11 @@ impl Vm<'_> {
         self.set(&value, "headers", headers)?;
         self.set(&value, "code", N(code))?;
         let data = self.object("Lokhttp3/ResponseBody;", "string", S(body.into()))?;
+        if let Some(kind) = self.header_text(&value, "content-type")? {
+            let kind = S(kind.into());
+            let kind = self.object("Lokhttp3/MediaType;", "value", kind)?;
+            self.set(&data, "contentType", kind)?;
+        }
         self.set(&value, "body", data)?;
         Ok(value)
     }

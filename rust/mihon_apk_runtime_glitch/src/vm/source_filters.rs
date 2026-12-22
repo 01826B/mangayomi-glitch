@@ -20,7 +20,8 @@ impl Vm<'_> {
                     .and_then(|v| v.fields.get("value"))
                     .unwrap_or(value)
                     .clone();
-                self.set(r, "state", state)?;
+                let picks = self.get(r)?.fields.contains_key("state");
+                self.set(r, if picks { "state" } else { "value" }, state)?;
             }
             (class, name @ ("getName" | "getState"), [r])
                 if class.starts_with("Leu/kanade/tachiyomi/animesource/model/AnimeFilter")

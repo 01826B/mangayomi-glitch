@@ -1,10 +1,29 @@
 use super::*;
 
+const USER_AGENT: &str = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
 impl Vm<'_> {
     pub(super) fn headers(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {
         let out = match (&*m.class, &*m.name, args) {
             ("Lokhttp3/Headers$Builder;" | "Lokhttp3/Headers;", "get", [r, S(key)]) => {
-                self.nullable(r, key.to_ascii_lowercase().as_str())?
+                match self.nullable(r, key.to_ascii_lowercase().as_str())? {
+                    // Mihon gives every source its own agent unless the extension sets one.
+                    N(0) if key.eq_ignore_ascii_case("user-agent") => {
+                        let known = self.host.and_then(|host| host.user_agent());
+                        S(known.unwrap_or(USER_AGENT).into())
+                    }
+                    value => value,
+                }
+            }
+            ("Lokhttp3/Headers;", "toMultimap", [r]) => {
+                let mut known: Vec<_> = self.get(r)?.fields.clone().into_iter().collect();
+                known.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                let map = self.alloc("Ljava/util/LinkedHashMap;")?;
+                for (key, value) in known {
+                    let values = self.collection("Ljava/util/ArrayList;", vec![value])?;
+                    self.edit(&map)?.items.extend([S(key), values]);
+                }
+                map
             }
             ("Lokhttp3/Headers;", "values", [r, S(key)]) => {
                 let list = self.alloc("Ljava/util/ArrayList;")?;

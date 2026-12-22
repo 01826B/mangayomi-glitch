@@ -1,6 +1,26 @@
 use super::*;
 
+const FORM: &str = "application/x-www-form-urlencoded";
+
 impl Vm<'_> {
+    fn request_body(&mut self, text: std::sync::Arc<str>, media: Option<&V>) -> Result<V> {
+        let kind = media.and_then(|media| self.get(media).ok()?.fields.get("value")?.text().ok());
+        // Text that says it is a form is sent as one.
+        let form = kind.and_then(|kind| kind.split(';').next()) == Some(FORM);
+        let body = self.object(
+            if form {
+                "Lokhttp3/FormBody;"
+            } else {
+                "Lokhttp3/RequestBody;"
+            },
+            "text",
+            S(text),
+        )?;
+        if let Some(media) = media {
+            self.set(&body, "media", media.clone())?;
+        }
+        Ok(body)
+    }
     pub(super) fn requests(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {
         let out = match (&*m.class, &*m.name, args) {
             ("Lokhttp3/CacheControl;", "maxAgeSeconds", [r]) => self
@@ -86,12 +106,8 @@ impl Vm<'_> {
                     .iter()
                     .map(|n| Ok(n.num()? as u8))
                     .collect::<Result<Vec<_>>>()?;
-                let body = self.alloc("Lokhttp3/RequestBody;")?;
-                self.set(&body, "text", S(String::from_utf8(bytes)?.into()))?;
-                if mask & 1 == 0 && *mime != N(0) {
-                    self.set(&body, "media", mime.clone())?;
-                }
-                body
+                let given = mask & 1 == 0 && *mime != N(0);
+                self.request_body(String::from_utf8(bytes)?.into(), given.then_some(mime))?
             }
             (
                 "Lokhttp3/RequestBody$Companion;",
@@ -117,20 +133,16 @@ impl Vm<'_> {
                     .iter()
                     .map(|b| b.num().map(|n| n as u8))
                     .collect::<Result<Vec<_>>>()?;
-                let body = self.alloc("Lokhttp3/RequestBody;")?;
-                self.set(&body, "text", S(String::from_utf8(text)?.into()))?;
-                if mask & 1 == 0 && *mime != N(0) {
-                    self.set(&body, "media", mime.clone())?;
-                }
-                body
+                let given = mask & 1 == 0 && *mime != N(0);
+                self.request_body(String::from_utf8(text)?.into(), given.then_some(mime))?
             }
             ("Lokhttp3/RequestBody$Companion;", "create", [_, S(text), media]) => {
                 let mime = self.field(media, "value", "missing content type")?.text()?;
                 ensure!(
-                    mime.split(';').next() == Some("application/json"),
+                    matches!(mime.split(';').next(), Some(FORM | "application/json")),
                     "unsupported POST content type"
                 );
-                self.object("Lokhttp3/RequestBody;", "text", S(text.clone()))?
+                self.request_body(text.clone(), Some(media))?
             }
             (
                 "Leu/kanade/tachiyomi/network/RequestsKt;",
@@ -218,7 +230,19 @@ impl Vm<'_> {
                 r.clone()
             }
             ("Lokhttp3/Request$Builder;", "<init>", [_]) => N(0),
-            ("Lokhttp3/Request$Builder;", "get", [r]) => r.clone(),
+            // The host has no HEAD: the same answer comes with a body nobody reads.
+            ("Lokhttp3/Request$Builder;", "get" | "head", [r]) => {
+                self.edit(r)?.fields.remove("post");
+                r.clone()
+            }
+            ("Lokhttp3/Request$Builder;", "method", [r, S(name), body]) => {
+                match &**name {
+                    "GET" | "HEAD" => self.edit(r)?.fields.remove("post"),
+                    "POST" => self.edit(r)?.fields.insert("post".into(), body.clone()),
+                    _ => bail!("HTTP method not enabled"),
+                };
+                r.clone()
+            }
             ("Lokhttp3/Request$Builder;", "url", [r, S(url)]) => {
                 self.set(r, "url", S(url.clone()))?;
                 r.clone()

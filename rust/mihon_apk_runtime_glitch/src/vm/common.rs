@@ -31,6 +31,7 @@ impl Vm<'_> {
                 | "Lkotlin/collections/ArrayDeque;"
                 | "Ljava/util/ArrayList;"
                 | "Ljava/util/AbstractCollection;"
+                | "Lkotlinx/serialization/json/JsonArray;"
                 | "Ljava/util/Set;",
                 "isEmpty",
                 [r],
@@ -102,22 +103,6 @@ impl Vm<'_> {
             ("Ljava/lang/Object;", "equals", [a, b]) => {
                 return Ok(N(self.same(a, b, depth)? as i64))
             }
-            ("Ljava/lang/Object;" | "Ljava/lang/Boolean;", "toString", [v])
-                if matches!(v, R(_))
-                    && matches!(
-                        &*self.get(v)?.class,
-                        "Ljava/lang/Integer;" | "Ljava/lang/Long;" | "Ljava/lang/Boolean;"
-                    ) =>
-            {
-                let obj = self.get(v)?;
-                let n = obj.fields.get("value").context("boxed number")?.num()?;
-                return Ok(S(if &*obj.class == "Ljava/lang/Boolean;" {
-                    (n != 0).to_string()
-                } else {
-                    n.to_string()
-                }
-                .into()));
-            }
             (
                 "Ljava/lang/Object;"
                 | "Ljava/util/AbstractCollection;"
@@ -126,7 +111,12 @@ impl Vm<'_> {
                 [r @ R(_)],
             ) if matches!(
                 &*self.get(r)?.class,
-                "Ljava/util/List;" | "Ljava/util/ArrayList;" | "Lorg/jsoup/select/Elements;"
+                "Ljava/util/List;"
+                    | "Ljava/util/ArrayList;"
+                    | "Ljava/util/Set;"
+                    | "Ljava/util/HashSet;"
+                    | "Ljava/util/LinkedHashSet;"
+                    | "Lorg/jsoup/select/Elements;"
             ) =>
             {
                 let elements = &*self.get(r)?.class == "Lorg/jsoup/select/Elements;";
@@ -135,25 +125,10 @@ impl Vm<'_> {
                     if index > 0 {
                         out.push_str(if elements { "\n" } else { ", " });
                     }
-                    if elements {
-                        let value =
-                            self.http_builtin("Lorg/jsoup/nodes/Element;", "outerHtml", &[v])?;
-                        out.push_str(value.text()?);
-                    } else if v == *r {
+                    if v == *r {
                         out.push_str("(this Collection)")
-                    } else if v == N(0) {
-                        out.push_str("null")
-                    } else if let S(text) = v {
-                        out.push_str(&text)
                     } else {
-                        ensure!(
-                            matches!(
-                                &*self.get(&v)?.class,
-                                "Ljava/lang/Integer;" | "Ljava/lang/Long;" | "Ljava/lang/Boolean;"
-                            ),
-                            "unsupported collection string item"
-                        );
-                        out.push_str(self.builtin(m, &[v], depth + 1)?.text()?);
+                        out.push_str(&self.text_of(&v, depth + 1)?)
                     }
                     ensure!(out.len() <= 262144, "collection text limit");
                 }
@@ -164,6 +139,12 @@ impl Vm<'_> {
                 return Ok(S(out.into()));
             }
             ("Ljava/lang/Object;", "toString", [S(text)]) => return Ok(S(text.clone())),
+            ("Ljava/lang/Object;" | "Ljava/lang/Boolean;", "toString", [v @ R(_)])
+                if &*self.get(v)?.class != class || self.get(v)?.fields.contains_key("value") =>
+            {
+                let text = self.text_of(v, depth)?;
+                return self.string(text);
+            }
             ("Ljava/lang/Object;" | "Ljava/lang/StringBuilder;", "<init>", [_]) => (),
             _ => bail!("unsupported host call {class}.{}", m.name),
         }

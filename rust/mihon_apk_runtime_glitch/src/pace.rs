@@ -57,6 +57,31 @@ impl Vm<'_> {
         Ok(json!(limits(&waits)))
     }
 
+    /// Where the interceptors turn when the picture's own server fails: refuses the first address and answers the next one asked.
+    pub(crate) fn image_fallback(&mut self, source: &V, req: &Value) -> Result<Value> {
+        let image = req["pageData"]["imageUrl"].as_str().context("image")?;
+        ensure!(image.len() <= 65536, "image size");
+        let class = &self.get(source)?.class;
+        if self.dex.find(class, "getClient")?.is_none() {
+            return Ok(Value::Null);
+        }
+        self.host = None;
+        self.pace = Some(1_000_000 * MILLI);
+        let page = self.image_page(&req["pageData"], S(image.into()))?;
+        let client = self.call(source, "getClient", &[])?;
+        let request = self.http_builtin(HTTP, "imageRequest", &[source.clone(), page])?;
+        let call = self.http_builtin("Lokhttp3/OkHttpClient;", "newCall", &[client, request])?;
+        for status in [0, 503] {
+            self.refused = Some((status, vec![]));
+            let result = self.exchange(&call, false);
+            let (_, asked) = self.refused.take().context("refused")?;
+            if result.is_err_and(|e| e.is::<Paced>()) {
+                return self.asked_image(asked.last().context("image request")?);
+            }
+        }
+        Ok(Value::Null)
+    }
+
     pub(crate) fn clock(&self) -> i64 {
         static START: std::sync::LazyLock<std::time::Instant> =
             std::sync::LazyLock::new(std::time::Instant::now);

@@ -71,5 +71,5 @@ Map<String, String> headers(
 
   if (mSource.sourceCodeLanguage != SourceCodeLanguage.mihon) return base;
 
-  return SourcePaceGlitch.tie(imageHeadersGlitch({'user-agent': ref.watch(userAgentStateProvider)}, base), cacheKey, (url) => mihonPaceGlitch(mSource, url)); // GLITCH
+  return SourcePaceGlitch.tie(imageHeadersGlitch({'user-agent': ref.watch(userAgentStateProvider)}, base), cacheKey, (url) => mihonPaceGlitch(mSource, url), (url) => mihonImageFallbackGlitch(mSource, url)); // GLITCH
 }

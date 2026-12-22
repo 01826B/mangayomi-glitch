@@ -1,8 +1,14 @@
 use super::*;
 
+const EMPTY: GuestException =
+    GuestException::Raised("Ljava/util/NoSuchElementException;", "empty collection");
+
 impl Vm<'_> {
     pub(super) fn kotlin_collections(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
+        if let ("Lkotlin/sequences/SequencesKt;", [r @ R(_), ..]) = (class, args) {
+            while self.grow(r)? {}
+        }
         match (class, &*m.name, args) {
             ("Lkotlin/collections/SetsKt;", "emptySet", []) => {
                 return self.alloc("Ljava/util/Set;")
@@ -15,6 +21,14 @@ impl Vm<'_> {
                 let list = self.alloc("Ljava/util/List;")?;
                 self.edit(&list)?.items = self.copy_items(r)?;
                 return Ok(list);
+            }
+            ("Lkotlin/collections/CollectionsKt;", "shuffled", [r]) => {
+                let mut items = self.copy_items(r)?;
+                for i in (1..items.len()).rev() {
+                    let n = getrandom::u32().map_err(|_| anyhow::anyhow!("random unavailable"))?;
+                    items.swap(i, n as usize % (i + 1));
+                }
+                return self.collection("Ljava/util/List;", items);
             }
             ("Lkotlin/collections/CollectionsKt;", "getLastIndex", [r]) => {
                 return Ok(N(self.get(r)?.items.len() as i64 - 1))
@@ -42,9 +56,7 @@ impl Vm<'_> {
                 } else {
                     vec![array.clone()]
                 } {
-                    if !self.get(&out)?.items.contains(&v) {
-                        self.edit(&out)?.items.push(v)
-                    }
+                    self.add_set(&out, &v)?;
                 }
                 return Ok(out);
             }
@@ -136,7 +148,8 @@ impl Vm<'_> {
                     "join limit"
                 );
                 let items = self.copy_items(r)?;
-                let bytes = &*self.get(r)?.class == "[B";
+                let class = &self.get(r)?.class;
+                let (bytes, primitive) = (&**class == "[B", class.len() == 2);
                 let block = if mask & 32 != 0 || *transform == N(0) {
                     None
                 } else {
@@ -159,16 +172,12 @@ impl Vm<'_> {
                         };
                         transformed =
                             self.execute(unit, method, &[transform.clone(), item], depth + 1)?;
-                        out.push_str(transformed.text()?);
+                        out.push_str(&self.text_of(&transformed, depth)?);
                     } else {
-                        match item {
-                            R(_) if &*self.get(item)?.class == "Ljava/lang/Character;" => {
-                                let n = self.field(item, "value", "character")?.num()?;
-                                out.push(char::from_u32(n as u32).context("invalid character")?);
-                            }
-                            N(0) => out.push_str("null"),
-                            _ => out.push_str(item.text()?),
-                        }
+                        out.push_str(&match item {
+                            N(n) if primitive => n.to_string(),
+                            _ => self.text_of(item, depth)?,
+                        });
                     }
                     ensure!(out.len() <= 16384, "text limit")
                 }
@@ -183,9 +192,11 @@ impl Vm<'_> {
                 }
                 return Ok(S(out.into()));
             }
-            ("Lkotlin/collections/CollectionsKt;", "emptyList" | "mutableListOf", []) => {
-                return self.alloc("Ljava/util/List;")
-            }
+            (
+                "Lkotlin/collections/CollectionsKt;",
+                "emptyList" | "mutableListOf" | "arrayListOf",
+                [],
+            ) => return self.alloc("Ljava/util/List;"),
             ("Lkotlin/collections/ArraysKt;", "plus", [left, right]) => {
                 let t = self.get(left)?.class.clone();
                 ensure!(t.starts_with('['), "array operands");
@@ -206,7 +217,7 @@ impl Vm<'_> {
                 [r, N(i)],
             ) => return Ok(self.get(r)?.items.get(*i as usize).cloned().unwrap_or(N(0))),
             ("Lkotlin/collections/CollectionsKt;", "last", [r]) => {
-                return self.get(r)?.items.last().cloned().context("empty list")
+                return self.get(r)?.items.last().cloned().context(EMPTY)
             }
             ("Lkotlin/collections/ArraysKt;", "sortedArray", [r]) => {
                 let mut items = self.copy_items(r)?;
@@ -256,7 +267,10 @@ impl Vm<'_> {
                 let result = self.alloc("Ljava/util/LinkedHashSet;")?;
                 for item in self.copy_items(r)? {
                     self.tick(1 + self.get(other)?.items.len() / 32, "set budget")?;
-                    if self.get(other)?.items.contains(&item) {
+                    if self
+                        .place_of(self.get(other)?.items.iter(), &item)
+                        .is_some()
+                    {
                         self.add_set(&result, &item)?;
                     }
                 }
@@ -276,9 +290,9 @@ impl Vm<'_> {
                 if self.collection_operand(other) {
                     let set = self.copy_items(other)?;
                     self.tick(items.len() * set.len(), "set budget")?;
-                    items.retain(|x| !set.contains(x));
+                    items.retain(|x| self.place_of(set.iter(), x).is_none());
                 } else {
-                    items.retain(|x| x != other);
+                    items.retain(|x| self.place_of([x].into_iter(), other).is_none());
                 }
                 self.edit(&result)?.items = items;
                 return Ok(result);
@@ -315,10 +329,8 @@ impl Vm<'_> {
                 for item in items {
                     self.tick(1, "grouping budget")?;
                     let key = self.execute(unit, method, &[group.clone(), item], depth + 1)?;
-                    let pairs = &self.get(&map)?.items;
-                    if let Some(pair) = pairs.as_chunks::<2>().0.iter().find(|pair| pair[0] == key)
-                    {
-                        let count = pair[1].clone();
+                    if let Some(at) = self.slot(&map, &key)? {
+                        let count = self.get(&map)?.items[at].clone();
                         let n = self.get(&count)?.fields["value"].num()?;
                         self.set(&count, "value", N(n + 1))?;
                     } else {
@@ -432,10 +444,13 @@ impl Vm<'_> {
                     _ => N(0),
                 })
             }
-            ("Lkotlin/collections/ArraysKt;", "asSequence", [r]) => {
-                let out = self.alloc("Lkotlin/sequences/Sequence;")?;
-                self.edit(&out)?.items = self.copy_items(r)?;
-                return Ok(out);
+            (
+                "Lkotlin/collections/ArraysKt;" | "Lkotlin/collections/CollectionsKt;",
+                "asSequence",
+                [r],
+            ) => {
+                let items = self.drain(r, depth)?;
+                return self.collection("Lkotlin/sequences/Sequence;", items);
             }
             ("Lkotlin/collections/ArraysKt;", "reversed", [r]) => {
                 let mut items = self.copy_items(r)?;
@@ -458,6 +473,15 @@ impl Vm<'_> {
             ("Lkotlin/sequences/SequencesKt;", "toList", [r]) => {
                 let items = self.copy_items(r)?;
                 return self.collection("Ljava/util/ArrayList;", items);
+            }
+            ("Lkotlin/sequences/SequencesKt;", "generateSequence", [seed @ .., next]) => {
+                let first = seed.iter().filter(|seed| **seed != N(0)).cloned().collect();
+                let made = self.collection("Lkotlin/sequences/Sequence;", first)?;
+                if seed.is_empty() || !self.get(&made)?.items.is_empty() {
+                    self.set(&made, "next", next.clone())?;
+                    self.set(&made, "seeded", N(!seed.is_empty() as i64))?;
+                }
+                return Ok(made);
             }
             ("Lkotlin/sequences/SequencesKt;", "sequenceOf", [r]) => {
                 let several = self.get(r).is_ok_and(|o| o.class.starts_with('['));
@@ -504,7 +528,7 @@ impl Vm<'_> {
             ) => {
                 let list = self.alloc("Ljava/util/List;")?;
                 for v in self.copy_items(r)? {
-                    if !self.get(&list)?.items.contains(&v) {
+                    if self.place_of(self.get(&list)?.items.iter(), &v).is_none() {
                         self.edit(&list)?.items.push(v)
                     }
                 }
@@ -531,10 +555,50 @@ impl Vm<'_> {
                 return self.collection("Ljava/util/List;", items);
             }
             (
-                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
+                "Lkotlin/collections/CollectionsKt;"
+                | "Lkotlin/collections/ArraysKt;"
+                | "Lkotlin/sequences/SequencesKt;",
                 "first",
                 [r],
-            ) => return self.get(r)?.items.first().cloned().context("empty list"),
+            ) => return self.get(r)?.items.first().cloned().context(EMPTY),
+            ("Lkotlin/collections/CollectionsKt;", "single", [r]) => {
+                let [only] = self.get(r)?.items.as_slice() else {
+                    bail!(EMPTY);
+                };
+                return Ok(only.clone());
+            }
+            ("Lkotlin/collections/CollectionsKt;", "withIndex", [r]) => {
+                let mut items = vec![];
+                for (i, value) in self.drain(r, depth)?.into_iter().enumerate() {
+                    let item =
+                        self.object("Lkotlin/collections/IndexedValue;", "index", N(i as i64))?;
+                    self.set(&item, "value", value)?;
+                    items.push(item);
+                }
+                return self.collection("Ljava/util/List;", items);
+            }
+            ("Lkotlin/collections/IndexedValue;", "getIndex" | "component1", [r]) => {
+                return self.field(r, "index", "indexed value").cloned()
+            }
+            ("Lkotlin/collections/IndexedValue;", "getValue" | "component2", [r]) => {
+                return self.field(r, "value", "indexed value").cloned()
+            }
+            ("Lkotlin/collections/CollectionsKt;", "averageOfInt" | "averageOfLong", [r]) => {
+                let items = &self.get(r)?.items;
+                let mut sum = 0.0;
+                for v in items {
+                    sum += self.field(v, "value", "expected integer")?.num()? as f64;
+                }
+                return Ok(N((sum / items.len() as f64).to_bits() as i64));
+            }
+            ("Lkotlin/collections/ArraysKt;", "copyOfRange", [r, N(from), N(to)]) => {
+                let array = self.get(r)?;
+                let class = array.class.clone();
+                let range = usize::try_from(*from)?..usize::try_from(*to)?;
+                let items = array.items.get(range).context("array range")?.to_vec();
+                self.spend(std::mem::size_of_val(&items[..]), "array budget")?;
+                return self.collection(&class, items);
+            }
             ("Lkotlin/collections/CollectionsKt;", "getIndices", [list]) => {
                 let range = self.alloc("Lkotlin/ranges/IntRange;")?;
                 for i in 0..self.get(list)?.items.len() {
@@ -569,7 +633,11 @@ impl Vm<'_> {
                 ensure!(values.len() <= self.room(4096), "list size");
                 return self.collection("Ljava/util/ArrayList;", values);
             }
-            ("Lkotlin/collections/CollectionsKt;", "listOf" | "mutableListOf", [v]) => {
+            (
+                "Lkotlin/collections/CollectionsKt;",
+                "listOf" | "mutableListOf" | "arrayListOf",
+                [v],
+            ) => {
                 let items = if let R(_) = v {
                     let obj = self.get(v)?;
                     if obj.class.starts_with('[') {
@@ -582,12 +650,16 @@ impl Vm<'_> {
                 };
                 return self.collection("Ljava/util/List;", items);
             }
-            ("Lkotlin/sequences/SequencesKt;", "mapNotNull" | "flatMap", [r, block]) => {
+            (
+                "Lkotlin/sequences/SequencesKt;",
+                "mapNotNull" | "flatMap" | "flatMapIterable",
+                [r, block],
+            ) => {
                 let (unit, method) = self.method(block, "invoke", "missing transform")?;
                 let out = self.alloc("Lkotlin/sequences/Sequence;")?;
                 for value in self.copy_items(r)? {
                     let item = self.execute(unit, method, &[block.clone(), value], depth + 1)?;
-                    if &*m.name == "flatMap" {
+                    if m.name.starts_with("flatMap") {
                         let items = self.copy_items(&item)?;
                         ensure!(
                             self.get(&out)?.items.len() + items.len() <= self.room(4096),
@@ -600,17 +672,47 @@ impl Vm<'_> {
                 }
                 return Ok(out);
             }
-            ("Lkotlin/collections/CollectionsKt;", "sort" | "maxOrNull" | "minOrNull", [r]) => {
+            ("Lkotlin/collections/CollectionsKt;", "sort", [r]) => {
                 let mut items = self.copy_items(r)?;
                 self.sort_values(&mut items, |v| v)?;
-                match &*m.name {
-                    "sort" => self.edit(r)?.items = items,
-                    "maxOrNull" => return Ok(items.last().cloned().unwrap_or(N(0))),
-                    _ => return Ok(items.first().cloned().unwrap_or(N(0))),
+                self.edit(r)?.items = items;
+            }
+            (
+                "Lkotlin/collections/CollectionsKt;",
+                name @ ("maxOrNull" | "minOrNull" | "maxOrThrow" | "minOrThrow" | "maxWithOrNull"
+                | "minWithOrNull" | "maxWithOrThrow" | "minWithOrThrow"),
+                [r, by @ ..],
+            ) => {
+                let mut best = None;
+                for item in self.copy_items(r)? {
+                    let order = match (&best, by) {
+                        (None, _) => 0,
+                        (Some(old), [by]) => self.compare_by(by, &item, old, depth)?,
+                        (Some(old), _) => self.compare_values(&item, old)?,
+                    };
+                    let order = if name.starts_with("max") {
+                        order
+                    } else {
+                        -order
+                    };
+                    if best.is_none() || order > 0 {
+                        best = Some(item);
+                    }
                 }
+                return match best {
+                    None if name.ends_with("OrThrow") => bail!(EMPTY),
+                    best => Ok(best.unwrap_or(N(0))),
+                };
+            }
+            ("Lkotlin/collections/CollectionsKt;", "sortWith", [r, _]) => {
+                let sorted =
+                    self.kotlin_collections(&Member::host(class, "sortedWith"), args, depth)?;
+                self.edit(r)?.items = self.copy_items(&sorted)?;
             }
             ("Lkotlin/collections/ArraysKt;", "contains", [array, v]) => {
-                return Ok(N(self.get(array)?.items.contains(v) as i64))
+                return Ok(N(
+                    self.place_of(self.get(array)?.items.iter(), v).is_some() as i64
+                ))
             }
             (
                 "Lkotlin/sequences/SequencesKt;" | "Lkotlin/collections/CollectionsKt;",
@@ -623,7 +725,7 @@ impl Vm<'_> {
                 for value in self.copy_items(r)? {
                     let key =
                         self.execute(unit, method, &[block.clone(), value.clone()], depth + 1)?;
-                    if !seen.contains(&key) {
+                    if self.place_of(seen.iter(), &key).is_none() {
                         seen.push(key);
                         self.edit(&out)?.items.push(value);
                     }
@@ -638,5 +740,37 @@ impl Vm<'_> {
             _ => return self.collections(m, args, depth),
         }
         Ok(N(0))
+    }
+
+    /// Asks a generated sequence for one more item; every other collection is whole.
+    pub(super) fn grow(&mut self, sequence: &V) -> Result<bool> {
+        let made = self.get(sequence)?;
+        let Some(next) = made.fields.get("next").cloned() else {
+            return Ok(false);
+        };
+        if &*made.class != "Lkotlin/sequences/Sequence;" {
+            return Ok(false);
+        }
+        let last = made.items.last().cloned();
+        let last = last.filter(|_| made.fields.get("seeded") == Some(&N(1)));
+        ensure!(made.items.len() < self.room(4096), "sequence limit");
+        let item = self.call(&next, "invoke", last.as_slice())?;
+        let made = self.edit(sequence)?;
+        if item == N(0) {
+            made.fields.remove("next");
+            return Ok(false);
+        }
+        made.items.push(item);
+        Ok(true)
+    }
+
+    pub(super) fn compare_by(&mut self, comparator: &V, a: &V, b: &V, depth: usize) -> Result<i64> {
+        match self.dex.find(&self.get(comparator)?.class, "compare")? {
+            Some((unit, method)) => {
+                let args = [comparator.clone(), a.clone(), b.clone()];
+                self.execute(unit, method, &args, depth + 1)?.num()
+            }
+            None => self.host_compare(comparator, a, b),
+        }
     }
 }

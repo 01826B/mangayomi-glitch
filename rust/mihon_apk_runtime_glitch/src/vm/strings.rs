@@ -22,7 +22,10 @@ impl Vm<'_> {
                 self.set(&charset, "name", S(charset_name(name)?.into()))?;
                 return Ok(charset);
             }
-            ("Ljava/nio/charset/Charset;", "name", [r]) => {
+            ("Ljava/nio/charset/Charset;", "defaultCharset", []) => {
+                return self.object(class, "name", S("UTF-8".into()))
+            }
+            ("Ljava/nio/charset/Charset;", "name" | "toString", [r]) => {
                 return self.field(r, "name", "charset name").cloned()
             }
             ("Ljava/lang/String;", "getBytes", [S(text), charset]) => {
@@ -50,92 +53,9 @@ impl Vm<'_> {
             ("Ljava/lang/String;", "valueOf", [N(n)] | [N(n), _]) => {
                 return Ok(S(format_scalar(*n)?.into()))
             }
-            ("Ljava/lang/String;", "format", [_, S(fmt), values] | [S(fmt), values])
-                if !fmt.starts_with("%.") =>
-            {
-                let args = &self.get(values)?.items;
-                let mut output = String::new();
-                let mut parts = fmt.split('%');
-                output.push_str(parts.next().unwrap_or_default());
-                for (i, part) in parts.enumerate() {
-                    let (i, part) = if let Some((k, p)) = part.split_once('$') {
-                        (
-                            k.parse::<usize>()?.checked_sub(1).context("format index")?,
-                            p,
-                        )
-                    } else {
-                        (i, part)
-                    };
-                    let arg = args.get(i).context("missing argument")?;
-                    if let Some(suffix) = part.strip_prefix('s') {
-                        output.push_str(arg.text()?);
-                        output.push_str(suffix)
-                    } else {
-                        let at = part
-                            .find(['d', 'x', 'X'])
-                            .context("unsupported string format")?;
-                        let (width, kind, suffix) = (&part[..at], &part[at..=at], &part[at + 1..]);
-                        let padding = width.starts_with('0');
-                        let width: usize = if width.is_empty() { 0 } else { width.parse()? };
-                        ensure!(width <= 128, "format width");
-                        let boxed = self.get(arg)?;
-                        let n = boxed.fields.get("value").context("format integer")?.num()?;
-                        output.push_str(&if kind != "d" {
-                            let bits = match &*boxed.class {
-                                "Ljava/lang/Byte;" => n as u8 as u64,
-                                "Ljava/lang/Long;" => n as u64,
-                                _ => n as u32 as u64,
-                            };
-                            let hex = match (kind, padding) {
-                                ("x", true) => format!("{bits:0width$x}"),
-                                ("x", false) => format!("{bits:width$x}"),
-                                (_, true) => format!("{bits:0width$X}"),
-                                (_, false) => format!("{bits:width$X}"),
-                            };
-                            hex
-                        } else if padding {
-                            format!("{n:0width$}")
-                        } else {
-                            format!("{n:width$}")
-                        });
-                        output.push_str(suffix)
-                    }
-                    ensure!(output.len() <= 16384, "formatted text limit");
-                }
+            ("Ljava/lang/String;", "format", [_, S(fmt), values] | [S(fmt), values]) => {
+                let output = self.format_text(fmt, values, args, depth)?;
                 return self.string(output);
-            }
-            ("Ljava/lang/String;", "format", [_, S(fmt), values] | [S(fmt), values])
-                if args.len() == 2
-                    || matches!(self.get(&args[0])?.fields.get("name"),Some(S(name)) if matches!(&**name,"US"|"ROOT"|"en"|"ENGLISH")) =>
-            {
-                let [arg] = self.get(values)?.items.as_slice() else {
-                    bail!("expected one formatted number")
-                };
-                let (precision, suffix) = fmt
-                    .strip_prefix("%.")
-                    .and_then(|f| f.split_once('f'))
-                    .context("number format")?;
-                ensure!(!suffix.contains('%'), "extra conversion");
-                let precision = precision
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|&n| n <= 9)
-                    .context("unsupported number format")?;
-                let number = self.get(arg)?;
-                let bits = number
-                    .fields
-                    .get("value")
-                    .context("missing number")?
-                    .num()?;
-                let x = match &*number.class {
-                    "Ljava/lang/Float;" => f64::from(f32::from_bits(bits as u32)),
-                    "Ljava/lang/Double;" => f64::from_bits(bits as u64),
-                    _ => bail!("expected floating point"),
-                };
-                let mut value =
-                    crate::decimal::plain(&x.to_string(), Some(precision as i64), false)?;
-                value.push_str(suffix);
-                return self.string(value);
             }
             ("Ljava/lang/String;", "equals", [s, other]) => return Ok(N((s == other) as i64)),
             ("Ljava/lang/String;", "getChars", [S(text), N(start), N(end), array, N(offset)]) => {
@@ -209,6 +129,63 @@ impl Vm<'_> {
                 let url = self.nullable(codec, "name")? == S("UrlSafe".into());
                 let engine = &Member::host("Landroid/util/Base64;", "decode");
                 return self.strings(engine, &[S(text.clone()), N(url as i64 * 8)], depth);
+            }
+            ("Lkotlin/io/encoding/Base64$Default;", "getUrlSafe", [_]) => {
+                return self.constant("Lkotlin/io/encoding/Base64;", "UrlSafe")
+            }
+            ("Lkotlin/io/encoding/Base64;", "withPadding", [codec, option]) => {
+                let made = self.with_fields(class, codec)?;
+                self.set(
+                    &made,
+                    "padding",
+                    self.field(option, "name", "padding")?.clone(),
+                )?;
+                return Ok(made);
+            }
+            ("Lkotlin/io/encoding/Base64;", "encode$default", [codec, bytes, _, _, N(mask), _])
+                if mask & 6 == 6 =>
+            {
+                let url = self.nullable(codec, "name")? == S("UrlSafe".into());
+                let bare = self.nullable(codec, "padding")? == S("ABSENT".into());
+                let flags = N(2 | url as i64 * 8 | bare as i64);
+                let engine = &Member::host("Landroid/util/Base64;", "encodeToString");
+                return self.strings(engine, &[bytes.clone(), flags], depth);
+            }
+            ("Ljava/lang/String;", "compareTo", [a @ S(_), b @ S(_)]) => {
+                return Ok(N(self.compare_values(a, b)?))
+            }
+            ("Ljava/lang/String;", "compareToIgnoreCase", [a @ S(_), b @ S(_)]) => {
+                let fold = self.alloc(IGNORE_CASE)?;
+                return Ok(N(self.host_compare(&fold, a, b)?));
+            }
+            ("Ljava/util/Base64;", name, []) => {
+                let url = name.contains("Url");
+                let kind = if name.ends_with("Decoder") {
+                    "Ljava/util/Base64$Decoder;"
+                } else {
+                    "Ljava/util/Base64$Encoder;"
+                };
+                // Android's flags: 8 is the URL alphabet, 2 no line breaks, 1 no padding.
+                return self.object(kind, "flags", N(2 | (url as i64 * 8)));
+            }
+            ("Ljava/util/Base64$Encoder;", "withoutPadding", [r]) => {
+                let flags = self.field(r, "flags", "encoder")?.num()?;
+                return self.object(class, "flags", N(flags | 1));
+            }
+            ("Ljava/util/Base64$Decoder;", "decode", [r, S(text)]) => {
+                let flags = self.field(r, "flags", "decoder")?.clone();
+                let engine = &Member::host("Landroid/util/Base64;", "decode");
+                return self
+                    .strings(engine, &[S(text.clone()), flags], depth)
+                    .context(GuestException::Raised(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "illegal base64 text",
+                    ));
+            }
+            ("Ljava/util/Base64$Encoder;", "encodeToString" | "encode", [r, bytes]) => {
+                let flags = self.field(r, "flags", "encoder")?.clone();
+                let engine = &Member::host("Landroid/util/Base64;", m.name.clone());
+                return self.strings(engine, &[bytes.clone(), flags], depth);
             }
             ("Landroid/util/Base64;", "decode", [S(text), N(flags)]) if flags & !15 == 0 => {
                 use base64::{engine::general_purpose::*, Engine};
@@ -352,34 +329,7 @@ impl Vm<'_> {
                 let value = match v {
                     S(s) => s.to_string(),
                     N(n) => format_scalar(*n)?,
-                    R(_) if matches!(
-                        &*self.get(v)?.class,
-                        "Ljava/lang/Integer;" | "Ljava/lang/Long;"
-                    ) =>
-                    {
-                        self.field(v, "value", "number")?.num()?.to_string()
-                    }
-                    R(_) if self.dex.find(&self.get(v)?.class, "toString")?.is_some() => {
-                        let (unit, f) = self.method(v, "toString", "missing text")?;
-                        self.execute(unit, f, std::slice::from_ref(v), depth + 1)?
-                            .text()?
-                            .to_owned()
-                    }
-                    R(_) if self.dex.derives(&self.get(v)?.class, "Ljava/lang/Enum;") => {
-                        self.field(v, "name", "enum name")?.text()?.to_owned()
-                    }
-                    R(_) if &*self.get(v)?.class == "Lorg/jsoup/nodes/Element;" => self
-                        .http_builtin("Lorg/jsoup/nodes/Element;", "outerHtml", &[v.clone()])?
-                        .text()?
-                        .to_owned(),
-                    R(_) if &*self.get(v)?.class == "Lokhttp3/HttpUrl;" => {
-                        self.field(v, "url", "URL")?.text()?.to_owned()
-                    }
-                    R(_) if &*self.get(v)?.class == "Ljava/lang/Float;" => {
-                        let bits = self.field(v, "value", "number")?.num()?;
-                        format!("{:?}", f32::from_bits(bits as u32))
-                    }
-                    R(_) => bail!("unsupported append {}", self.get(v)?.class),
+                    R(_) => self.text_of(v, depth)?,
                 };
                 self.spend(value.len(), "text limit")?;
                 let limit = self.text_room();
@@ -419,4 +369,162 @@ impl Vm<'_> {
         }
         Ok(N(0))
     }
+
+    /// What `String.valueOf` makes of a value.
+    pub(super) fn text_of(&mut self, v: &V, depth: usize) -> Result<String> {
+        ensure!(depth < DEPTH, "text depth");
+        let class = match v {
+            S(text) => return Ok(text.to_string()),
+            N(0) => return Ok("null".into()),
+            N(_) => bail!("expected string"),
+            R(_) => self.get(v)?.class.clone(),
+        };
+        let bits = self.get(v)?.fields.get("value").and_then(|n| n.num().ok());
+        let boxed = class.strip_prefix("Ljava/lang/").zip(bits);
+        if let Some((kind, n)) = boxed {
+            return Ok(match kind {
+                "Boolean;" => (n != 0).to_string(),
+                "Float;" => format!("{:?}", f32::from_bits(n as u32)),
+                "Double;" => format!("{:?}", f64::from_bits(n as u64)),
+                "Character;" => String::from_utf16_lossy(&[n as u16]),
+                _ => n.to_string(),
+            });
+        }
+        let args = std::slice::from_ref(v);
+        if let Some((unit, f)) = self.dex.find(&class, "toString")? {
+            let text = self.execute(unit, f, args, depth + 1)?;
+            return Ok(text.text()?.to_owned());
+        }
+        if self.dex.derives(&class, "Ljava/lang/Enum;") {
+            return Ok(self.field(v, "name", "enum name")?.text()?.to_owned());
+        }
+        let (owner, name) = match &*class {
+            "Lorg/jsoup/nodes/Element;" => (&*class, "outerHtml"),
+            "Lorg/jsoup/nodes/Document;" => (&*class, "html"),
+            "Ljava/util/List;"
+            | "Ljava/util/ArrayList;"
+            | "Ljava/util/Set;"
+            | "Ljava/util/HashSet;"
+            | "Ljava/util/LinkedHashSet;" => ("Ljava/lang/Object;", "toString"),
+            _ => (&*class, "toString"),
+        };
+        let text = self.host(&Member::host(owner, name), args, depth + 1)?;
+        Ok(text.text()?.to_owned())
+    }
+
+    fn format_text(&mut self, fmt: &str, values: &V, args: &[V], depth: usize) -> Result<String> {
+        let values = self.copy_items(values)?;
+        let mut output = String::new();
+        let (mut rest, mut next) = (fmt, 0);
+        while let Some((plain, tail)) = rest.split_once('%') {
+            output.push_str(plain);
+            let end = tail
+                .find(|c: char| c.is_ascii_alphabetic() || c == '%')
+                .context("unsupported string format")?;
+            let kind = tail.as_bytes()[end];
+            let mut spec = &tail[..end];
+            rest = &tail[end + 1..];
+            if matches!(kind, b'%' | b'n') {
+                output.push(if kind == b'n' { '\n' } else { '%' });
+                continue;
+            }
+            let index = match spec.split_once('$') {
+                Some((at, tail)) => {
+                    spec = tail;
+                    at.parse::<usize>()?
+                        .checked_sub(1)
+                        .context("format index")?
+                }
+                None => {
+                    next += 1;
+                    next - 1
+                }
+            };
+            let arg = values.get(index).context("missing argument")?;
+            let sized = spec.trim_start_matches(['-', '0', ',', '+']);
+            let flags = &spec[..spec.len() - sized.len()];
+            let (width, precision) = sized.split_once('.').unwrap_or((sized, ""));
+            let size = |text: &str| match text {
+                "" => Ok(None),
+                _ => text
+                    .parse::<usize>()
+                    .map(Some)
+                    .context("unsupported string format"),
+            };
+            let (width, precision) = (size(width)?.unwrap_or(0), size(precision)?);
+            ensure!(width <= 128, "format width");
+            let mut text = match kind {
+                b's' => {
+                    let text = self.text_of(arg, depth)?;
+                    precision.map_or(text.clone(), |n| text.chars().take(n).collect())
+                }
+                _ if *arg == N(0) => "null".into(),
+                b'd' | b'x' | b'X' => {
+                    let n = self.field(arg, "value", "format integer")?.num()?;
+                    let bits = match &*self.get(arg)?.class {
+                        "Ljava/lang/Byte;" => n as u8 as u64,
+                        "Ljava/lang/Long;" => n as u64,
+                        _ => n as u32 as u64,
+                    };
+                    match kind {
+                        b'd' => n.to_string(),
+                        b'x' => format!("{bits:x}"),
+                        _ => format!("{bits:X}"),
+                    }
+                }
+                b'f' => {
+                    let locale = match args {
+                        [locale @ R(_), _, _] => self.field(locale, "name", "locale")?.text()?,
+                        _ => "",
+                    };
+                    ensure!(
+                        matches!(locale, "" | "US" | "ROOT" | "en" | "ENGLISH"),
+                        "unsupported number locale"
+                    );
+                    let bits = self.field(arg, "value", "missing number")?.num()?;
+                    let x = match &*self.get(arg)?.class {
+                        "Ljava/lang/Float;" => f64::from(f32::from_bits(bits as u32)),
+                        "Ljava/lang/Double;" => f64::from_bits(bits as u64),
+                        _ => bail!("expected floating point"),
+                    };
+                    let precision = precision.unwrap_or(6);
+                    ensure!(precision <= 9, "unsupported number format");
+                    crate::decimal::plain(&x.to_string(), Some(precision as i64), false)?
+                }
+                _ => bail!("unsupported string format"),
+            };
+            if flags.contains(',') {
+                text = grouped(&text);
+            }
+            if flags.contains('+') && !text.starts_with('-') {
+                text.insert(0, '+');
+            }
+            let missing = width.saturating_sub(text.chars().count());
+            if flags.contains('-') {
+                text.push_str(&" ".repeat(missing));
+            } else if flags.contains('0') {
+                let sign = text.starts_with(['-', '+']) as usize;
+                text.insert_str(sign, &"0".repeat(missing));
+            } else {
+                text.insert_str(0, &" ".repeat(missing));
+            }
+            output.push_str(&text);
+            ensure!(output.len() <= 16384, "formatted text limit");
+        }
+        output.push_str(rest);
+        Ok(output)
+    }
+}
+
+/// A number with a comma between each three digits before its point.
+pub(super) fn grouped(text: &str) -> String {
+    let whole = text.find('.').unwrap_or(text.len());
+    let mut out = String::new();
+    for (at, c) in text.char_indices() {
+        if at > 0 && at < whole && (whole - at) % 3 == 0 && !out.ends_with('-') {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }

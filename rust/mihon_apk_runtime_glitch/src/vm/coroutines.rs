@@ -15,6 +15,62 @@ impl Vm<'_> {
                 }
                 return Ok(job);
             }
+            ("Lkotlinx/coroutines/CoroutineDispatcher;", "plus", [dispatcher, ctx]) => {
+                let combined = self.object(
+                    "Lkotlin/coroutines/CoroutineContext;",
+                    "dispatcher",
+                    dispatcher.clone(),
+                )?;
+                self.set(&combined, "context", ctx.clone())?;
+                return Ok(combined);
+            }
+            // One guest call runs at a time, so a permit is free whenever it is asked for.
+            ("Lkotlinx/coroutines/sync/SemaphoreKt;", "Semaphore$default", [N(permits), ..]) => {
+                return self.object(
+                    "Lkotlinx/coroutines/sync/Semaphore;",
+                    "permits",
+                    N(*permits),
+                )
+            }
+            (
+                "Lkotlinx/coroutines/sync/Semaphore;",
+                "acquire" | "release" | "tryAcquire",
+                [r, ..],
+            ) => {
+                let left = self.field(r, "permits", "semaphore")?.num()?;
+                if &*m.name == "release" {
+                    self.set(r, "permits", N(left + 1))?;
+                    return Ok(N(0));
+                }
+                if &*m.name == "tryAcquire" && left == 0 {
+                    return Ok(N(0));
+                }
+                ensure!(left > 0, "contended guest semaphore");
+                self.set(r, "permits", N(left - 1))?;
+                return if &*m.name == "tryAcquire" {
+                    Ok(N(1))
+                } else {
+                    self.alloc("Lkotlin/Unit;")
+                };
+            }
+            ("Ljava/util/concurrent/CountDownLatch;", "<init>", [r, N(count)]) => {
+                self.set(r, "count", N(*count))?
+            }
+            ("Ljava/util/concurrent/CountDownLatch;", "countDown", [r]) => {
+                let left = self.field(r, "count", "latch")?.num()?;
+                self.set(r, "count", N((left - 1).max(0)))?
+            }
+            ("Ljava/util/concurrent/CountDownLatch;", "await" | "getCount", [r, ..]) => {
+                if &*m.name == "await" && self.field(r, "count", "latch")?.num()? > 0 {
+                    self.dispatch_messages()?;
+                }
+                let left = self.field(r, "count", "latch")?.num()?;
+                if &*m.name == "getCount" {
+                    return Ok(N(left));
+                }
+                ensure!(left == 0 || args.len() > 1, "latch needs an external event");
+                return Ok(N((left == 0) as i64));
+            }
             (
                 "Lkotlinx/coroutines/CompletableJob;" | "Lkotlinx/coroutines/Job;",
                 "plus",
@@ -46,11 +102,27 @@ impl Vm<'_> {
                 self.pause(millis.checked_mul(1_000_000).context("wait limit")?)?;
                 return Ok(N(0));
             }
+            ("Ljava/util/concurrent/locks/ReentrantReadWriteLock;", "<init>", [r]) => {
+                for (key, kind) in [("readLock", "ReadLock"), ("writeLock", "WriteLock")] {
+                    let kind =
+                        format!("Ljava/util/concurrent/locks/ReentrantReadWriteLock${kind};");
+                    let lock = self.object(&kind, "count", N(0))?;
+                    self.set(r, key, lock)?;
+                }
+            }
+            (
+                "Ljava/util/concurrent/locks/ReentrantReadWriteLock;",
+                "readLock" | "writeLock",
+                [r],
+            ) => return self.field(r, &m.name, "lock").cloned(),
             ("Ljava/util/concurrent/locks/ReentrantLock;", "<init>", [r] | [r, N(_)]) => {
                 self.set(r, "count", N(0))?
             }
             (
-                "Ljava/util/concurrent/locks/ReentrantLock;" | "Ljava/util/concurrent/locks/Lock;",
+                "Ljava/util/concurrent/locks/ReentrantLock;"
+                | "Ljava/util/concurrent/locks/ReentrantReadWriteLock$ReadLock;"
+                | "Ljava/util/concurrent/locks/ReentrantReadWriteLock$WriteLock;"
+                | "Ljava/util/concurrent/locks/Lock;",
                 "lock" | "unlock",
                 [r],
             ) => {
@@ -63,7 +135,7 @@ impl Vm<'_> {
                 ensure!(count >= 0, "unbalanced unlock");
                 self.set(r, "count", N(count))?
             }
-            ("Landroid/os/Looper;", "getMainLooper", []) => {
+            ("Landroid/os/Looper;", "getMainLooper" | "myLooper", []) => {
                 if let Some(queue) = self.cache.get("android.os.Looper") {
                     return Ok(queue.clone());
                 }
@@ -116,10 +188,10 @@ impl Vm<'_> {
                 return Ok(N(i64::MIN))
             }
             ("Lkotlin/ResultKt;", "throwOnFailure", [v]) => {
-                ensure!(
-                    !matches!(v, R(_)) || &*self.get(v)?.class != "Lkotlin/Result$Failure;",
-                    "failed result"
-                )
+                if matches!(v, R(_)) && &*self.get(v)?.class == "Lkotlin/Result$Failure;" {
+                    let exception = self.field(v, "exception", "failure exception")?;
+                    return Err(self.thrown(exception)?.into());
+                }
             }
             ("Lkotlin/ResultKt;", "createFailure", [r]) => {
                 return self.object("Lkotlin/Result$Failure;", "exception", r.clone());

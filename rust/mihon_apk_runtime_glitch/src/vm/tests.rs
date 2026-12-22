@@ -4,6 +4,7 @@ fn fixture<'a>(dex: &'a Program, cancel: &'a AtomicBool) -> Vm<'a> {
         utf16: None,
         graphics: None,
         pace: None,
+        refused: None,
         cache: Default::default(),
         pages: Default::default(),
         patterns: Default::default(),
@@ -20,6 +21,7 @@ fn fixture<'a>(dex: &'a Program, cancel: &'a AtomicBool) -> Vm<'a> {
         calls: 0,
         status: 0,
         listing_origin: None,
+        partial: false,
         statics: HashMap::new(),
         heap: vec![],
         steps: 20,
@@ -208,7 +210,7 @@ fn client_initialization_stays_virtual_and_bounded() -> Result<()> {
         .is_err());
     }
     let map = vm.alloc("Ljava/util/concurrent/ConcurrentHashMap;")?;
-    vm.set(&map, "known", N(7))?;
+    vm.edit(&map)?.items = vec![S("known".into()), N(7)];
     assert_eq!(
         invoke(
             &mut vm,
@@ -1169,6 +1171,17 @@ fn listing_budget_stops_after_sixteen_and_rejects_origin_changes() -> Result<()>
     vm.set(&request, "url", S("https://another.example.org/".into()))?;
     assert!(vm.exchange(&call, true).is_err());
     assert!(vm.listing_origin.is_none());
+    let hard = vm.exchange(&call, true).unwrap_err();
+    assert!(hard.downcast_ref::<GuestException>().is_none());
+    vm.partial = true;
+    let soft = vm.exchange(&call, true).unwrap_err();
+    assert!(matches!(
+        soft.downcast_ref(),
+        Some(GuestException::Raised(
+            "Ljava/io/IOException;",
+            "HTTP limit"
+        ))
+    ));
     Ok(())
 }
 #[test]
@@ -1949,7 +1962,7 @@ fn limits_grow_only_with_what_was_received() -> Result<()> {
     assert_eq!(vm.text_room(), 16384);
     vm.receive(200 << 10)?;
     assert_eq!((vm.room(4096), vm.object_room()), (4096, 81920));
-    assert!(vm.steps == 20 + 24 * (200 << 10) && vm.bytes < 40 << 20);
+    assert!(vm.steps == 6 << 20 && vm.bytes < 40 << 20);
     assert_eq!(vm.text_room(), 200 << 10);
     vm.receive(16 << 20)?;
     assert!(vm.room(4096) > 200_000 && vm.object_room() > 500_000);
@@ -2118,9 +2131,14 @@ fn ranges_arrays_maps_and_builders_grow_with_what_was_received() -> Result<()> {
     let map = invoke(&mut vm, "Lkotlin/collections/MapsKt;", "mapOf", &[pairs])?;
     assert_eq!(vm.get(&map)?.items.len(), 782);
     assert_eq!(before - vm.steps, 391 * 391 / 64);
-    for (length, fits) in [(1869, true), (4097, false)] {
+    for (class, length, fits) in [
+        ("[Ljava/lang/String;", 1869, true),
+        ("[Ljava/lang/String;", 4097, false),
+        ("[I", 4097, true),
+        ("[I", 16385, false),
+    ] {
         let (mut unit, method) = guest(1, &[0x0013, length, 0x0023, 0, 0x0021, 0x000f]);
-        unit.types = vec!["[I".into()];
+        unit.types = vec![class.into()];
         let made = vm.execute(&unit, &method, &[], 0);
         assert_eq!(made.ok(), fits.then_some(N(length as i64)));
     }
@@ -2740,5 +2758,353 @@ fn small_calls_newer_packages_make() -> Result<()> {
         let node = vm.object(class, "text", S(text.into()))?;
         assert_eq!(invoke(&mut vm, class, "hasText", &[node])?, N(any));
     }
+    Ok(())
+}
+
+#[test]
+fn boxed_values_and_ranges_follow_kotlin() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (5000, 65536);
+    let int = |vm: &mut Vm, n| vm.object("Ljava/lang/Integer;", "value", N(n));
+    let set = vm.alloc("Ljava/util/HashSet;")?;
+    for (n, added) in [(7, 1), (7, 0), (8, 1)] {
+        let boxed = int(&mut vm, n)?;
+        let add = invoke(&mut vm, "Ljava/util/HashSet;", "add", &[set.clone(), boxed])?;
+        assert_eq!(add, N(added));
+    }
+    let map = vm.alloc("Ljava/util/concurrent/ConcurrentHashMap;")?;
+    for value in [1, 2] {
+        let key = int(&mut vm, 5)?;
+        let put = [map.clone(), key, N(value)];
+        invoke(
+            &mut vm,
+            "Ljava/util/concurrent/ConcurrentHashMap;",
+            "put",
+            &put,
+        )?;
+    }
+    let key = int(&mut vm, 5)?;
+    let get = [map.clone(), key];
+    assert_eq!(invoke(&mut vm, "Ljava/util/Map;", "get", &get)?, N(2));
+    assert_eq!(vm.get(&map)?.items.len(), 2);
+
+    let ranges = "Lkotlin/ranges/RangesKt;";
+    let ends = |vm: &mut Vm, range: &V| -> Result<Vec<i64>> {
+        let part = |name| invoke(vm, "Lkotlin/ranges/IntProgression;", name, &[range.clone()]);
+        let parts = ["getFirst", "getLast", "getStep"].map(part);
+        parts.into_iter().map(|part| part?.num()).collect()
+    };
+    let down = invoke(&mut vm, ranges, "downTo", &[N(9), N(0)])?;
+    assert_eq!(ends(&mut vm, &down)?, [9, 0, -1]);
+    let down = invoke(&mut vm, ranges, "step", &[down, N(4)])?;
+    assert_eq!(ends(&mut vm, &down)?, [9, 1, -4]);
+    let up = invoke(&mut vm, ranges, "reversed", &[down])?;
+    assert_eq!(ends(&mut vm, &up)?, [1, 9, 4]);
+    let none = invoke(&mut vm, ranges, "until", &[N(3), N(3)])?;
+    assert_eq!(ends(&mut vm, &none)?, [3, 2, 1]);
+    Ok(())
+}
+
+#[test]
+fn java_time_reads_optional_parts_defaults_and_week_days() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (5000, 65536);
+    let formatter = "Ljava/time/format/DateTimeFormatter;";
+    let read = |vm: &mut Vm, pattern: &str, text: &str, defaults: &[(&str, i64)]| -> Result<i64> {
+        let class = "Ljava/time/LocalDateTime;";
+        let made = invoke(vm, formatter, "ofPattern", &[S(pattern.into())])?;
+        for (field, value) in defaults {
+            vm.edit(&made)?
+                .items
+                .extend([S((*field).into()), N(*value)]);
+        }
+        let at = invoke(vm, class, "parse", &[S(text.into()), made])?;
+        vm.field(&at, "ms", "time")?.num()
+    };
+    let nested = "yyyy-MM-dd[ HH:mm[:ss]]";
+    let midnight = [("HOUR_OF_DAY", 0), ("MINUTE_OF_HOUR", 0)];
+    let day = 1_735_689_600_000;
+    assert_eq!(
+        read(&mut vm, nested, "2025-01-01 01:02:03", &[])?,
+        day + 3_723_000
+    );
+    assert_eq!(
+        read(&mut vm, nested, "2025-01-01 01:02", &[])?,
+        day + 3_720_000
+    );
+    assert_eq!(read(&mut vm, nested, "2025-01-01", &midnight)?, day);
+    assert!(read(&mut vm, "yyyy-MM-dd HH:mm", "25-01-01 01:02", &[]).is_err());
+    let date = vm.object("Ljava/time/LocalDate;", "ms", N(day))?;
+    let week_day = invoke(&mut vm, "Ljava/time/LocalDate;", "getDayOfWeek", &[date])?;
+    assert_eq!(vm.field(&week_day, "name", "day")?, &S("WEDNESDAY".into()));
+    let number = invoke(&mut vm, "Ljava/time/DayOfWeek;", "getValue", &[week_day])?;
+    assert_eq!(number, N(3));
+    Ok(())
+}
+
+#[test]
+fn aes_matches_published_vectors_and_reports_bad_input() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (5000, 1 << 20);
+    let hex = |vm: &mut Vm, text: &str| {
+        let bytes = text.as_bytes().chunks(2);
+        let bytes = bytes.map(|b| u8::from_str_radix(std::str::from_utf8(b).unwrap(), 16).unwrap());
+        let bytes = bytes.map(|b| N(b as i8 as i64)).collect();
+        vm.collection("[B", bytes)
+    };
+    let cipher = "Ljavax/crypto/Cipher;";
+    let run = |vm: &mut Vm, name: &str, operation, iv: &str, data: &str| -> Result<String> {
+        let key = hex(vm, "2b7e151628aed2a6abf7158809cf4f3c")?;
+        let (iv, data) = (hex(vm, iv)?, hex(vm, data)?);
+        let spec = vm.alloc("Ljavax/crypto/spec/SecretKeySpec;")?;
+        let args = [spec.clone(), key, S("AES".into())];
+        invoke(vm, "Ljavax/crypto/spec/SecretKeySpec;", "<init>", &args)?;
+        let start = vm.alloc("Ljavax/crypto/spec/IvParameterSpec;")?;
+        let args = [start.clone(), iv];
+        invoke(vm, "Ljavax/crypto/spec/IvParameterSpec;", "<init>", &args)?;
+        let made = invoke(vm, cipher, "getInstance", &[S(name.into())])?;
+        invoke(
+            vm,
+            cipher,
+            "init",
+            &[made.clone(), N(operation), spec, start],
+        )?;
+        let out = invoke(vm, cipher, "doFinal", &[made, data])?;
+        let out = vm.get(&out)?.items.iter();
+        Ok(out
+            .map(|b| format!("{:02x}", b.num().unwrap() as u8))
+            .collect())
+    };
+    // NIST SP 800-38A, F.2.1 and F.5.1.
+    let plain = "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51";
+    let iv = "000102030405060708090a0b0c0d0e0f";
+    let cbc = "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2";
+    let counter = "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
+    let ctr = "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff";
+    assert_eq!(run(&mut vm, "AES/CBC/NoPadding", 1, iv, plain)?, cbc);
+    assert_eq!(run(&mut vm, "AES/CBC/NoPadding", 2, iv, cbc)?, plain);
+    assert_eq!(run(&mut vm, "AES/CTR/NoPadding", 2, counter, ctr)?, plain);
+    let padded = run(&mut vm, "AES/CBC/PKCS5Padding", 1, iv, "010203")?;
+    assert_eq!(padded.len(), 32);
+    assert_eq!(
+        run(&mut vm, "AES/CBC/PKCS7Padding", 2, iv, &padded)?,
+        "010203"
+    );
+    for (name, iv, data) in [
+        ("AES/CBC/PKCS5Padding", iv, cbc),
+        ("AES/CBC/PKCS5Padding", iv, "0102"),
+        ("AES/CBC/PKCS5Padding", "01", cbc),
+        ("AES/GCM/NoPadding", iv, cbc),
+    ] {
+        let error = run(&mut vm, name, 2, iv, data).unwrap_err();
+        assert!(error.downcast_ref::<GuestException>().is_some(), "{error}");
+    }
+    Ok(())
+}
+
+#[test]
+fn text_tests_combine_and_removed_elements_leave_the_document() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (20_000, 1 << 20);
+    let html = r#"<div class="a"><b>Author</b><span>One</span></div>
+        <div class="a"><b>Artist</b><span>Two</span><i>ad</i></div>
+        <p>Status</p><u>x</u><p>Open</p>"#;
+    let (document, element) = ("Lorg/jsoup/nodes/Document;", "Lorg/jsoup/nodes/Element;");
+    let elements = "Lorg/jsoup/select/Elements;";
+    let doc = vm.object(document, "source", S(html.into()))?;
+    let texts = |vm: &mut Vm, node: &V, query: &str| -> Result<String> {
+        let class = vm.get(node)?.class.clone();
+        let found = invoke(vm, &class, "select", &[node.clone(), S(query.into())])?;
+        let text = invoke(vm, elements, "text", &[found])?;
+        Ok(text.text()?.to_owned())
+    };
+    for (query, expected) in [
+        (
+            ".a:has(b:contains(artist)):not(:contains(nothing)) span:contains(tw)",
+            "Two",
+        ),
+        ("div:has(b:matchesOwn(^Au)) span", "One"),
+        ("p:contains(status) ~ p", "Open"),
+        (
+            "b:contains(author) + span:contains(one), u:contains(x)",
+            "One x",
+        ),
+    ] {
+        assert_eq!(texts(&mut vm, &doc, query)?, expected, "{query}");
+    }
+    let args = [doc.clone(), S(".a:contains(two)".into())];
+    let row = invoke(&mut vm, document, "selectFirst", &args)?;
+    let ads = invoke(&mut vm, element, "select", &[row.clone(), S("i".into())])?;
+    invoke(&mut vm, elements, "remove", &[ads])?;
+    assert_eq!(
+        invoke(&mut vm, element, "text", &[row.clone()])?,
+        S("Artist Two".into())
+    );
+    assert_eq!(texts(&mut vm, &row, "b, span, i")?, "Artist Two");
+    let bold = invoke(
+        &mut vm,
+        document,
+        "select",
+        &[doc.clone(), S("b, i".into())],
+    )?;
+    for node in vm.copy_items(&bold)? {
+        invoke(&mut vm, element, "remove", &[node])?;
+    }
+    assert_eq!(texts(&mut vm, &doc, ".a")?, "One Two");
+    // A node found before the removal still has its neighbours.
+    let parent = invoke(&mut vm, element, "parent", &[row])?;
+    assert_ne!(parent, N(0));
+    Ok(())
+}
+
+#[test]
+fn zoned_times_keep_their_zone_and_dates_compare_by_value() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (5000, 65536);
+    let formatter = "Ljava/time/format/DateTimeFormatter;";
+    let zoned = "Ljava/time/ZonedDateTime;";
+    let read = invoke(
+        &mut vm,
+        formatter,
+        "ofPattern",
+        &[S("HH:mm dd/MM/yyyy Z".into())],
+    )?;
+    let text = S("01:30 31/03/2025 +0900".into());
+    let at = invoke(&mut vm, zoned, "parse", &[text, read])?;
+    assert_eq!(vm.field(&at, "instant", "time")?, &N(1_743_352_200_000));
+    let seoul = invoke(
+        &mut vm,
+        "Ljava/time/ZoneId;",
+        "of",
+        &[S("Asia/Seoul".into())],
+    )?;
+    let instant = invoke(&mut vm, zoned, "toInstant", &[at])?;
+    let at = invoke(
+        &mut vm,
+        "Ljava/time/Instant;",
+        "atZone",
+        &[instant.clone(), seoul.clone()],
+    )?;
+    let at = invoke(&mut vm, zoned, "minusMonths", &[at, N(1), N(0)])?;
+    let day = vm.constant("Ljava/time/temporal/ChronoUnit;", "DAYS")?;
+    let at = invoke(&mut vm, zoned, "truncatedTo", &[at, day])?;
+    let show = invoke(
+        &mut vm,
+        formatter,
+        "ofPattern",
+        &[S("yyyy-MM-dd HH:mm z".into())],
+    )?;
+    let text = invoke(&mut vm, zoned, "format", &[at.clone(), show.clone()])?;
+    assert_eq!(text, S("2025-02-28 00:00 KST".into()));
+    let show = invoke(&mut vm, formatter, "withZone", &[show, seoul])?;
+    let text = invoke(&mut vm, formatter, "format", &[show, instant])?;
+    assert_eq!(text, S("2025-03-31 01:30 KST".into()));
+    let month = "Ljava/time/YearMonth;";
+    let from = invoke(&mut vm, month, "from", &[at])?;
+    let of = invoke(&mut vm, month, "of", &[N(2025), N(2)])?;
+    assert_eq!(
+        invoke(&mut vm, month, "lengthOfMonth", std::slice::from_ref(&of))?,
+        N(28)
+    );
+    let equal = "Lkotlin/jvm/internal/Intrinsics;";
+    assert_eq!(invoke(&mut vm, equal, "areEqual", &[from, of])?, N(1));
+    Ok(())
+}
+
+#[test]
+fn a_state_set_on_a_filter_is_the_one_shown_and_changed() -> Result<()> {
+    let mut vm = blank();
+    let class = "Leu/kanade/tachiyomi/source/model/Filter$TriState;";
+    let filter = vm.alloc(class)?;
+    invoke(
+        &mut vm,
+        class,
+        "<init>",
+        &[filter.clone(), S("Genre".into()), N(0)],
+    )?;
+    let one = invoke(&mut vm, "Ljava/lang/Integer;", "valueOf", &[N(1)])?;
+    invoke(&mut vm, class, "setState", &[filter.clone(), one])?;
+    let list = vm.collection("Ljava/util/List;", vec![filter.clone()])?;
+    let shown = vm.filter_json(&list, 0, &mut 4096)?;
+    assert_eq!(
+        (&shown[0]["state"], &shown[0]["included"]),
+        (&1.into(), &true.into())
+    );
+    let change = serde_json::json!([{"name":"Genre","type":"TriStateFilter","stateInt":2}]);
+    vm.apply_filters(&list, &change, 0)?;
+    let state = invoke(&mut vm, class, "getState", &[filter])?;
+    assert_eq!(vm.field(&state, "value", "state")?, &N(2));
+    Ok(())
+}
+
+#[test]
+fn a_nullable_codec_describes_what_it_holds() -> Result<()> {
+    let mut vm = blank();
+    let element = vm.alloc("Lkotlinx/serialization/internal/StringSerializer;")?;
+    let codecs = "Lkotlinx/serialization/builtins/BuiltinSerializersKt;";
+    let list = invoke(&mut vm, codecs, "ListSerializer", &[element])?;
+    let nullable = invoke(&mut vm, codecs, "getNullable", std::slice::from_ref(&list))?;
+    let descriptor = "Lkotlinx/serialization/descriptors/SerialDescriptor;";
+    for (codec, expected) in [(list, 0), (nullable, 1)] {
+        let made = invoke(
+            &mut vm,
+            "Lkotlinx/serialization/KSerializer;",
+            "getDescriptor",
+            &[codec],
+        )?;
+        let one = std::slice::from_ref(&made);
+        assert_eq!(invoke(&mut vm, descriptor, "isNullable", one)?, N(expected));
+        assert_eq!(invoke(&mut vm, descriptor, "getElementsCount", one)?, N(1));
+    }
+    Ok(())
+}
+
+#[test]
+fn single_byte_text_and_attribute_patterns() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (50_000, 1 << 20);
+    let latin = vm.object("Ljava/nio/charset/Charset;", "name", S("ISO-8859-1".into()))?;
+    let text = S("caf\u{e9}\u{ac00}".into());
+    let bytes = invoke(&mut vm, "Ljava/lang/String;", "getBytes", &[text, latin])?;
+    assert_eq!(vm.get(&bytes)?.items[3..], [N(-23), N(b'?'.into())]);
+    let html = r#"<a href="/ch/12;v">one</a><a href="/about">two</a>"#;
+    let document = "Lorg/jsoup/nodes/Document;";
+    let doc = vm.object(document, "source", S(html.into()))?;
+    let found = invoke(
+        &mut vm,
+        document,
+        "select",
+        &[doc, S(r"a[href~=/ch/\d+]".into())],
+    )?;
+    let text = invoke(&mut vm, "Lorg/jsoup/select/Elements;", "text", &[found])?;
+    assert_eq!(text, S("one".into()));
+    Ok(())
+}
+
+#[test]
+fn a_refused_picture_shows_the_next_address_asked() -> Result<()> {
+    let mut vm = blank();
+    let call = vm.alloc("Lokhttp3/Call;")?;
+    let mut asked = vec![];
+    for url in [
+        "https://a.test/1.jpg",
+        "https://a.test/1.jpg",
+        "https://b.test/1.jpg",
+    ] {
+        asked.push(vm.object("Lokhttp3/Request;", "url", S(url.into()))?);
+    }
+    let ask = |vm: &mut Vm, at: usize| {
+        vm.set(&call, "request", asked[at].clone())?;
+        vm.exchange(&call, false)
+    };
+    vm.refused = Some((0, vec![]));
+    assert!(ask(&mut vm, 0).is_err_and(|e| e.is::<GuestException>()));
+    vm.refused = Some((503, vec![]));
+    for at in [0, 1] {
+        let answer = ask(&mut vm, at)?;
+        assert_eq!(vm.field(&answer, "code", "status")?, &N(503));
+    }
+    assert!(ask(&mut vm, 2).is_err_and(|e| e.is::<crate::pace::Paced>()));
+    assert_eq!(vm.refused.map(|(_, asked)| asked.len()), Some(3));
     Ok(())
 }

@@ -73,22 +73,34 @@ void main() {
       ]) {
         db.mangas.putSync(manga);
         db.chapters.putSync(
-          Chapter(mangaId: manga.id, name: '1', url: 'chapter-1')
-            ..manga.value = manga,
+          Chapter(
+            mangaId: manga.id,
+            name: '1 - ${manga.source}',
+            url: 'chapter-1',
+            scanlator: 'Team',
+            dateUpload: '1616072807000',
+          )..manga.value = manga,
         );
       }
     });
     final source = Source()
       ..name = 'Site'
       ..lang = 'en';
-    expect(mihonChapterWorkGlitch(source, 'chapter-1', db), {
+    expect(mihonChapterGlitch(source, 'chapter-1', db), {
+      'chapterData': {
+        'url': 'chapter-1',
+        'name': '1 - Site',
+        'scanlator': 'Team',
+        'date_upload': 1616072807000,
+      },
       'mangaData': {'url': '/manga/a/'},
     });
-    expect(mihonChapterWorkGlitch(source, 'chapter-9', db), isEmpty);
-    expect(
-      mihonChapterWorkGlitch(source..lang = 'ko', 'chapter-1', db),
-      isEmpty,
-    );
+    expect(mihonChapterGlitch(source, 'chapter-9', db), {
+      'chapterData': {'url': 'chapter-9'},
+    });
+    expect(mihonChapterGlitch(source..lang = 'ko', 'chapter-1', db), {
+      'chapterData': {'url': 'chapter-1'},
+    });
   });
 
   test(

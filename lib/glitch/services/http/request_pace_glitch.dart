@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:http/http.dart';
+
 class RequestPaceGlitch {
   RequestPaceGlitch(this.rules);
 
@@ -20,10 +22,11 @@ class RequestPaceGlitch {
 }
 
 typedef PaceAskGlitch = Future<List<(int, Duration)>> Function(Uri url);
+typedef BackupAskGlitch = Future<(Uri, Map<String, String>)?> Function(Uri url);
 
 /// Read once for each host and first folder: extensions leave out covers or pages by their path.
 class SourcePaceGlitch {
-  SourcePaceGlitch(this._ask);
+  SourcePaceGlitch(this._ask, [this._backup]);
 
   static final _clock = Stopwatch()..start();
   static final _sources = <Object, SourcePaceGlitch>{};
@@ -31,6 +34,7 @@ class SourcePaceGlitch {
   static Future<void>? _turn;
 
   final PaceAskGlitch _ask;
+  final BackupAskGlitch? _backup;
   final _places = <(String, String), Future<RequestPaceGlitch?>>{};
   final _paces = <String, RequestPaceGlitch>{};
 
@@ -38,9 +42,13 @@ class SourcePaceGlitch {
   static Map<String, String> tie(
     Map<String, String> headers,
     Object key,
-    PaceAskGlitch ask,
-  ) {
-    _owners[headers] = _sources.putIfAbsent(key, () => SourcePaceGlitch(ask));
+    PaceAskGlitch ask, [
+    BackupAskGlitch? backup,
+  ]) {
+    _owners[headers] = _sources.putIfAbsent(
+      key,
+      () => SourcePaceGlitch(ask, backup),
+    );
     while (_sources.length > 32) {
       _sources.remove(_sources.keys.first);
     }
@@ -91,5 +99,35 @@ class SourcePaceGlitch {
     )).timeout(const Duration(seconds: 5), onTimeout: () => null);
     final delay = pace?.reserve(_clock.elapsed) ?? Duration.zero;
     if (delay > Duration.zero) await Future<void>.delayed(delay);
+  }
+
+  static Future<StreamedResponse> send(
+    SourcePaceGlitch? source,
+    Uri url,
+    Future<StreamedResponse> Function(Uri url, Map<String, String>? own) send,
+  ) async {
+    Future<(Uri, Map<String, String>)?> backup() async {
+      try {
+        return await source?._backup
+            ?.call(url)
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final StreamedResponse first;
+    try {
+      first = await send(url, null);
+    } catch (_) {
+      final next = await backup();
+      if (next == null) rethrow;
+      return send(next.$1, next.$2);
+    }
+    if (first.statusCode < 400) return first;
+    final next = await backup();
+    if (next == null) return first;
+    await first.stream.listen(null).cancel();
+    return send(next.$1, next.$2);
   }
 }

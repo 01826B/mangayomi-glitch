@@ -131,8 +131,38 @@ impl Vm<'_> {
                 let out = self.with_fields("Lokhttp3/Headers;", r)?;
                 return Ok(out);
             }
-            ("Lokhttp3/MediaType$Companion;", "get" | "toMediaTypeOrNull", [_, S(text)]) => {
+            (
+                "Lokhttp3/MediaType$Companion;",
+                "get" | "parse" | "toMediaTypeOrNull",
+                [_, S(text)],
+            ) => {
                 return self.object("Lokhttp3/MediaType;", "value", S(text.clone()));
+            }
+            ("Lokhttp3/MediaType;", "toString", [r]) => {
+                return self.field(r, "value", "media type").cloned()
+            }
+            ("Lokhttp3/MediaType;", "type" | "subtype", [r]) => {
+                let value = self.field(r, "value", "media type")?.text()?;
+                let (kind, rest) = value.split_once('/').unwrap_or((value, ""));
+                let part = if &*m.name == "type" {
+                    kind
+                } else {
+                    rest.split(';').next().unwrap_or_default()
+                };
+                return Ok(S(part.trim().to_ascii_lowercase().into()));
+            }
+            ("Ljava/net/ServerSocket;", "<init>", _) => bail!(GuestException::Raised(
+                "Ljava/io/IOException;",
+                "unsupported host call Ljava/net/ServerSocket;.<init>"
+            )),
+            ("Landroid/webkit/WebView;", "<init>", _) => bail!(GuestException::Raised(
+                "Landroid/util/AndroidRuntimeException;",
+                "unsupported host call Landroid/webkit/WebView;.<init>"
+            )),
+            ("Lokhttp3/OkHttpClient$Builder;", "protocols", [r, _]) => return Ok(r.clone()),
+            ("Ljava/net/URI;", "getScheme", [r]) => {
+                let uri = url::Url::parse(self.field(r, "uri", "URI")?.text()?);
+                return Ok(uri.map_or(N(0), |uri| S(uri.scheme().into())));
             }
             ("Ljava/net/URI;", "<init>", [r, S(uri)]) => {
                 self.set(r, "uri", S(uri.clone()))?;

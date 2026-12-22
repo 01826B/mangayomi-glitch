@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart';
 import 'package:mangayomi/glitch/services/http/cloudflare_headers_glitch.dart';
 import 'package:mangayomi/glitch/services/http/request_pace_glitch.dart';
 
@@ -87,5 +89,40 @@ void main() {
       expect(done, isTrue);
       expect(SourcePaceGlitch.of({'Referer': 'a'}), isNull);
     });
+  });
+
+  test('a failed picture is asked again where its source points', () async {
+    final asked = <Uri>[];
+    final pace = SourcePaceGlitch((_) async => [], (url) async {
+      asked.add(url);
+      return url.path == '/alone'
+          ? null
+          : (Uri.https('backup', url.path), {'Referer': 'b'});
+    });
+    Future<StreamedResponse> send(Uri url, Map<String, String>? own) async {
+      if (url.path == '/ok' || own?['Referer'] == 'b') {
+        return StreamedResponse(Stream.value([1]), 200, reasonPhrase: url.host);
+      }
+      if (url.path == '/missing') {
+        return StreamedResponse(const Stream.empty(), 404);
+      }
+      throw const HttpException('refused');
+    }
+
+    Future<String?> from(String path) async => (await SourcePaceGlitch.send(
+      pace,
+      Uri.https('first', path),
+      send,
+    )).reasonPhrase;
+
+    expect(await from('/ok'), 'first');
+    expect(asked, isEmpty);
+    expect(await from('/missing'), 'backup');
+    expect(await from('/refused'), 'backup');
+    await expectLater(from('/alone'), throwsA(isA<HttpException>()));
+    await expectLater(
+      SourcePaceGlitch.send(null, Uri.https('first', '/refused'), send),
+      throwsA(isA<HttpException>()),
+    );
   });
 }

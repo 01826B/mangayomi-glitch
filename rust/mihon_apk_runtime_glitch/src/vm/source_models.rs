@@ -32,6 +32,20 @@ impl Vm<'_> {
                 let key = m.name[3..4].to_lowercase() + &m.name[4..];
                 return self.nullable(r, key.as_str());
             }
+            (
+                "Leu/kanade/tachiyomi/animesource/model/TimeStamp;",
+                "<init>",
+                [r, start, _, end, _, name, kind],
+            ) => {
+                for (key, value) in [
+                    ("start", start),
+                    ("end", end),
+                    ("name", name),
+                    ("type", kind),
+                ] {
+                    self.set(r, key, value.clone())?;
+                }
+            }
             (MANGA, "getTrackers", [_]) => return self.alloc("Ljava/util/Map;"),
             (MANGA, "getUpdate_strategy", [r]) => {
                 if let Some(v) = self.get(r)?.fields.get("setUpdate_strategy") {

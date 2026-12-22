@@ -35,14 +35,19 @@ impl Vm<'_> {
             ("Ljava/lang/Character;", "isValidCodePoint", [N(cp)]) => {
                 return Ok(N((0..=0x10ffff).contains(cp) as i64))
             }
-            ("Ljava/lang/Character;", "isLowerCase" | "toLowerCase", [N(c)]) => {
+            ("Ljava/lang/Character;", "isLowerCase" | "toLowerCase" | "toUpperCase", [N(c)]) => {
                 let Some(ch) = char::from_u32(*c as u32) else {
                     return Ok(N(if &*m.name == "isLowerCase" { 0 } else { *c }));
                 };
-                return Ok(N(if &*m.name == "isLowerCase" {
-                    ch.is_lowercase() as i64
-                } else {
-                    ch.to_lowercase().next().unwrap_or(ch) as i64
+                // A letter whose other case is several letters keeps its own.
+                let one = |mut letters: Vec<char>| match letters.len() {
+                    1 => letters.remove(0) as i64,
+                    _ => ch as i64,
+                };
+                return Ok(N(match &*m.name {
+                    "isLowerCase" => ch.is_lowercase() as i64,
+                    "toLowerCase" => one(ch.to_lowercase().collect()),
+                    _ => one(ch.to_uppercase().collect()),
                 }));
             }
             ("Ljava/lang/Character;", "charValue", [r]) => {
@@ -111,6 +116,9 @@ impl Vm<'_> {
             ("Ljava/lang/Number;" | "Ljava/lang/Integer;", "intValue", [r]) => {
                 return self.field(r, "value", "unbox").cloned()
             }
+            ("Ljava/lang/Integer;", "numberOfLeadingZeros", [N(n)]) => {
+                return Ok(N((*n as i32).leading_zeros().into()))
+            }
             ("Ljava/lang/Integer;", "toString", [N(n), N(radix)]) => {
                 ensure!((2..=36).contains(radix), "radix range");
                 let (mut left, mut digits) = (n.unsigned_abs(), Vec::new());
@@ -148,10 +156,11 @@ impl Vm<'_> {
             }
             (
                 "Ljava/util/concurrent/atomic/AtomicBoolean;"
-                | "Ljava/util/concurrent/atomic/AtomicInteger;",
+                | "Ljava/util/concurrent/atomic/AtomicInteger;"
+                | "Ljava/util/concurrent/atomic/AtomicLong;",
                 "<init>",
-                [r, val],
-            ) => self.set(r, "value", val.clone())?,
+                [r, val @ ..],
+            ) => self.set(r, "value", val.first().cloned().unwrap_or(N(0)))?,
             (
                 "Ljava/util/concurrent/atomic/AtomicInteger;"
                 | "Ljava/util/concurrent/atomic/AtomicBoolean;",
@@ -166,6 +175,7 @@ impl Vm<'_> {
             }
             (
                 "Ljava/util/concurrent/atomic/AtomicInteger;"
+                | "Ljava/util/concurrent/atomic/AtomicLong;"
                 | "Ljava/util/concurrent/atomic/AtomicBoolean;",
                 "get",
                 [r],
@@ -176,12 +186,33 @@ impl Vm<'_> {
                 "set",
                 [r, N(v)],
             ) => self.set(r, "value", N(*v))?,
-            ("Ljava/util/concurrent/atomic/AtomicInteger;", "incrementAndGet", [r]) => {
-                let n = (self.field(r, "value", "atomic value")?.num()? as i32).wrapping_add(1);
-                self.set(r, "value", N(n.into()))?;
-                return Ok(N(n.into()));
+            (
+                "Ljava/util/concurrent/atomic/AtomicInteger;"
+                | "Ljava/util/concurrent/atomic/AtomicLong;",
+                name @ ("incrementAndGet" | "decrementAndGet" | "addAndGet" | "getAndIncrement"
+                | "getAndDecrement" | "getAndAdd"),
+                [r, by @ ..],
+            ) => {
+                let old = self.field(r, "value", "atomic value")?.num()?;
+                let by = match by {
+                    [by, ..] => by.num()?,
+                    [] if name.contains("ncrement") => 1,
+                    [] => -1,
+                };
+                let n = old.wrapping_add(by);
+                let long = class.ends_with("AtomicLong;");
+                let n = if long { n } else { n as i32 as i64 };
+                self.set(r, "value", N(n))?;
+                return Ok(N(if name.starts_with("getAnd") { old } else { n }));
             }
             ("Ljava/security/SecureRandom;", "<init>", [_]) => (),
+            ("Lkotlin/random/Random$Default;", "nextBytes", [_, N(size)]) => {
+                ensure!((0..=65536).contains(size), "array limit {size}");
+                let array = self.collection("[B", vec![N(0); *size as usize])?;
+                let fill = Member::host("Ljava/security/SecureRandom;", "nextBytes");
+                self.numbers(&fill, &[N(0), array.clone()], depth)?;
+                return Ok(array);
+            }
             ("Ljava/security/SecureRandom;", "nextBytes", [_, array])
                 if &*self.get(array)?.class == "[B" =>
             {
@@ -199,15 +230,7 @@ impl Vm<'_> {
                 return self.alloc("Ljava/text/NumberFormat;");
             }
             ("Ljava/text/NumberFormat;", "format", [_, N(n), _]) => {
-                let digits = n.unsigned_abs().to_string();
-                let mut text = String::from(if *n < 0 { "-" } else { "" });
-                for (at, digit) in digits.char_indices() {
-                    if at > 0 && (digits.len() - at) % 3 == 0 {
-                        text.push(',');
-                    }
-                    text.push(digit);
-                }
-                return self.string(text);
+                return self.string(strings::grouped(&n.to_string()));
             }
             ("Lkotlin/math/MathKt;", "roundToInt", [N(bits)] | [N(bits), _]) => {
                 let x = if args.len() == 1 {
@@ -225,11 +248,22 @@ impl Vm<'_> {
                 let yes = matches!(text, S(text) if text.eq_ignore_ascii_case("true"));
                 return Ok(N(yes as i64));
             }
-            ("Ljava/lang/Integer;", "parseInt", [S(text)]) => {
-                return Ok(N(text
-                    .parse::<i32>()
-                    .map_err(|_| GuestException::BadNumber)?
-                    .into()))
+            ("Ljava/lang/Integer;", "parseInt", [text, radix @ ..]) => {
+                let radix = radix.first().unwrap_or(&N(10)).num()?;
+                ensure!((2..=36).contains(&radix), GuestException::BadNumber);
+                let number = text.text().ok();
+                let number = number.and_then(|t| i32::from_str_radix(t, radix as u32).ok());
+                return Ok(N(number.context(GuestException::BadNumber)?.into()));
+            }
+            ("Ljava/lang/Long;", "compareTo", [a, b]) => return Ok(N(self.compare_values(a, b)?)),
+            ("Lkotlin/coroutines/jvm/internal/Boxing;", "boxFloat", [value]) => {
+                return self.object("Ljava/lang/Float;", "value", value.clone());
+            }
+            ("Ljava/security/KeyPairGenerator;", "getInstance", [_]) => {
+                bail!(GuestException::Raised(
+                    "Ljava/security/NoSuchAlgorithmException;",
+                    "unsupported host call Ljava/security/KeyPairGenerator;.getInstance"
+                ))
             }
             ("Ljava/lang/Float;", "parseFloat", [S(text)]) => {
                 let f = text.trim().parse::<f32>().context("invalid float")?;
@@ -370,6 +404,10 @@ impl Vm<'_> {
                 if m.shorty.as_deref() == Some("JJJ") =>
             {
                 return Ok(N(*a.max(b)))
+            }
+            ("Ljava/lang/Double;", "compare", [N(a), _, N(b), _]) => {
+                let (a, b) = (f64::from_bits(*a as u64), f64::from_bits(*b as u64));
+                return Ok(N(a.total_cmp(&b) as i64));
             }
             ("Ljava/lang/Float;", "compare", [N(a), N(b)]) => {
                 return Ok(N(float_cmp(*a, *b) as i64))

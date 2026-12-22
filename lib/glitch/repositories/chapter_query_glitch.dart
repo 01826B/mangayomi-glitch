@@ -24,7 +24,7 @@ Stream<List<Chapter>> watchChaptersForMangaGlitch(Isar db, int id) =>
       id,
     ).watch(fireImmediately: true).map(orderChaptersGlitch);
 
-String? workLinkOfChapterGlitch(
+Chapter? chapterOfSourceGlitch(
   String? source,
   String? lang,
   String url, [
@@ -33,7 +33,4 @@ String? workLinkOfChapterGlitch(
     .filter()
     .urlEqualTo(url)
     .manga((m) => m.sourceEqualTo(source).langEqualTo(lang))
-    .findFirstSync()
-    ?.manga
-    .value
-    ?.link;
+    .findFirstSync();

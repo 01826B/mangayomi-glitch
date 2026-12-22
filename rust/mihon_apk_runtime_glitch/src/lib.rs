@@ -84,6 +84,26 @@ fn chapter_memos_stay_out_of_the_stored_chapter_list() {
     assert!(kept.is_empty());
 }
 
+#[test]
+fn a_listed_work_keeps_its_memo_apart_until_newer_ones_push_it_out() {
+    let mut kept = Default::default();
+    let memo = json!({"id": 1});
+    let mut rows: Vec<Value> = (0..300)
+        .map(|n| json!({"url": format!("/{n}"), "memo": memo}))
+        .chain([json!({"url": "/none", "memo": {}})])
+        .collect();
+    keep_memos(&mut kept, 7, false, Some(&mut rows));
+    assert!(rows.iter().all(|row| row.get("memo").is_none()));
+    assert_eq!(kept.len(), 256);
+    assert_eq!(
+        (&kept[0].1["url"], &kept[0].1["memo"]),
+        (&json!("/299"), &memo)
+    );
+    assert!(kept
+        .iter()
+        .all(|(_, item)| item["url"] != "/0" && item["url"] != "/none"));
+}
+
 pub struct Session {
     store: store::Store,
     dex: Program,
@@ -142,6 +162,7 @@ impl Session {
             utf16: None,
             graphics: None,
             pace: None,
+            refused: None,
             cache: Default::default(),
             pages: Default::default(),
             patterns: Default::default(),
@@ -157,6 +178,7 @@ impl Session {
             calls: 0,
             status: 0,
             listing_origin: None,
+            partial: false,
             dex: &dex,
             heap: vec![],
             statics: Default::default(),
@@ -338,6 +360,7 @@ impl Session {
             utf16: None,
             graphics: None,
             pace: None,
+            refused: None,
             cache: Default::default(),
             pages: Default::default(),
             patterns: Default::default(),
@@ -355,6 +378,18 @@ impl Session {
             pending: None,
             calls: 0,
             status: 0,
+            partial: matches!(
+                request["method"].as_str(),
+                Some(
+                    "getPopularManga"
+                        | "getLatestManga"
+                        | "getSearchManga"
+                        | "getPopularAnime"
+                        | "getLatestAnime"
+                        | "getSearchAnime"
+                        | "getVideoList"
+                )
+            ),
             listing_origin: if matches!(
                 request["method"].as_str(),
                 Some("getPopularManga" | "getLatestManga" | "getSearchManga")
@@ -380,16 +415,18 @@ impl Session {
         }
         let input = match request["method"].as_str() {
             Some("getDetailsAnime" | "getEpisodeList") => Some(("animeData", false)),
+            Some("getDetailsManga" | "getChapterList") => Some(("mangaData", false)),
             Some("getVideoList") => Some(("episodeData", true)),
             _ => None,
         };
         let cached = input.and_then(|(field, episode)| {
-            self.memos
-                .iter()
-                .find(|(k, item)| {
-                    *k == id && item["episode"] == episode && item["url"] == request[field]["url"]
-                })
-                .map(|(_, item)| item)
+            let at = self.memos.iter().position(|(k, item)| {
+                *k == id && item["episode"] == episode && item["url"] == request[field]["url"]
+            })?;
+            // The oldest go first, so a work in use stays.
+            let used = self.memos.remove(at)?;
+            self.memos.push_front(used);
+            self.memos.front().map(|(_, item)| item)
         });
         let chapter = request["chapterData"]["url"]
             .as_str()
@@ -400,6 +437,7 @@ impl Session {
         // Measuring and painting replay the same interceptor: neither may commit guest edits or leave a half-run request cached.
         if request["method"] == "renderPage"
             || request["method"] == "requestPace"
+            || request["method"] == "getImageFallback"
             || (request["method"] == "changeTextPreference" && response["jobFailed"] == true)
         {
             ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
@@ -472,6 +510,21 @@ impl Session {
                 .any(|v| matches!(v,R(i) if *i>=vm.heap.len()))
         });
         ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+        // Keep private memo fields out of listing, playback and sync data.
+        if request["method"] == "changeTextPreference" {
+            self.memos.retain(|(k, _)| *k != id);
+        }
+        let episode = request["method"] == "getEpisodeList";
+        if episode {
+            keep_memos(&mut self.memos, id, true, response.as_array_mut());
+        } else {
+            for listing in [&mut response, &mut recovered] {
+                for key in ["animes", "mangas"] {
+                    let rows = listing.get_mut(key).and_then(Value::as_array_mut);
+                    keep_memos(&mut self.memos, id, false, rows);
+                }
+            }
+        }
         if let Some(entries) = response["mangas"]
             .as_array()
             .or_else(|| recovered["mangas"].as_array())
@@ -485,52 +538,57 @@ impl Session {
                 }
             }
         }
-        // Keep private memo fields out of listing, playback and sync data.
-        if request["method"] == "changeTextPreference" {
-            self.memos.retain(|(k, _)| *k != id);
-        }
-        let episode = request["method"] == "getEpisodeList";
-        let entries = if episode {
-            response.as_array_mut()
-        } else {
-            response.get_mut("animes").and_then(Value::as_array_mut)
-        };
-        if let Some(entries) = entries {
-            for entry in entries {
-                let Some(memo) = entry.as_object_mut().and_then(|v| v.remove("memo")) else {
-                    continue;
-                };
-                let url = &entry["url"];
-                if !url.is_string() {
-                    continue;
-                }
-                let item = json!({"episode":episode,"url":url,"memo":memo,"fetch_type":entry["fetch_type"]});
-                self.memos
-                    .retain(|(k, old)| *k != id || old["episode"] != episode || old["url"] != *url);
-                if item["memo"].is_object() && item.to_string().len() <= 4000 {
-                    if self.memos.len() == 256 {
-                        let oldest = self
-                            .memos
-                            .iter()
-                            .rposition(|(_, m)| m["episode"] == episode)
-                            .unwrap_or(255);
-                        self.memos.remove(oldest);
-                    }
-                    self.memos.push_front((id, item));
-                }
-            }
-        }
         if request["method"] == "getChapterList" {
             keep_chapter_memos(&mut self.chapters, id, &mut response);
         }
-        if let Some(detail) = response.as_object_mut() {
-            detail.remove("memo");
+        if let Some(memo) = response.as_object_mut().and_then(|v| v.remove("memo")) {
+            let url = &request["mangaData"]["url"];
+            if url.is_string() && memo.as_object().is_some_and(|fields| !fields.is_empty()) {
+                keep_memos(
+                    &mut self.memos,
+                    id,
+                    false,
+                    Some(&mut vec![json!({"url": url, "memo": memo})]),
+                );
+            }
         }
         if !retained && vm.prefs.is_empty() && request["method"] != "changeTextPreference" {
             self.heap = vm.heap;
         }
         self.store = vm.store;
         Ok(response)
+    }
+}
+fn keep_memos(
+    memos: &mut std::collections::VecDeque<(i64, Value)>,
+    id: i64,
+    episode: bool,
+    rows: Option<&mut Vec<Value>>,
+) {
+    for entry in rows.into_iter().flatten() {
+        let Some(memo) = entry.as_object_mut().and_then(|v| v.remove("memo")) else {
+            continue;
+        };
+        let url = &entry["url"];
+        if !url.is_string() {
+            continue;
+        }
+        let item =
+            json!({"episode":episode,"url":url,"memo":memo,"fetch_type":entry["fetch_type"]});
+        memos.retain(|(k, old)| *k != id || old["episode"] != episode || old["url"] != *url);
+        let told = |v: &Value| v.as_object().is_some_and(|fields| !fields.is_empty());
+        let useful = item["memo"].is_object()
+            && (episode || told(&item["memo"]) || !item["fetch_type"].is_null());
+        if useful && item.to_string().len() <= 4000 {
+            if memos.len() == 256 {
+                let oldest = memos
+                    .iter()
+                    .rposition(|(_, m)| m["episode"] == episode)
+                    .unwrap_or(255);
+                memos.remove(oldest);
+            }
+            memos.push_front((id, item));
+        }
     }
 }
 impl Vm<'_> {
@@ -590,23 +648,14 @@ impl Vm<'_> {
                 Ok(json!(image))
             }
             "requestPace" => self.request_pace(r, req),
+            "getImageFallback" => self.image_fallback(r, req),
             "getImageRequest" => {
                 let data = &req["pageData"];
                 let image = data["imageUrl"].as_str().context("missing image")?;
                 ensure!(image.len() <= 65536, "image size");
                 let page = self.image_page(data, S(image.into()))?;
                 let asked = self.call(r, "imageRequest", &[page])?;
-                let asked = self.get(&asked)?;
-                ensure!(!asked.fields.contains_key("post"), "image request method");
-                let url = asked.fields.get("url").context("image URL")?.text()?;
-                ensure!(url.len() <= 65536, "image size");
-                let mut headers = serde_json::Map::new();
-                if let Some(list @ R(_)) = asked.fields.get("headers") {
-                    for (name, value) in &self.get(list)?.fields {
-                        headers.insert(name.to_string(), json!(value.text()?));
-                    }
-                }
-                Ok(json!({"url":url,"headers":headers}))
+                self.asked_image(&asked)
             }
             "headersManga" | "headersAnime" => {
                 let ty = &self.get(r)?.class;
@@ -699,6 +748,13 @@ impl Vm<'_> {
                         ensure!(value.len() <= 16384, "input too long");
                         self.set(&input, key, S(value.into()))?
                     }
+                }
+                if let Some(value) = data["scanlator"].as_str() {
+                    ensure!(value.len() <= 16384, "input too long");
+                    self.set(&input, "scanlator", S(value.into()))?
+                }
+                if let Some(at) = data["date_upload"].as_i64() {
+                    self.set(&input, "date_upload", N(at))?
                 }
                 ensure!(data["url"].is_string(), "URL required");
                 if let Some(original) = cached {
@@ -818,6 +874,19 @@ impl Vm<'_> {
             _ => bail!("unsupported method {method}"),
         }
     }
+    fn asked_image(&self, asked: &V) -> Result<Value> {
+        let asked = self.get(asked)?;
+        ensure!(!asked.fields.contains_key("post"), "image request method");
+        let url = asked.fields.get("url").context("image URL")?.text()?;
+        ensure!(url.len() <= 65536, "image size");
+        let mut headers = serde_json::Map::new();
+        if let Some(list @ R(_)) = asked.fields.get("headers") {
+            for (name, value) in &self.get(list)?.fields {
+                headers.insert(name.to_string(), json!(value.text()?));
+            }
+        }
+        Ok(json!({"url":url,"headers":headers}))
+    }
     fn image_page(&mut self, data: &Value, image: V) -> Result<V> {
         let path = data["url"].as_str().unwrap_or_default();
         ensure!(path.len() <= 16384, "invalid page path");
@@ -861,7 +930,7 @@ impl Vm<'_> {
         };
         for (key, v) in &obj.fields {
             if &**key == "setMemo"
-                && matches!(&*obj.class, SANIME | EPISODE | CHAPTER)
+                && matches!(&*obj.class, MANGA | SANIME | EPISODE | CHAPTER)
                 && *v != N(0)
             {
                 let memo = self.serial.get(&v.index()?).context("missing memo")?;

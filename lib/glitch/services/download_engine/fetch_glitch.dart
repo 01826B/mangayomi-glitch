@@ -164,10 +164,12 @@ class DownloadFetchGlitch {
     Future<void> abort,
   ) async {
     await pace?.wait(Uri.parse(url));
-    if (cancelled()) throw const DownloadCancelledGlitch();
-    final request = AbortableRequest('GET', Uri.parse(url), abortTrigger: abort)
-      ..headers.addAll({...?headers});
-    return client.send(request).timeout(stall);
+    return SourcePaceGlitch.send(pace, Uri.parse(url), (url, own) {
+      if (cancelled()) throw const DownloadCancelledGlitch();
+      final request = AbortableRequest('GET', url, abortTrigger: abort)
+        ..headers.addAll({...?headers, ...?own});
+      return client.send(request).timeout(stall);
+    });
   }
 
   void _status(StreamedResponse response) {

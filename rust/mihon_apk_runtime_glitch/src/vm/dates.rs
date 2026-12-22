@@ -1,5 +1,7 @@
 use super::*;
 
+const MARK: &str = "Lkotlin/time/TimeSource$Monotonic$ValueTimeMark;";
+
 impl Vm<'_> {
     pub(super) fn dates(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
@@ -253,6 +255,37 @@ impl Vm<'_> {
                 return self.field(r, "ms", "invalid date").cloned()
             }
             ("Lkotlin/time/Duration$Companion;", "getZERO-UwyO8pc", [_]) => return Ok(N(0)),
+            // A mark is nanoseconds; a Duration holds them doubled, or milliseconds when odd.
+            ("Lkotlin/time/TimeSource$Monotonic;", "markNow-z9LOYto", [_]) => {
+                return Ok(N(self.clock()))
+            }
+            (MARK, "elapsedNow-UwyO8pc", [N(mark), _]) => {
+                return Ok(N((self.clock() - mark)
+                    .checked_mul(2)
+                    .context("time range")?))
+            }
+            (MARK, "elapsedNow-UwyO8pc" | "hasNotPassedNow" | "hasPassedNow", [r]) => {
+                let left = self.field(r, "value", "time mark")?.num()? - self.clock();
+                return Ok(N(match &*m.name {
+                    "elapsedNow-UwyO8pc" => (-left).checked_mul(2).context("time range")?,
+                    "hasNotPassedNow" => (left > 0) as i64,
+                    _ => (left <= 0) as i64,
+                }));
+            }
+            (MARK, "plus-LRDsOJo", [N(mark), _, N(duration), _]) => {
+                let nanos = if duration & 1 == 0 {
+                    duration / 2
+                } else {
+                    (duration >> 1).saturating_mul(1_000_000)
+                };
+                return Ok(N(mark.saturating_add(nanos)));
+            }
+            (MARK, "minus-6eNON_k", [N(a), _, N(b), _]) => {
+                return Ok(N((a - b).checked_mul(2).context("time range")?))
+            }
+            (MARK, "compareTo-6eNON_k", [N(a), _, N(b), _]) => return Ok(N(a.cmp(b) as i64)),
+            (MARK, "box-impl", [N(mark), _]) => return self.object(class, "value", N(*mark)),
+            (MARK, "unbox-impl", [r]) => return self.field(r, "value", "time mark").cloned(),
             ("Ljava/util/concurrent/TimeUnit;", "toMillis", [unit, N(n), _]) => {
                 let scale = match self.field(unit, "name", "unit")?.text()? {
                     "MILLISECONDS" => 1,
