@@ -300,6 +300,12 @@ static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Slot)>>> = LazyLock::new(
 static JOBS: LazyLock<Mutex<HashMap<u64, Arc<AtomicBool>>>> = LazyLock::new(Default::default);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+fn panicked(cause: &(dyn std::any::Any + Send)) -> String {
+    let text = cause.downcast_ref::<String>().map(String::as_str);
+    let text = text.or_else(|| cause.downcast_ref::<&str>().copied());
+    format!("interpreter failed: {}", text.unwrap_or("unknown panic"))
+}
+
 fn run(req: Value, apk: Option<&[u8]>, cancel: &AtomicBool) -> Result<Value> {
     let key = req["digest"].as_str().context("missing APK digest")?;
     ensure!(
@@ -367,7 +373,7 @@ fn run(req: Value, apk: Option<&[u8]>, cancel: &AtomicBool) -> Result<Value> {
                 Ok(result)
             })?
             .join()
-            .map_err(|_| anyhow::anyhow!("interpreter failed"))?
+            .map_err(|cause| anyhow::anyhow!(panicked(&*cause)))?
     })
 }
 
@@ -524,7 +530,7 @@ pub unsafe extern "C" fn glitch_mihon_request(
     let reply = match result {
         Ok(Ok(value)) => value,
         Ok(Err(e)) => json!({"error":format!("{e:#}")}),
-        Err(_) => json!({"error":"interpreter failed"}),
+        Err(cause) => json!({"error":panicked(&*cause)}),
     };
     CString::new(reply.to_string())
         .map(CString::into_raw)
@@ -1017,10 +1023,15 @@ impl PublicWeb<'_> {
             if !self.jellyfin {
                 check_destinations(&addresses)?;
             }
-            let builder = reqwest::Client::builder()
+            let mut builder = reqwest::Client::builder()
                 .no_proxy()
                 .https_only(!self.jellyfin)
                 .redirect(reqwest::redirect::Policy::none());
+            if cfg!(target_os = "android") {
+                let roots = crate::api::rhttp::client::webpki_tls_config();
+                builder =
+                    builder.use_preconfigured_tls(roots.map_err(|e| anyhow::anyhow!("{e:?}"))?);
+            }
             let client = if self.sni && !self.jellyfin {
                 let mut pins = reqwest::header::HeaderMap::new();
                 let list = addresses.iter().map(|a| a.ip().to_string());
@@ -1288,6 +1299,18 @@ mod tests {
         CACHE.lock().retain(|key, _| !key.starts_with("held "));
         assert!(waited, "{failure}");
         assert_eq!(failure, "APK digest mismatch");
+    }
+    #[test]
+    fn a_panic_keeps_its_reason() {
+        let reason = |f: fn()| panicked(&*std::panic::catch_unwind(f).unwrap_err());
+        assert_eq!(
+            reason(|| panic!("no verifier")),
+            "interpreter failed: no verifier"
+        );
+        assert_eq!(
+            reason(|| panic!("index {}", std::hint::black_box(3))),
+            "interpreter failed: index 3"
+        );
     }
     #[test]
     fn jellyfin_requires_bound_identity_and_exact_public_origin() {
