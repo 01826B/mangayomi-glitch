@@ -50,10 +50,9 @@ impl Vm<'_> {
             (HTTP | ANIME | PARSED | PARSED_ANIME, "headersBuilder", [_]) => {
                 return self.alloc("Lokhttp3/Headers$Builder;")
             }
+            (HTTP | ANIME | PARSED | PARSED_ANIME, "getVersionId", [_]) => return Ok(N(1)),
             (HTTP | ANIME | PARSED | PARSED_ANIME, "getId", [r]) => {
-                return self
-                    .field(r, "inheritedSourceId", "source ID unavailable")
-                    .cloned()
+                return Ok(N(self.source_id(r)?))
             }
             (ANIME | HTTP | PARSED | PARSED_ANIME, "setUrlWithoutDomain", [_, model, S(link)]) => {
                 let url = if let Ok(parsed) = url::Url::parse(link) {
@@ -74,5 +73,25 @@ impl Vm<'_> {
             _ => return self.common(m, args, depth),
         }
         Ok(N(0))
+    }
+
+    /// The ID Mihon derives from the name, language and version, worked out on the first read and kept.
+    pub(crate) fn source_id(&mut self, source: &V) -> Result<i64> {
+        use md5::{Digest, Md5};
+        if let Some(N(id)) = self.get(source)?.fields.get("inheritedSourceId") {
+            return Ok(*id);
+        }
+        let class = self.get(source)?.class.clone();
+        let name = self.call(source, "getName", &[])?;
+        let lang = self.call(source, "getLang", &[])?;
+        let version = if self.dex.find(&class, "getVersionId")?.is_some() {
+            self.call(source, "getVersionId", &[])?.num()?
+        } else {
+            1
+        };
+        let key = format!("{}/{}/{version}", name.text()?.to_lowercase(), lang.text()?);
+        let id = i64::from_be_bytes(Md5::digest(key.as_bytes())[..8].try_into()?) & i64::MAX;
+        self.set(source, "inheritedSourceId", N(id))?;
+        Ok(id)
     }
 }

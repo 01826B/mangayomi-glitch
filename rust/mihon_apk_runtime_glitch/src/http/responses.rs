@@ -129,10 +129,15 @@ impl Vm<'_> {
                 let bytes = bytes.collect::<Result<_>>()?;
                 self.collection("Lokio/ByteString;", bytes)?
             }
-            ("Lokio/ByteString;", "base64", [r]) => {
-                use base64::{engine::general_purpose::STANDARD, Engine};
+            ("Lokio/ByteString;", "base64" | "base64Url", [r]) => {
+                use base64::{engine::general_purpose::*, Engine};
                 let bytes = self.get(r)?.items.iter().map(|b| b.num().map(|n| n as u8));
-                let text = STANDARD.encode(bytes.collect::<Result<Vec<_>>>()?);
+                let bytes = bytes.collect::<Result<Vec<_>>>()?;
+                let text = if &*m.name == "base64" {
+                    STANDARD.encode(bytes)
+                } else {
+                    URL_SAFE.encode(bytes)
+                };
                 self.string(text)?
             }
             ("Lokio/ByteString;", "utf8", [r]) => {

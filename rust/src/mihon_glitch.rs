@@ -1139,25 +1139,43 @@ impl PublicWeb<'_> {
                 );
                 body.extend_from_slice(&bytes)
             }
+            let body = if self.drawing {
+                ensure!(
+                    body.starts_with(&[0xff, 0xd8, 0xff])
+                        || body.starts_with(b"\x89PNG\r\n\x1a\n")
+                        || (body.starts_with(b"RIFF") && body.get(8..12) == Some(b"WEBP")),
+                    "unsupported drawing image"
+                );
+                STANDARD.encode(body)
+            } else if self.media_only {
+                String::from_utf8_lossy(&body).into_owned()
+            } else {
+                text(body, headers.get("content-type").map(String::as_str))?
+            };
             return Ok(Response {
                 status,
                 headers,
-                body: if self.drawing {
-                    ensure!(
-                        body.starts_with(&[0xff, 0xd8, 0xff])
-                            || body.starts_with(b"\x89PNG\r\n\x1a\n")
-                            || (body.starts_with(b"RIFF") && body.get(8..12) == Some(b"WEBP")),
-                        "unsupported drawing image"
-                    );
-                    STANDARD.encode(body)
-                } else if self.media_only {
-                    String::from_utf8_lossy(&body).into_owned()
-                } else {
-                    String::from_utf8(body)?
-                },
+                body,
             });
         }
         anyhow::bail!("Mihon redirect limit")
+    }
+}
+
+fn text(body: Vec<u8>, mime: Option<&str>) -> Result<String> {
+    let named = mime
+        .into_iter()
+        .flat_map(|mime| mime.split(';').skip(1))
+        .filter_map(|part| part.split_once('='))
+        .find(|(key, _)| key.trim().eq_ignore_ascii_case("charset"))
+        .and_then(|(_, label)| {
+            encoding_rs::Encoding::for_label(label.trim().trim_matches('"').as_bytes())
+        });
+    match named {
+        Some(encoding) if encoding != encoding_rs::UTF_8 => {
+            Ok(encoding.decode_without_bom_handling(&body).0.into_owned())
+        }
+        _ => Ok(String::from_utf8(body)?),
     }
 }
 
@@ -1279,6 +1297,18 @@ mod tests {
             "preferences":[{"key":"host_url","editTextPreference":{"value":"https://a.invalid"}}],
             "jellyfinApproval":{"digest":digest,"sourceId":"fixture","localId":452,
                 "generation":"a".repeat(48),"address":"https://a.invalid","origin":"https://a.invalid"}})
+    }
+
+    #[test]
+    fn body_text_follows_the_declared_charset() {
+        let hangul = vec![0xc7, 0xd1, 0xb1, 0xdb];
+        assert_eq!(
+            text(hangul.clone(), Some("text/html; Charset=euc-kr")).unwrap(),
+            "한글"
+        );
+        assert!(text(hangul.clone(), Some("text/html")).is_err());
+        assert!(text(hangul, Some("text/html; charset=utf-8")).is_err());
+        assert_eq!(text("한글".into(), None).unwrap(), "한글");
     }
 
     #[test]

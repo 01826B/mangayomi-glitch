@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:mangayomi/glitch/eval/mihon/runtime_glitch.dart';
 import 'package:mangayomi/models/source.dart';
+import 'package:mangayomi/models/video.dart';
 import 'package:mangayomi/repositories/source_repository.dart';
 import 'package:mangayomi/services/http/hls_proxy.dart';
 
@@ -23,8 +24,8 @@ Map<String, String> playbackNetworkOptionsGlitch(File? roots) => {
   if (roots != null) 'tls-ca-file': roots.path,
 };
 
-void stopPlaybackPrefetchGlitch() =>
-    HlsProxyService.instance.stopPrefetchGlitch();
+void stopPlaybackPrefetchGlitch(Object owner) =>
+    HlsProxyService.instance.stopPrefetchGlitch(owner);
 
 Future<String> playbackUrlGlitch(
   String url,
@@ -32,6 +33,8 @@ Future<String> playbackUrlGlitch(
   required bool isLocal,
   Duration start = Duration.zero,
   bool mihon = false,
+  Object? owner,
+  List<Track>? audios,
 }) async {
   final uri = Uri.tryParse(url);
   if (mihon && !isLocal) {
@@ -45,6 +48,12 @@ Future<String> playbackUrlGlitch(
   }
   if (!isLocal && uri != null) {
     HlsProxyService.instance.setPlaybackStartGlitch(uri, start);
+    if (owner != null) {
+      HlsProxyService.instance.claimPlaybackGlitch([
+        url,
+        ...?audios?.map((track) => track.file),
+      ], owner);
+    }
   }
   if (isLocal ||
       uri == null ||
@@ -53,5 +62,13 @@ Future<String> playbackUrlGlitch(
       !RegExp(r'\.m3u8?$', caseSensitive: false).hasMatch(uri.path)) {
     return url;
   }
-  return HlsProxyService.instance.createUrl(url, headers ?? {}, start: start);
+  final proxied = await HlsProxyService.instance.createUrl(
+    url,
+    headers ?? {},
+    start: start,
+  );
+  if (owner != null) {
+    HlsProxyService.instance.claimPlaybackGlitch([proxied], owner);
+  }
+  return proxied;
 }

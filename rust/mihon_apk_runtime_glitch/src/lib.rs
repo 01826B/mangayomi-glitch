@@ -219,17 +219,7 @@ impl Session {
             let id = if dex.find(&class, "getId")?.is_none()
                 && (dex.derives(&class, ANIME) || dex.derives(&class, HTTP))
             {
-                use md5::{Digest, Md5};
-                let version = if dex.find(&class, "getVersionId")?.is_some() {
-                    vm.call(&r, "getVersionId", &[])?.num()?
-                } else {
-                    1
-                };
-                let key = format!("{}/{}/{version}", name.text()?.to_lowercase(), lang.text()?);
-                let id =
-                    i64::from_be_bytes(Md5::digest(key.as_bytes())[..8].try_into()?) & i64::MAX;
-                vm.set(&r, "inheritedSourceId", N(id))?;
-                id
+                vm.source_id(&r)?
             } else {
                 vm.call(&r, "getId", &[])?.num()?
             };

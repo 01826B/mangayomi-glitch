@@ -358,11 +358,25 @@ impl Vm<'_> {
             (
                 "Leu/kanade/tachiyomi/source/model/Page;",
                 "<init>",
-                [r, index, url, image, N(0)] | [r, index, url, image, N(0), N(8), N(0)],
-            ) => {
+                [r, index, url, image, N(0), defaults @ ..],
+            ) if matches!(defaults, [] | [N(_), N(0)]) => {
+                // Kotlin marks each argument left to its default: the URL is empty and the image unknown.
+                let left = defaults.first().map_or(Ok(0), V::num)?;
                 self.set(r, "index", index.clone())?;
-                self.set(r, "url", url.clone())?;
-                self.set(r, "imageUrl", image.clone())?;
+                self.set(
+                    r,
+                    "url",
+                    if left & 2 != 0 {
+                        S("".into())
+                    } else {
+                        url.clone()
+                    },
+                )?;
+                self.set(
+                    r,
+                    "imageUrl",
+                    if left & 4 != 0 { N(0) } else { image.clone() },
+                )?;
             }
             (EPISODE, "getDate_upload", [r]) => return self.nullable(r, "date_upload"),
             _ => return self.extension(m, args, depth),

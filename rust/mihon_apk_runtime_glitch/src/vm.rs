@@ -836,6 +836,10 @@ impl Vm<'_> {
                 return self.execute(unit, callee, args, depth + 1);
             }
             self.charge_walk(&m.name, args)?;
+            let owner = self.dex.outside(&m.class);
+            if owner != &*m.class && !m.name.starts_with('<') {
+                return self.host(&m.under(owner), args, depth);
+            }
             return self.host(m, args, depth);
         };
         let b = &unit.data;

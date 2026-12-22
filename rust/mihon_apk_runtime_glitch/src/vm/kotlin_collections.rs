@@ -19,7 +19,7 @@ impl Vm<'_> {
                 [r],
             ) => {
                 let list = self.alloc("Ljava/util/List;")?;
-                self.edit(&list)?.items = self.copy_items(r)?;
+                self.edit(&list)?.items = self.boxed_items(r)?;
                 return Ok(list);
             }
             ("Lkotlin/collections/CollectionsKt;", "shuffled", [r]) => {
@@ -69,7 +69,7 @@ impl Vm<'_> {
                 | "Lkotlin/collections/CollectionsKt;"
                 | "Lkotlin/collections/SetsKt;"
                 | "Lkotlin/sequences/SequencesKt;",
-                "toSet" | "mutableSetOf",
+                "toSet" | "mutableSetOf" | "hashSetOf" | "linkedSetOf",
                 [r],
             ) => {
                 let set = self.alloc("Ljava/util/LinkedHashSet;")?;
@@ -86,6 +86,15 @@ impl Vm<'_> {
                 let list = self.alloc("Ljava/util/List;")?;
                 for (x, y) in self.copy_items(a)?.into_iter().zip(self.copy_items(b)?) {
                     let pair = self.pair(x, y)?;
+                    self.edit(&list)?.items.push(pair);
+                }
+                return Ok(list);
+            }
+            ("Lkotlin/collections/CollectionsKt;", "zipWithNext", [r]) => {
+                let items = self.copy_items(r)?;
+                let list = self.alloc("Ljava/util/List;")?;
+                for step in items.windows(2) {
+                    let pair = self.pair(step[0].clone(), step[1].clone())?;
                     self.edit(&list)?.items.push(pair);
                 }
                 return Ok(list);
@@ -244,7 +253,9 @@ impl Vm<'_> {
                     .context("element index")
             }
             (
-                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/sequences/SequencesKt;",
+                "Lkotlin/collections/CollectionsKt;"
+                | "Lkotlin/collections/ArraysKt;"
+                | "Lkotlin/sequences/SequencesKt;",
                 "filterNotNull",
                 [list],
             ) => {
@@ -397,13 +408,15 @@ impl Vm<'_> {
                 return Ok(list);
             }
             (
-                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/sequences/SequencesKt;",
+                "Lkotlin/collections/CollectionsKt;"
+                | "Lkotlin/collections/ArraysKt;"
+                | "Lkotlin/sequences/SequencesKt;",
                 "drop" | "take",
                 [r, N(n)],
             ) => {
                 let offset = usize::try_from(*n)?;
                 let list = self.alloc("Ljava/util/List;")?;
-                let mut items = self.copy_items(r)?;
+                let mut items = self.boxed_items(r)?;
                 if &*m.name == "take" {
                     items.truncate(offset)
                 } else {
@@ -412,8 +425,12 @@ impl Vm<'_> {
                 self.edit(&list)?.items = items;
                 return Ok(list);
             }
-            ("Lkotlin/collections/CollectionsKt;", "takeLast", [r, N(n)]) => {
-                let mut items = self.copy_items(r)?;
+            (
+                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
+                "takeLast",
+                [r, N(n)],
+            ) => {
+                let mut items = self.boxed_items(r)?;
                 items.drain(..items.len().saturating_sub(usize::try_from(*n)?));
                 return self.collection("Ljava/util/List;", items);
             }
@@ -732,14 +749,33 @@ impl Vm<'_> {
                 }
                 return Ok(out);
             }
-            ("Lkotlin/collections/CollectionsKt;", "dropLast", [r, N(n)]) => {
-                let mut items = self.copy_items(r)?;
+            (
+                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
+                "dropLast",
+                [r, N(n)],
+            ) => {
+                let mut items = self.boxed_items(r)?;
                 items.truncate(items.len().saturating_sub(usize::try_from(*n)?));
                 return self.collection("Ljava/util/List;", items);
             }
             _ => return self.collections(m, args, depth),
         }
         Ok(N(0))
+    }
+
+    /// The items of a collection as a list holds them: a primitive array's numbers become their boxes.
+    fn boxed_items(&mut self, r: &V) -> Result<Vec<V>> {
+        let class = match &*self.get(r)?.class {
+            "[B" => "Ljava/lang/Byte;",
+            "[S" => "Ljava/lang/Short;",
+            "[I" => "Ljava/lang/Integer;",
+            "[J" => "Ljava/lang/Long;",
+            "[C" => "Ljava/lang/Character;",
+            _ => return self.copy_items(r),
+        };
+        let items = self.copy_items(r)?;
+        let boxes = items.into_iter().map(|v| self.object(class, "value", v));
+        boxes.collect()
     }
 
     /// Asks a generated sequence for one more item; every other collection is whole.

@@ -3108,3 +3108,299 @@ fn a_refused_picture_shows_the_next_address_asked() -> Result<()> {
     assert_eq!(vm.refused.map(|(_, asked)| asked.len()), Some(3));
     Ok(())
 }
+
+#[test]
+fn a_package_class_inherits_the_calls_of_the_first_class_outside_it() -> Result<()> {
+    const MID: &str = "Lguest/Mid;";
+    let program = Program::inheriting(&[(MID, HTTP), ("Lguest/Leaf;", MID), ("Lguest/Own;", MID)]);
+    let program: &'static Program = Box::leak(Box::new(program));
+    assert_eq!(program.outside("Lguest/Leaf;"), HTTP);
+    assert_eq!(program.outside("Ljava/util/List;"), "Ljava/util/List;");
+    let mut vm = fixture(program, Box::leak(Box::new(AtomicBool::new(false))));
+    let unit = &program.units[0];
+    let source = vm.alloc("Lguest/Leaf;")?;
+    let ask = |vm: &mut Vm, class: &str, name: &str| {
+        vm.execute(
+            unit,
+            &Member::host(class, name),
+            std::slice::from_ref(&source),
+            0,
+        )
+    };
+    for class in [MID, "Lguest/Leaf;", HTTP] {
+        assert_eq!(ask(&mut vm, class, "getVersionId")?, N(1));
+        let network = ask(&mut vm, class, "getNetwork")?;
+        let network = vm.get(&network)?.class.clone();
+        assert_eq!(&*network, "Leu/kanade/tachiyomi/network/NetworkHelper;");
+        let builder = ask(&mut vm, class, "headersBuilder")?;
+        assert_eq!(&*vm.get(&builder)?.class, "Lokhttp3/Headers$Builder;");
+        let headers = ask(&mut vm, class, "getHeaders")?;
+        assert_eq!(&*vm.get(&headers)?.class, "Lokhttp3/Headers;");
+        let client = ask(&mut vm, class, "getClient")?;
+        assert_eq!(&*vm.get(&client)?.class, "Lokhttp3/OkHttpClient;");
+    }
+    let missing = ask(&mut vm, MID, "noSuchCall").unwrap_err().to_string();
+    assert!(missing.contains("HttpSource;.noSuchCall"), "{missing}");
+    vm.set(&source, "inheritedSourceId", N(42))?;
+    assert_eq!(ask(&mut vm, MID, "getId")?, N(42));
+    Ok(())
+}
+
+#[test]
+fn a_primitive_array_is_taken_as_a_list_of_boxes() -> Result<()> {
+    const ARRAYS: &str = "Lkotlin/collections/ArraysKt;";
+    let mut vm = blank();
+    vm.bytes = 65536;
+    let bytes = vm.collection("[B", vec![N(1), N(-2), N(3), N(4)])?;
+    let unboxed = |vm: &mut Vm, list: &V| {
+        let items = vm.copy_items(list)?;
+        let each = items.iter().map(|v| {
+            assert!(vm.dex.derives(&vm.get(v)?.class, "Ljava/lang/Number;"));
+            invoke(
+                vm,
+                "Ljava/lang/Number;",
+                "byteValue",
+                std::slice::from_ref(v),
+            )?
+            .num()
+        });
+        each.collect::<Result<Vec<_>>>()
+    };
+    for (name, n, expected) in [
+        ("take", 2, vec![1, -2]),
+        ("drop", 1, vec![-2, 3, 4]),
+        ("takeLast", 1, vec![4]),
+        ("dropLast", 3, vec![1]),
+        ("take", 9, vec![1, -2, 3, 4]),
+    ] {
+        let list = invoke(&mut vm, ARRAYS, name, &[bytes.clone(), N(n)])?;
+        assert_eq!(unboxed(&mut vm, &list)?, expected, "{name}");
+    }
+    let texts = vm.collection(
+        "[Ljava/lang/String;",
+        vec![S("a".into()), N(0), S("b".into())],
+    )?;
+    let kept = invoke(&mut vm, ARRAYS, "filterNotNull", &[texts.clone()])?;
+    assert_eq!(vm.copy_items(&kept)?, [S("a".into()), S("b".into())]);
+    let taken = invoke(&mut vm, ARRAYS, "take", &[texts, N(1)])?;
+    assert_eq!(vm.copy_items(&taken)?, [S("a".into())]);
+    Ok(())
+}
+
+#[test]
+fn calls_of_packages_built_without_shrinking() -> Result<()> {
+    let mut vm = blank();
+    vm.bytes = 65536;
+    vm.steps = 100000;
+    for (class, base) in [
+        (
+            "Luy/kohesive/injekt/api/InjektScope;",
+            "Luy/kohesive/injekt/api/InjektFactory;",
+        ),
+        ("Lkotlin/ranges/IntRange;", "Ljava/lang/Iterable;"),
+        ("Lkotlin/collections/ArrayDeque;", "Ljava/util/Collection;"),
+        ("Ljava/lang/Long;", "Ljava/lang/Comparable;"),
+        ("Ljava/text/Collator;", "Ljava/util/Comparator;"),
+        ("Ljavax/crypto/spec/SecretKeySpec;", "Ljava/security/Key;"),
+        (
+            "Lkotlinx/serialization/json/Json;",
+            "Lkotlinx/serialization/StringFormat;",
+        ),
+        (
+            "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;",
+            "Lkotlinx/serialization/descriptors/SerialDescriptor;",
+        ),
+    ] {
+        assert!(vm.dex.derives(class, base), "{class}");
+    }
+    let items = vm.collection(
+        "[Ljava/lang/String;",
+        vec![S("a".into()), S("b".into()), S("a".into())],
+    )?;
+    let set = invoke(
+        &mut vm,
+        "Lkotlin/collections/SetsKt;",
+        "hashSetOf",
+        &[items.clone()],
+    )?;
+    assert_eq!(vm.get(&set)?.items.len(), 2);
+    assert!(vm.dex.derives(&vm.get(&set)?.class, "Ljava/util/HashSet;"));
+    let list = invoke(&mut vm, "Lkotlin/collections/ArraysKt;", "toList", &[items])?;
+    let steps = invoke(
+        &mut vm,
+        "Lkotlin/collections/CollectionsKt;",
+        "zipWithNext",
+        &[list.clone()],
+    )?;
+    assert_eq!(vm.get(&steps)?.items.len(), 2);
+    let stream = invoke(&mut vm, "Ljava/util/List;", "parallelStream", &[list])?;
+    let collector = invoke(&mut vm, "Ljava/util/stream/Collectors;", "toList", &[])?;
+    let back = invoke(
+        &mut vm,
+        "Ljava/util/stream/Stream;",
+        "collect",
+        &[stream, collector],
+    )?;
+    assert_eq!(vm.get(&back)?.items.len(), 3);
+    let elements = vm.collection("Lorg/jsoup/select/Elements;", vec![S("a".into())])?;
+    assert_eq!(
+        invoke(&mut vm, "Lorg/jsoup/select/Elements;", "size", &[elements])?,
+        N(1)
+    );
+    let deque = vm.alloc("Lkotlin/collections/ArrayDeque;")?;
+    invoke(
+        &mut vm,
+        "Lkotlin/collections/ArrayDeque;",
+        "add",
+        &[deque.clone(), N(7)],
+    )?;
+    assert_eq!(vm.get(&deque)?.items, [N(7)]);
+    let re = vm.alloc("Lkotlin/text/Regex;")?;
+    let pattern = S(r"[^\p{InHangul_Syllables}0-9a-z ]".into());
+    invoke(
+        &mut vm,
+        "Lkotlin/text/Regex;",
+        "<init>",
+        &[re.clone(), pattern],
+    )?;
+    let given = [re, S("가a-B 힣!".into()), S("".into())];
+    let kept = invoke(&mut vm, "Lkotlin/text/Regex;", "replace", &given)?;
+    assert_eq!(kept.text()?, "가a 힣");
+    let random = invoke(&mut vm, "Ljava/lang/Math;", "random", &[])?.num()?;
+    assert!((0.0..1.0).contains(&f64::from_bits(random as u64)));
+
+    let page = vm.alloc("Leu/kanade/tachiyomi/source/model/Page;")?;
+    let given = [page.clone(), N(3), S("u".into()), N(0), N(0), N(12), N(0)];
+    invoke(
+        &mut vm,
+        "Leu/kanade/tachiyomi/source/model/Page;",
+        "<init>",
+        &given,
+    )?;
+    assert_eq!(vm.get(&page)?.fields["url"], S("u".into()));
+    assert_eq!(vm.get(&page)?.fields["imageUrl"], N(0));
+    let given = [page.clone(), N(3), N(0), S("i".into()), N(0), N(10), N(0)];
+    invoke(
+        &mut vm,
+        "Leu/kanade/tachiyomi/source/model/Page;",
+        "<init>",
+        &given,
+    )?;
+    assert_eq!(vm.get(&page)?.fields["url"], S("".into()));
+    assert_eq!(vm.get(&page)?.fields["imageUrl"], S("i".into()));
+
+    const BUILDER: &str = "Lokhttp3/Cookie$Builder;";
+    let builder = vm.alloc(BUILDER)?;
+    invoke(&mut vm, BUILDER, "<init>", &[builder.clone()])?;
+    invoke(&mut vm, BUILDER, "name", &[builder.clone(), S("k".into())])?;
+    invoke(&mut vm, BUILDER, "value", &[builder.clone(), S("v".into())])?;
+    invoke(
+        &mut vm,
+        BUILDER,
+        "hostOnlyDomain",
+        &[builder.clone(), S("a.test".into())],
+    )?;
+    invoke(&mut vm, BUILDER, "secure", &[builder.clone()])?;
+    invoke(
+        &mut vm,
+        BUILDER,
+        "expiresAt",
+        &[builder.clone(), N(1), N(0)],
+    )?;
+    let cookie = invoke(&mut vm, BUILDER, "build", &[builder])?;
+    assert_eq!(
+        invoke(&mut vm, "Lokhttp3/Cookie;", "name", &[cookie.clone()])?,
+        S("k".into())
+    );
+    assert_eq!(
+        invoke(&mut vm, "Lokhttp3/Cookie;", "value", &[cookie])?,
+        S("v".into())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_calendar_reads_the_wall_clock_of_its_zone() -> Result<()> {
+    let mut vm = blank();
+    assert_eq!(crate::time::zone_shift("Asia/Seoul", 0)?, 9 * 3_600_000);
+    assert!(crate::time::zone_shift("Nowhere/Else", 0).is_err());
+    let zone = invoke(
+        &mut vm,
+        "Ljava/util/TimeZone;",
+        "getTimeZone",
+        &[S("Asia/Seoul".into())],
+    )?;
+    let seoul = invoke(&mut vm, "Ljava/util/Calendar;", "getInstance", &[zone])?;
+    let utc = invoke(&mut vm, "Ljava/util/Calendar;", "getInstance", &[])?;
+    // 1970-01-01 20:30 UTC is 05:30 the next day in Seoul.
+    for calendar in [&seoul, &utc] {
+        vm.set(calendar, "ms", N(20 * 3_600_000 + 30 * 60_000))?;
+    }
+    let mut read = |calendar: &V, field| {
+        invoke(
+            &mut vm,
+            "Ljava/util/Calendar;",
+            "get",
+            &[calendar.clone(), N(field)],
+        )
+    };
+    assert_eq!((read(&utc, 11)?, read(&utc, 5)?), (N(20), N(1)));
+    assert_eq!(
+        (read(&seoul, 11)?, read(&seoul, 5)?, read(&seoul, 7)?),
+        (N(5), N(2), N(6))
+    );
+    Ok(())
+}
+
+#[test]
+fn hmac_sha256_and_url_safe_base64() -> Result<()> {
+    let mut vm = blank();
+    vm.bytes = 65536;
+    let bytes = |vm: &mut Vm, text: &[u8]| {
+        vm.collection("[B", text.iter().map(|b| N(*b as i8 as i64)).collect())
+    };
+    let key = bytes(&mut vm, b"Jefe")?;
+    let spec = vm.alloc("Ljavax/crypto/spec/SecretKeySpec;")?;
+    let given = [spec.clone(), key, S("HmacSHA256".into())];
+    invoke(
+        &mut vm,
+        "Ljavax/crypto/spec/SecretKeySpec;",
+        "<init>",
+        &given,
+    )?;
+    let mac = invoke(
+        &mut vm,
+        "Ljavax/crypto/Mac;",
+        "getInstance",
+        &[S("HmacSHA256".into())],
+    )?;
+    invoke(&mut vm, "Ljavax/crypto/Mac;", "init", &[mac.clone(), spec])?;
+    let data = bytes(&mut vm, b"what do ya want for nothing?")?;
+    let sum = invoke(&mut vm, "Ljavax/crypto/Mac;", "doFinal", &[mac, data])?;
+    let hex: String = vm
+        .copy_items(&sum)?
+        .iter()
+        .map(|b| format!("{:02x}", b.num().unwrap() as u8))
+        .collect();
+    assert_eq!(
+        hex,
+        "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+    );
+    assert!(invoke(
+        &mut vm,
+        "Ljavax/crypto/Mac;",
+        "getInstance",
+        &[S("HmacMD5".into())]
+    )
+    .is_err());
+    let raw = vm.collection("Lokio/ByteString;", vec![N(0xfb), N(0xff), N(0xfe)])?;
+    assert_eq!(
+        invoke(&mut vm, "Lokio/ByteString;", "base64Url", &[raw.clone()])?.text()?,
+        "-__-"
+    );
+    assert_eq!(
+        invoke(&mut vm, "Lokio/ByteString;", "base64", &[raw])?.text()?,
+        "+//+"
+    );
+    Ok(())
+}

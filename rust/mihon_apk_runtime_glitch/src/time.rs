@@ -150,6 +150,14 @@ fn unit_millis(name: &str) -> Result<i64> {
     })
 }
 
+/// How far a zone's wall clock runs ahead of UTC at an instant.
+pub(crate) fn zone_shift(zone: &str, ms: i64) -> Result<i64> {
+    let tz = zone.parse::<Tz>().ok().context("unknown time zone")?;
+    let at = DateTime::from_timestamp_millis(ms).context("date range")?;
+    let wall = at.with_timezone(&tz).naive_local();
+    Ok(wall.and_utc().timestamp_millis() - ms)
+}
+
 impl Vm<'_> {
     fn zoned(&mut self, instant: i64, zone: &V) -> Result<V> {
         let tz = self.field(zone, "name", "time zone")?.text()?;

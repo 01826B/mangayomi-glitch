@@ -16,6 +16,10 @@ impl Vm<'_> {
         let items = match (method, args) {
             ("just", items) if (1..=10).contains(&items.len()) => items.to_vec(),
             ("empty", []) => vec![],
+            ("fromCallable", [f]) => {
+                let (unit, callback) = self.method(f, "call", "missing Rx callback")?;
+                vec![self.execute(unit, callback, std::slice::from_ref(f), depth + 1)?]
+            }
             ("from", [r]) => self.copy_items(r)?,
             ("toBlocking", [r]) => return Ok(r.clone()),
             ("single", [r]) => return self.rx_single(r),

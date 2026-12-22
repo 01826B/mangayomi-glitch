@@ -7,9 +7,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Writes the one Unicode block packages name as the range it stands for.
+/// Writes the Unicode blocks packages name as the ranges they stand for.
 fn plain_blocks(pattern: &str) -> String {
-    pattern.replace(r"\p{InCombiningDiacriticalMarks}", r"[\u0300-\u036f]")
+    pattern
+        .replace(r"\p{InCombiningDiacriticalMarks}", r"[\u0300-\u036f]")
+        .replace(r"\p{InHangul_Syllables}", r"[\uac00-\ud7a3]")
 }
 
 /// The busiest of 314 packages spends 21 ms of this, and a pattern that backtracks without end all of it.

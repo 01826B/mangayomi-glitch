@@ -21,6 +21,16 @@ impl Member {
             shorty: None,
         }
     }
+    /// The same call as a class it is inherited from answers it.
+    pub(crate) fn under(&self, class: &str) -> Self {
+        Self {
+            class: class.into(),
+            name: self.name.clone(),
+            key: self.key.clone(),
+            code: None,
+            shorty: self.shorty.clone(),
+        }
+    }
 }
 pub struct Dex {
     pub data: Vec<u8>,
@@ -443,6 +453,11 @@ impl Program {
             {
                 return true;
             }
+            if class == "Luy/kohesive/injekt/api/InjektScope;"
+                && base == "Luy/kohesive/injekt/api/InjektFactory;"
+            {
+                return true;
+            }
             if base == "Lkotlin/coroutines/Continuation;"
                 && matches!(
                     class,
@@ -454,7 +469,11 @@ impl Program {
             }
             if matches!(
                 class,
-                "Ljava/util/ArrayList;" | "Ljava/util/List;" | "Lkotlin/ranges/IntProgression;"
+                "Ljava/util/ArrayList;"
+                    | "Ljava/util/List;"
+                    | "Lkotlin/collections/ArrayDeque;"
+                    | "Lkotlin/ranges/IntProgression;"
+                    | "Lkotlin/ranges/IntRange;"
             ) && matches!(base, "Ljava/lang/Iterable;" | "Ljava/util/Collection;")
             {
                 return true;
@@ -527,7 +546,9 @@ impl Program {
             {
                 return true;
             }
-            if class == "Ljava/util/PropertyResourceBundle;" && base == "Ljava/util/ResourceBundle;"
+            if class == "Ljava/text/Collator;" && base == "Ljava/util/Comparator;"
+                || class == "Ljava/util/PropertyResourceBundle;"
+                    && base == "Ljava/util/ResourceBundle;"
                 || class == "Ljava/io/InputStreamReader;" && base == "Ljava/io/Reader;"
             {
                 return true;
@@ -539,6 +560,19 @@ impl Program {
                     | "Lkotlinx/serialization/json/JsonPrimitive;"
             ) && base == "Lkotlinx/serialization/json/JsonElement;"
             {
+                return true;
+            }
+            if class == "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;"
+                && base == "Lkotlinx/serialization/descriptors/SerialDescriptor;"
+            {
+                return true;
+            }
+            if class == "Lkotlinx/serialization/json/Json;"
+                && base == "Lkotlinx/serialization/StringFormat;"
+            {
+                return true;
+            }
+            if class == "Ljavax/crypto/spec/SecretKeySpec;" && base == "Ljava/security/Key;" {
                 return true;
             }
             if class == "Lokhttp3/FormBody;" && base == "Lokhttp3/RequestBody;" {
@@ -589,11 +623,16 @@ impl Program {
                 || class == base
                 || matches!(
                     class,
-                    "Ljava/lang/Integer;"
+                    "Ljava/lang/Byte;"
+                        | "Ljava/lang/Short;"
+                        | "Ljava/lang/Integer;"
                         | "Ljava/lang/Long;"
                         | "Ljava/lang/Float;"
                         | "Ljava/lang/Double;"
-                ) && matches!(base, "Ljava/lang/Number;" | "Ljava/io/Serializable;")
+                ) && matches!(
+                    base,
+                    "Ljava/lang/Number;" | "Ljava/io/Serializable;" | "Ljava/lang/Comparable;"
+                )
                 || class == "Ljava/lang/String;"
                     && matches!(
                         base,
@@ -648,6 +687,42 @@ impl Program {
         let info = self.classes.get(class)?;
         let known = self.units[info.unit].default_statics.get(class)?;
         Some(known)
+    }
+    /// The nearest class outside the package: it answers what the package's own classes inherit.
+    pub fn outside<'a>(&'a self, mut class: &'a str) -> &'a str {
+        for _ in 0..32 {
+            match self.classes.get(class) {
+                Some(info) => class = &info.parent,
+                None => break,
+            }
+        }
+        class
+    }
+    /// A package of empty classes, each with the parent it is given.
+    #[cfg(test)]
+    pub(crate) fn inheriting(pairs: &[(&str, &str)]) -> Self {
+        let empty = Dex {
+            data: vec![],
+            strings: vec![],
+            types: vec![],
+            fields: vec![],
+            default_statics: Default::default(),
+            public_fields: Default::default(),
+            methods: vec![],
+            bridges: Default::default(),
+            bodies: Default::default(),
+        };
+        let mut program = Self::default();
+        program.units.push(empty);
+        for (class, parent) in pairs {
+            let info = Class {
+                unit: 0,
+                parent: (*parent).into(),
+                interfaces: vec![],
+            };
+            program.classes.insert((*class).into(), info);
+        }
+        program
     }
     pub fn contains(&self, class: &str) -> bool {
         self.classes.contains_key(class)

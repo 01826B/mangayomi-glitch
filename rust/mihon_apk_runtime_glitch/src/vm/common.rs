@@ -146,6 +146,9 @@ impl Vm<'_> {
                 return self.string(text);
             }
             ("Ljava/lang/Object;" | "Ljava/lang/StringBuilder;", "<init>", [_]) => (),
+            ("Lorg/jsoup/select/Elements;", _, _) => {
+                return self.collections(&m.under("Ljava/util/ArrayList;"), args, depth)
+            }
             _ => bail!("unsupported host call {class}.{}", m.name),
         }
         Ok(N(0))

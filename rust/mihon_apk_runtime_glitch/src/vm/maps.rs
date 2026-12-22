@@ -315,12 +315,13 @@ impl Vm<'_> {
 
     fn insert(&mut self, map: &V, key: &V, value: &V) -> Result<()> {
         let at = self.slot(map, key)?;
+        let room = 2 * self.room(4096);
         let items = &mut self.edit(map)?.items;
         if let Some(i) = at {
             items[i] = value.clone();
             return Ok(());
         }
-        ensure!(items.len() < 8192, "map limit");
+        ensure!(items.len() < room, "map limit");
         items.extend_from_slice(&[key.clone(), value.clone()]);
         Ok(())
     }

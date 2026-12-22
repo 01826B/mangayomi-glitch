@@ -58,6 +58,25 @@ impl Vm<'_> {
             }
         }
         match (class, &*m.name, args) {
+            ("Ljava/util/List;" | "Ljava/util/Collection;", "stream" | "parallelStream", [r]) => {
+                let items = self.copy_items(r)?;
+                return self.collection("Ljava/util/stream/Stream;", items);
+            }
+            ("Ljava/util/stream/Stream;", "map", [r, f]) => {
+                let (unit, apply) = self.method(f, "apply", "missing stream function")?;
+                let mut out = vec![];
+                for v in self.copy_items(r)? {
+                    out.push(self.execute(unit, apply, &[f.clone(), v], depth + 1)?);
+                }
+                return self.collection("Ljava/util/stream/Stream;", out);
+            }
+            ("Ljava/util/stream/Collectors;", "toList", []) => {
+                return self.alloc("Ljava/util/stream/Collector;")
+            }
+            ("Ljava/util/stream/Stream;", "collect", [r, _]) => {
+                let items = self.copy_items(r)?;
+                return self.collection("Ljava/util/ArrayList;", items);
+            }
             ("Ljava/util/List;" | "Ljava/util/ArrayList;", "set", [r, N(index), item]) => {
                 let slot = self
                     .edit(r)?
@@ -439,9 +458,14 @@ impl Vm<'_> {
             ("Ljava/util/ArrayDeque;" | "Lkotlin/collections/ArrayDeque;", "size", [r]) => {
                 return Ok(N(self.get(r)?.items.len() as i64))
             }
-            ("Ljava/util/ArrayDeque;" | "Lkotlin/collections/ArrayDeque;", "addLast", [r, v]) => {
+            (
+                "Ljava/util/ArrayDeque;" | "Lkotlin/collections/ArrayDeque;",
+                "addLast" | "add",
+                [r, v],
+            ) => {
                 ensure!(self.get(r)?.items.len() < 256, "queue limit");
                 self.edit(r)?.items.push(v.clone());
+                return Ok(N(1));
             }
             ("Ljava/util/ArrayDeque;" | "Lkotlin/collections/ArrayDeque;", "removeFirst", [r]) => {
                 ensure!(!self.get(r)?.items.is_empty(), "empty queue");

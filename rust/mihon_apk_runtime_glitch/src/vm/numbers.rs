@@ -146,8 +146,8 @@ impl Vm<'_> {
                 self.set(&boxed, "value", N(*n))?;
                 return Ok(boxed);
             }
-            ("Ljava/lang/Byte;", "byteValue", [r]) => {
-                return self.field(r, "value", "unbox").cloned()
+            ("Ljava/lang/Number;" | "Ljava/lang/Byte;", "byteValue", [r]) => {
+                return Ok(N(self.field(r, "value", "unbox")?.num()? as i8 as i64))
             }
             ("Ljava/lang/Long;", "parseLong", [S(s)]) => {
                 return Ok(N(s
@@ -372,6 +372,10 @@ impl Vm<'_> {
                     _ => v.floor(),
                 }
                 .to_bits() as i64));
+            }
+            ("Ljava/lang/Math;", "random", []) => {
+                let n = getrandom::u32().map_err(|_| anyhow::anyhow!("random unavailable"))?;
+                return Ok(N((f64::from(n) / 4294967296.0).to_bits() as i64));
             }
             ("Ljava/lang/Math;", "pow", [N(base), _, N(power), _]) => {
                 let v = f64::from_bits(*base as u64).powf(f64::from_bits(*power as u64));

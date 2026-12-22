@@ -852,7 +852,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       prefs.videoTrack!.id,
       prefs.headers,
       isLocal: widget.isLocal,
-      mihon: _mihonRootsGlitch != null, // GLITCH
+      mihon: _mihonRootsGlitch != null, owner: _player, audios: _firstVid.audios, // GLITCH
       start: start,
     );
     if (!mounted || _routeExitInProgress) return;
@@ -923,7 +923,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   @override
   void dispose() {
     _upNextPrefetchGlitch.close(); // GLITCH
-    stopPlaybackPrefetchGlitch(); // GLITCH
+    stopPlaybackPrefetchGlitch(_player); // GLITCH
     final displayCleanupGlitch = _displayGlitch.close(); // GLITCH
     _castControllerGlitch.stopOwner(_castOwnerGlitch); // GLITCH
     _videoEnhanceGlitch.close(); // GLITCH

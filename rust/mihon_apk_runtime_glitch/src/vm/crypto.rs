@@ -96,6 +96,24 @@ impl Aes {
     }
 }
 
+fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut block = [0u8; 64];
+    if key.len() > 64 {
+        block[..32].copy_from_slice(&Sha256::digest(key))
+    } else {
+        block[..key.len()].copy_from_slice(key)
+    }
+    let inner = Sha256::new()
+        .chain_update(block.map(|b| b ^ 0x36))
+        .chain_update(data)
+        .finalize();
+    let outer = Sha256::new()
+        .chain_update(block.map(|b| b ^ 0x5c))
+        .chain_update(inner);
+    outer.finalize().into()
+}
+
 impl Vm<'_> {
     fn byte_part(&self, array: &V, range: &[V]) -> Result<Vec<u8>> {
         let mut items = &self.get(array)?.items[..];
@@ -116,6 +134,19 @@ impl Vm<'_> {
             ("Ljavax/crypto/spec/SecretKeySpec;", "getEncoded", [r]) => {
                 let key = self.copy_items(r)?;
                 return self.collection("[B", key);
+            }
+            ("Ljavax/crypto/Mac;", "getInstance", [S(name)]) => {
+                ensure!(name.eq_ignore_ascii_case("HmacSHA256"), NO_ALGORITHM);
+                return self.alloc(class);
+            }
+            ("Ljavax/crypto/Mac;", "init", [r, key]) => {
+                self.edit(r)?.items = self.copy_items(key)?;
+            }
+            ("Ljavax/crypto/Mac;", "doFinal", [r, data]) => {
+                let key = self.byte_part(r, &[])?;
+                let sum = hmac_sha256(&key, &self.byte_part(data, &[])?);
+                let sum = sum.into_iter().map(|b| N(b as i8 as i64)).collect();
+                return self.collection("[B", sum);
             }
             ("Ljavax/crypto/spec/IvParameterSpec;", "<init>", [r, bytes, range @ ..]) => {
                 let bytes = self.byte_part(bytes, range)?;

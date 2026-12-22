@@ -470,6 +470,16 @@ impl Vm<'_> {
                     self.alloc("Lokhttp3/Headers;")?
                 }
             }
+            (
+                HTTP | PARSED,
+                "mangaDetailsRequest" | "chapterListRequest" | "pageListRequest",
+                [r, model],
+            )
+            | (
+                ANIME | PARSED_ANIME,
+                "animeDetailsRequest" | "episodeListRequest" | "videoListRequest",
+                [r, model],
+            ) => self.plain_request(r, model, false)?,
             (HTTP | PARSED, "imageRequest", [r, page]) => {
                 let url = self.field(page, "imageUrl", "missing image")?.clone();
                 let headers = self.http_builtin(HTTP, "getHeaders", std::slice::from_ref(r))?;
@@ -657,6 +667,20 @@ impl Vm<'_> {
 }
 
 impl Vm<'_> {
+    /// The request HttpSource makes when a source does not build its own: the base URL, the model's path and the source headers.
+    fn plain_request(&mut self, source: &V, model: &V, join: bool) -> Result<V> {
+        let base = self.call(source, "getBaseUrl", &[])?;
+        let path = self.field(model, "url", "missing path")?.text()?;
+        let url = if join {
+            Url::parse(base.text()?)?.join(path)?.to_string()
+        } else {
+            format!("{}{path}", base.text()?)
+        };
+        let headers = self.http_builtin(HTTP, "getHeaders", std::slice::from_ref(source))?;
+        let request = self.object("Lokhttp3/Request;", "url", S(url.into()))?;
+        self.set(&request, "headers", headers)?;
+        Ok(request)
+    }
     pub(crate) fn http_builtin(&mut self, class: &str, name: &str, args: &[V]) -> Result<V> {
         let member = Member::host(class, name);
         self.http(&member, args, 0)?.context("missing HTTP API")
@@ -708,23 +732,11 @@ impl Vm<'_> {
             let (_, params) = args.split_last().context("missing continuation")?;
             self.call(source, &builder, params)?
         } else {
-            let base = self.call(source, "getBaseUrl", &[])?;
-            let path = self
-                .field(
-                    args.first().context("missing model")?,
-                    "url",
-                    "missing path",
-                )?
-                .text()?;
-            let url = if stem == "imageUrl" {
-                Url::parse(base.text()?)?.join(path)?.to_string()
-            } else {
-                format!("{}{path}", base.text()?)
-            };
-            let headers = self.http_builtin(HTTP, "getHeaders", std::slice::from_ref(source))?;
-            let request = self.object("Lokhttp3/Request;", "url", S(url.into()))?;
-            self.set(&request, "headers", headers)?;
-            request
+            self.plain_request(
+                source,
+                args.first().context("missing model")?,
+                stem == "imageUrl",
+            )?
         };
         let client = if self.dex.find(&class, "getClient")?.is_some() {
             self.call(source, "getClient", &[])?

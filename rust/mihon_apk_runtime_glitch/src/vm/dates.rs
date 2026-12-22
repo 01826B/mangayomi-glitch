@@ -12,11 +12,17 @@ impl Vm<'_> {
                     .map_err(|_| anyhow::anyhow!("unsupported duration unit"))?;
                 return Ok(N(t.checked_mul(2 * scale).context("duration overflow")?));
             }
-            ("Ljava/util/Calendar;", "getInstance", []) => {
+            ("Ljava/util/Calendar;", "getInstance", [] | [R(_)]) => {
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)?
                     .as_millis() as i64;
-                return self.object(class, "ms", N(now));
+                let made = self.object(class, "ms", N(now))?;
+                // A locale given here picks no zone.
+                let zone = args.first().and_then(|zone| self.get(zone).ok());
+                if let Some(id @ S(_)) = zone.and_then(|zone| zone.fields.get("id")).cloned() {
+                    self.set(&made, "zone", id)?;
+                }
+                return Ok(made);
             }
             (
                 "Ljava/util/Calendar;",
@@ -24,8 +30,12 @@ impl Vm<'_> {
                 [r, rest @ ..],
             ) => {
                 let ms = self.field(r, "ms", "calendar")?.num()?;
+                let wall = match self.get(r)?.fields.get("zone") {
+                    Some(S(id)) => ms + crate::time::zone_shift(id, ms)?,
+                    _ => ms,
+                };
                 match (&*m.name, rest) {
-                    ("get", [N(field)]) => return Ok(N(calendar_get(ms, *field)?)),
+                    ("get", [N(field)]) => return Ok(N(calendar_get(wall, *field)?)),
                     ("getTimeInMillis", []) => return Ok(N(ms)),
                     ("getTime", []) => {
                         return self.object("Ljava/util/Date;", "ms", N(ms));
@@ -34,7 +44,7 @@ impl Vm<'_> {
                         self.set(r, "ms", N(calendar_add(ms, *field, *n)?))?
                     }
                     ("set", [N(field), N(n)]) => {
-                        let by = n - calendar_get(ms, *field)?;
+                        let by = n - calendar_get(wall, *field)?;
                         self.set(r, "ms", N(calendar_add(ms, *field, by)?))?
                     }
                     _ => bail!("unsupported host call {class}.{}", m.name),
@@ -167,9 +177,11 @@ impl Vm<'_> {
             ("Ljava/util/TimeZone;", "getTimeZone", [S(name)]) => {
                 return self.object(class, "id", S(name.clone()));
             }
-            ("Ljava/text/DateFormat;", "setTimeZone", [r, zone]) => {
-                self.set(r, "zone", zone.clone())?
-            }
+            (
+                "Ljava/text/DateFormat;" | "Ljava/text/SimpleDateFormat;",
+                "setTimeZone",
+                [r, zone],
+            ) => self.set(r, "zone", zone.clone())?,
             ("Ljava/text/DateFormat;" | "Ljava/text/SimpleDateFormat;", "format", [r, date]) => {
                 let pattern = self.field(r, "pattern", "date pattern")?.text()?;
                 let fmt = match pattern {

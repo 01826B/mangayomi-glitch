@@ -80,6 +80,20 @@ impl Vm<'_> {
                 }
                 N(0)
             }
+            ("Lokhttp3/Cookie$Builder;", "<init>", [_]) => N(0),
+            ("Lokhttp3/Cookie$Builder;", "name" | "value", [r, text @ S(_)]) => {
+                self.set(r, &m.name, text.clone())?;
+                r.clone()
+            }
+            // The host keeps a cookie for the URL it is saved under, so where and how long it applies is the host's to decide.
+            ("Lokhttp3/Cookie$Builder;", "domain" | "hostOnlyDomain" | "path", [r, S(_)])
+            | ("Lokhttp3/Cookie$Builder;", "secure" | "httpOnly", [r])
+            | ("Lokhttp3/Cookie$Builder;", "expiresAt", [r, N(_), _]) => r.clone(),
+            ("Lokhttp3/Cookie$Builder;", "build", [r]) => {
+                let cookie = self.alloc("Lokhttp3/Cookie;")?;
+                self.edit(&cookie)?.fields = self.get(r)?.fields.clone();
+                cookie
+            }
             ("Lokhttp3/Cookie;", "name" | "value", [r]) => self
                 .get(r)?
                 .fields

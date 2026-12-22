@@ -3021,6 +3021,7 @@ dependencies = [
  "cc",
  "chrono",
  "ego-tree",
+ "encoding_rs",
  "epub",
  "flutter_rust_bridge",
  "futures-sink",
