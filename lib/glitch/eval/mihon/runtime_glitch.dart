@@ -102,6 +102,10 @@ dynamic _invoke(int token, String payload, String apk, String? method) {
 
 final _digests = Expando<(String, String)>();
 
+Duration mihonCallLimitGlitch(Object? method) => Duration(
+  seconds: method == 'getChapterList' || method == 'getEpisodeList' ? 120 : 40,
+);
+
 Future<(dynamic, dynamic)> _execute(
   int token,
   String payload,
@@ -180,7 +184,7 @@ class MihonRuntimeGlitch {
         payload,
         apk,
         body['method'] as String?,
-      ).timeout(const Duration(seconds: 40));
+      ).timeout(mihonCallLimitGlitch(body['method']));
       if (cookies is List && cookies.isNotEmpty) {
         await settingsRepository.update(
           (s) => s.cookiesList = mergeMihonCookiesGlitch(
