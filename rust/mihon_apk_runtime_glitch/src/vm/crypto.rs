@@ -40,6 +40,11 @@ const BAD_BLOCK: GuestException = GuestException::Raised(
 const BAD_PADDING: GuestException =
     GuestException::Raised("Ljavax/crypto/BadPaddingException;", "bad padding");
 
+const BAD_TAG: GuestException = GuestException::Raised(
+    "Ljavax/crypto/AEADBadTagException;",
+    "mac check in GCM failed",
+);
+
 enum Aes {
     Short(aes::Aes128),
     Middle(aes::Aes192),
@@ -64,6 +69,79 @@ impl Aes {
             (Self::Long(k), true) => k.encrypt_block(block),
             (Self::Long(k), false) => k.decrypt_block(block),
         }
+    }
+    /// Galois/Counter mode of NIST SP 800-38D: the answer carries the tag
+    /// at its end, and a wrong tag is the platform's `AEADBadTagException`.
+    fn gcm(
+        &self,
+        encrypt: bool,
+        iv: &[u8],
+        aad: &[u8],
+        tag_len: usize,
+        mut data: Vec<u8>,
+    ) -> Result<Vec<u8>> {
+        ensure!((12..=16).contains(&tag_len) && !iv.is_empty(), BAD_IV);
+        let mut zero = [0u8; 16];
+        self.block(&mut zero, true);
+        let h = u128::from_be_bytes(zero);
+        let hash = |parts: &[&[u8]], lens: u128| {
+            let mut y = 0u128;
+            let mut fold = |x: u128| {
+                let (mut z, mut v) = (0u128, h);
+                for bit in (0..128).rev() {
+                    if (y ^ x) >> bit & 1 == 1 {
+                        z ^= v;
+                    }
+                    v = (v >> 1) ^ if v & 1 == 1 { 0xe1 << 120 } else { 0 };
+                }
+                y = z;
+            };
+            for part in parts {
+                for chunk in part.chunks(16) {
+                    let mut block = [0u8; 16];
+                    block[..chunk.len()].copy_from_slice(chunk);
+                    fold(u128::from_be_bytes(block));
+                }
+            }
+            fold(lens);
+            y
+        };
+        let first = match iv.len() {
+            12 => u128::from_be_bytes(std::array::from_fn(|i| *iv.get(i).unwrap_or(&0))) | 1,
+            n => hash(&[iv], n as u128 * 8),
+        };
+        let next =
+            |counter: u128| counter & !0xffff_ffff | (counter as u32).wrapping_add(1) as u128;
+        let mut tag = [0u8; 16];
+        if !encrypt {
+            ensure!(data.len() >= tag_len, BAD_TAG);
+            tag[..tag_len].copy_from_slice(&data.split_off(data.len() - tag_len)[..]);
+        }
+        let lens = |data: &[u8]| ((aad.len() as u128 * 8) << 64) | (data.len() as u128 * 8);
+        let sealed = |data: &[u8]| {
+            let mut mask = first.to_be_bytes();
+            self.block(&mut mask, true);
+            (hash(&[aad, data], lens(data)) ^ u128::from_be_bytes(mask)).to_be_bytes()
+        };
+        if !encrypt {
+            let differ = sealed(&data)[..tag_len]
+                .iter()
+                .zip(&tag)
+                .fold(0, |d, (a, b)| d | (a ^ b));
+            ensure!(differ == 0, BAD_TAG);
+        }
+        let mut counter = next(first);
+        for part in data.chunks_mut(16) {
+            let mut stream = counter.to_be_bytes();
+            self.block(&mut stream, true);
+            part.iter_mut().zip(stream).for_each(|(b, s)| *b ^= s);
+            counter = next(counter);
+        }
+        if encrypt {
+            let tag = sealed(&data);
+            data.extend_from_slice(&tag[..tag_len]);
+        }
+        Ok(data)
     }
     fn run(
         &self,
@@ -335,13 +413,37 @@ impl Vm<'_> {
                 let bytes = self.byte_part(bytes, range)?;
                 self.edit(r)?.items = bytes.into_iter().map(|b| N(b as i8 as i64)).collect();
             }
-            // shortcut: AES in ECB, CBC and CTR; add GCM when a package needs
-            // it for more than attesting a device.
+            ("Ljavax/crypto/spec/GCMParameterSpec;", "<init>", [r, N(bits), bytes, range @ ..]) => {
+                let bytes = self.byte_part(bytes, range)?;
+                self.edit(r)?.items = bytes.into_iter().map(|b| N(b as i8 as i64)).collect();
+                self.set(r, "tag", N(*bits))?;
+            }
+            ("Ljavax/crypto/spec/GCMParameterSpec;", "getTLen", [r]) => {
+                return Ok(self.field(r, "tag", "tag length")?.clone());
+            }
+            (
+                "Ljavax/crypto/spec/IvParameterSpec;" | "Ljavax/crypto/spec/GCMParameterSpec;",
+                "getIV",
+                [r],
+            ) => {
+                let iv = self.copy_items(r)?;
+                return self.collection("[B", iv);
+            }
+            ("Ljavax/crypto/Cipher;", "updateAAD", [r, bytes, range @ ..]) => {
+                let more = self.byte_part(bytes, range)?;
+                let mut aad = match self.nullable(r, "aad")? {
+                    N(_) => Vec::new(),
+                    aad => self.byte_part(&aad, &[])?,
+                };
+                aad.extend(more);
+                let aad = self.byte_array("[B", &aad)?;
+                self.set(r, "aad", aad)?;
+            }
             ("Ljavax/crypto/Cipher;", "getInstance", [S(name), ..]) => {
                 let name = name.to_ascii_uppercase();
                 let (mode, padding) = match name.split('/').collect::<Vec<_>>()[..] {
                     ["AES"] => ("ECB", "PKCS5PADDING"),
-                    ["AES", mode @ ("ECB" | "CBC" | "CTR"), padding] => (mode, padding),
+                    ["AES", mode @ ("ECB" | "CBC" | "CTR" | "GCM"), padding] => (mode, padding),
                     _ => bail!(NO_ALGORITHM),
                 };
                 let padded = match padding {
@@ -359,8 +461,18 @@ impl Vm<'_> {
                     [iv @ R(_)] => iv.clone(),
                     _ => N(0),
                 };
-                if self.field(r, "mode", "cipher")?.text()? != "ECB" {
-                    ensure!(iv != N(0) && self.get(&iv)?.items.len() == 16, BAD_IV);
+                match self.field(r, "mode", "cipher")?.text()? {
+                    "ECB" => {}
+                    "GCM" => {
+                        ensure!(iv != N(0), BAD_IV);
+                        let tag = match self.nullable(&iv, "tag")? {
+                            N(0) => N(128),
+                            tag => tag,
+                        };
+                        self.set(r, "tag", tag)?;
+                        self.set(r, "aad", N(0))?;
+                    }
+                    _ => ensure!(iv != N(0) && self.get(&iv)?.items.len() == 16, BAD_IV),
                 }
                 self.set(r, "encrypt", N((*operation == 1) as i64))?;
                 self.set(r, "key", key.clone())?;
@@ -374,6 +486,22 @@ impl Vm<'_> {
                     "cipher budget",
                 )?;
                 let key = Aes::new(&self.byte_part(self.field(r, "key", "cipher key")?, &[])?)?;
+                if self.field(r, "mode", "cipher")?.text()? == "GCM" {
+                    let iv = self.byte_part(self.field(r, "iv", "cipher")?, &[])?;
+                    let aad = match self.nullable(r, "aad")? {
+                        N(_) => Vec::new(),
+                        aad => self.byte_part(&aad, &[])?,
+                    };
+                    let bits = self.field(r, "tag", "cipher")?.num()?;
+                    let data = key.gcm(
+                        self.field(r, "encrypt", "cipher")? == &N(1),
+                        &iv,
+                        &aad,
+                        usize::try_from(bits)? / 8,
+                        data,
+                    )?;
+                    return self.byte_array("[B", &data);
+                }
                 let iv = match self.field(r, "iv", "cipher")? {
                     N(_) => [0; 16],
                     iv => self.byte_part(iv, &[])?.try_into().map_err(|_| BAD_IV)?,

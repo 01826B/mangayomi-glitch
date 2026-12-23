@@ -78,6 +78,27 @@ impl Vm<'_> {
                 return Ok(N(self.slot(map, key)?.is_some() as i64))
             }
             (map_class!(), "clear", [map]) => self.edit(map)?.items.clear(),
+            (map_class!(), "containsValue", [map, value]) => {
+                for pair in self.map_pairs(map)?.as_chunks::<2>().0 {
+                    if self.same(&pair[1], value, depth + 1)? {
+                        return Ok(N(1));
+                    }
+                }
+                return Ok(N(0));
+            }
+            (map_class!(), "remove", [map, key, value]) => {
+                let Some(at) = self.slot(map, key)? else {
+                    return Ok(N(0));
+                };
+                let held = self.get(map)?.items[at].clone();
+                if !self.same(&held, value, depth + 1)? {
+                    return Ok(N(0));
+                }
+                self.edit(map)?.items.drain(at - 1..=at);
+                return Ok(N(1));
+            }
+            // Access order only decides what a cache built on the map drops first.
+            ("Ljava/util/LinkedHashMap;", "<init>", [_, N(0..), N(_), N(_)]) => {}
             (map_class!(), "remove", [map, key]) => {
                 let Some(at) = self.slot(map, key)? else {
                     return Ok(N(0));

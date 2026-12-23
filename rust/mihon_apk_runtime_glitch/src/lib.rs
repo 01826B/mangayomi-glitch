@@ -11,7 +11,7 @@ mod preferences;
 mod rx;
 mod serialization;
 mod store;
-pub use store::STORE_LIMIT;
+pub use store::{FILES_LIMIT, STORE_LIMIT};
 mod time;
 mod vm;
 mod xml;
@@ -171,6 +171,7 @@ fn a_listed_work_keeps_its_memo_apart_until_newer_ones_push_it_out() {
 
 pub struct Session {
     store: store::Store,
+    files: store::Files,
     dex: Program,
     thumbnail: Option<Vec<u8>>,
     heap: Vec<Object>,
@@ -196,6 +197,21 @@ impl Session {
     /// Private to the installed APK and source: keep it outside backups and sync.
     pub fn memo_snapshot(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(&self.memos)?)
+    }
+    /// What the source's package wrote to its files. Private to the installed APK and
+    /// source, and only a cache: keep it outside backups and sync.
+    pub fn files_snapshot(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.files)?)
+    }
+    pub fn restore_files(&mut self, data: &[u8]) -> Result<()> {
+        let files: store::Files = serde_json::from_slice(data)?;
+        let held: usize = files
+            .iter()
+            .map(|(name, file)| name.len() + file.0.len())
+            .sum();
+        ensure!(held <= FILES_LIMIT && files.len() <= 64, "file cache size");
+        self.files = files;
+        Ok(())
     }
     pub fn restore_memos(&mut self, data: &[u8]) -> Result<()> {
         ensure!(data.len() <= MEMO_LIMIT, "memo cache size");
@@ -236,6 +252,7 @@ impl Session {
             pages: Default::default(),
             patterns: Default::default(),
             store: serde_json::from_slice(snapshot)?,
+            files: Default::default(),
             serial: Default::default(),
             gc: Default::default(),
             class_tokens: Default::default(),
@@ -246,10 +263,7 @@ impl Session {
             pending: None,
             calls: 0,
             status: 0,
-            listing_origin: None,
-            page_turns: None,
             partial: false,
-            gathers: false,
             spare_steps: 0,
             dex: &dex,
             heap: vec![],
@@ -312,6 +326,7 @@ impl Session {
         }
         Ok(Self {
             store: vm.store,
+            files: Default::default(),
             class_tokens,
             dex,
             thumbnail,
@@ -433,6 +448,7 @@ impl Session {
             pages: Default::default(),
             patterns: Default::default(),
             store: self.store.clone(),
+            files: self.files.clone(),
             dex: &self.dex,
             serial: Default::default(),
             gc: Default::default(),
@@ -458,26 +474,9 @@ impl Session {
                         | "getVideoList"
                 )
             ),
-            page_turns: matches!(
-                request["method"].as_str(),
-                Some("getChapterList" | "getEpisodeList")
-            )
-            .then_some((0, None)),
-            listing_origin: if matches!(
-                request["method"].as_str(),
-                Some("getPopularManga" | "getLatestManga" | "getSearchManga")
-            ) {
-                meta["baseUrl"]
-                    .as_str()
-                    .and_then(|base| url::Url::parse(base).ok())
-                    .map(|base| base.origin())
-            } else {
-                None
-            },
             heap: self.heap.clone(),
             statics: self.statics.clone(),
             cancel,
-            gathers: request["method"] == "getVideoList",
             spare_steps: if request["method"] == "getVideoList" {
                 150000
             } else {
@@ -635,6 +634,7 @@ impl Session {
             self.heap = vm.heap;
         }
         self.store = vm.store;
+        self.files = vm.files;
         Ok(response)
     }
 }

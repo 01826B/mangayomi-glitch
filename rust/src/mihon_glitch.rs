@@ -1,7 +1,8 @@
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use mihon_apk_runtime::{
-    Headers, Host, Response, Session, APK_LIMIT, BODY_LIMIT, FINAL_URL, MEMO_LIMIT, STORE_LIMIT,
+    Headers, Host, Response, Session, APK_LIMIT, BODY_LIMIT, FILES_LIMIT, FINAL_URL, MEMO_LIMIT,
+    STORE_LIMIT,
 };
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -24,6 +25,7 @@ struct Installed {
     file: Option<PathBuf>,
     saved: Vec<u8>,
     memos: Vec<u8>,
+    files: Vec<u8>,
     named: HashSet<String>,
     moved: Moved,
 }
@@ -247,6 +249,19 @@ impl Installed {
                 memos = data;
             }
         }
+        let mut files = b"{}".to_vec();
+        if let Some(reader) = file
+            .as_ref()
+            .and_then(|path| fs::File::open(path.with_extension("files")).ok())
+        {
+            let mut data = Vec::new();
+            reader
+                .take(2 * FILES_LIMIT as u64 + 1)
+                .read_to_end(&mut data)?;
+            if session.restore_files(&data).is_ok() {
+                files = data;
+            }
+        }
         Ok(Self {
             named: named_hosts(session.strings()),
             moved: Default::default(),
@@ -254,6 +269,7 @@ impl Installed {
             file,
             saved,
             memos,
+            files,
         })
     }
     fn persist(&mut self) -> Result<()> {
@@ -265,6 +281,11 @@ impl Installed {
             &path.with_extension("memo"),
             self.session.memo_snapshot()?,
             &mut self.memos,
+        )?;
+        Self::write_changed(
+            &path.with_extension("files"),
+            self.session.files_snapshot()?,
+            &mut self.files,
         )
     }
     fn write_changed(path: &Path, data: Vec<u8>, previous: &mut Vec<u8>) -> Result<()> {
@@ -561,7 +582,19 @@ struct PublicWeb<'a> {
     agent: &'a str,
     webview: Option<(u16, &'a str)>,
     runtime: CallRuntime,
-    clients: std::cell::RefCell<Vec<(String, Vec<std::net::SocketAddr>, reqwest::Client)>>,
+    clients: std::cell::RefCell<Vec<(String, Vec<std::net::SocketAddr>, reqwest::Client, Opens)>>,
+}
+
+type Opens = Option<Arc<AtomicU64>>;
+
+struct Pinned(Vec<std::net::SocketAddr>, Arc<AtomicU64>);
+
+impl reqwest::dns::Resolve for Pinned {
+    fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        let list = self.0.clone();
+        Box::pin(async move { Ok(Box::new(list.into_iter()) as reqwest::dns::Addrs) })
+    }
 }
 
 #[derive(Default)]
@@ -817,7 +850,8 @@ impl PublicWeb<'_> {
                     "unsupported Mihon request header"
                 ),
                 "host" | "content-length" | "accept-encoding" | "connection"
-                | "transfer-encoding" => continue,
+                | "transfer-encoding" | "upgrade" => continue,
+                name if name.starts_with("proxy-") || name.starts_with("x-glitch-") => continue,
                 "content-type" if post => continue,
                 "cookie" => {
                     cookie = site.then_some(val.as_str());
@@ -834,7 +868,7 @@ impl PublicWeb<'_> {
                 "origin" | "referer"
                     if url::Url::parse(val).is_ok_and(|url| self.authorize(&url).is_ok()) => {}
                 _ if hop > 0 || zone == Zone::Moved => continue,
-                _ => anyhow::bail!("unsupported Mihon request header"),
+                _ => (),
             }
             out.push((key.clone(), val.clone()));
         }
@@ -1038,51 +1072,86 @@ impl PublicWeb<'_> {
             if !self.jellyfin {
                 check_destinations(&addresses)?;
             }
-            let kept = self
-                .clients
-                .borrow()
-                .iter()
-                .find_map(|(host, pinned, client)| {
-                    (host == name && *pinned == addresses).then(|| client.clone())
-                });
-            let client = if let Some(client) = kept {
-                client
-            } else {
-                let mut builder = reqwest::Client::builder()
-                    .no_proxy()
-                    .https_only(!self.jellyfin)
-                    .pool_idle_timeout(Duration::from_secs(5))
-                    .redirect(reqwest::redirect::Policy::none());
-                if cfg!(target_os = "android") {
-                    let roots = crate::api::rhttp::client::webpki_tls_config();
-                    builder =
-                        builder.use_preconfigured_tls(roots.map_err(|e| anyhow::anyhow!("{e:?}"))?);
-                }
-                let client = if self.sni && !self.jellyfin {
-                    let mut pins = reqwest::header::HeaderMap::new();
-                    let list = addresses.iter().map(|a| a.ip().to_string());
-                    pins.insert("x-glitch-pin", list.collect::<Vec<_>>().join(",").parse()?);
-                    builder.proxy(reqwest::Proxy::https("http://127.0.0.1:48799")?.headers(pins))
+            let mut again = true;
+            let mut res = loop {
+                let kept =
+                    self.clients
+                        .borrow()
+                        .iter()
+                        .find_map(|(host, pinned, client, opens)| {
+                            (host == name && *pinned == addresses)
+                                .then(|| (client.clone(), opens.clone()))
+                        });
+                let reused = kept.is_some();
+                let (client, opens) = if let Some(kept) = kept {
+                    kept
                 } else {
-                    builder.resolve_to_addrs(name, &addresses)
+                    let mut opens: Opens = None;
+                    let mut builder = reqwest::Client::builder()
+                        .no_proxy()
+                        .https_only(!self.jellyfin)
+                        .pool_idle_timeout(Duration::from_secs(5))
+                        .redirect(reqwest::redirect::Policy::none());
+                    if cfg!(target_os = "android") {
+                        let roots = crate::api::rhttp::client::webpki_tls_config();
+                        builder = builder
+                            .use_preconfigured_tls(roots.map_err(|e| anyhow::anyhow!("{e:?}"))?);
+                    }
+                    let client = if self.sni && !self.jellyfin {
+                        let mut pins = reqwest::header::HeaderMap::new();
+                        let list = addresses.iter().map(|a| a.ip().to_string());
+                        pins.insert("x-glitch-pin", list.collect::<Vec<_>>().join(",").parse()?);
+                        builder
+                            .proxy(reqwest::Proxy::https("http://127.0.0.1:48799")?.headers(pins))
+                    } else {
+                        if matches!(url.host(), Some(url::Host::Domain(_))) {
+                            opens = Some(Arc::default());
+                        }
+                        match &opens {
+                            Some(count) => builder
+                                .dns_resolver(Arc::new(Pinned(addresses.clone(), count.clone()))),
+                            None => builder,
+                        }
+                    }
+                    .build()?;
+                    let mut clients = self.clients.borrow_mut();
+                    clients.push((
+                        name.to_owned(),
+                        addresses.clone(),
+                        client.clone(),
+                        opens.clone(),
+                    ));
+                    (client, opens)
+                };
+                let opened = opens.as_ref().map(|count| count.load(Ordering::Relaxed));
+                let mut request = if let Some((mime, text)) = post {
+                    client
+                        .post(url.clone())
+                        .header("content-type", mime)
+                        .body(text.to_owned())
+                } else {
+                    client.get(url.clone())
+                };
+                for (key, val) in &out.headers {
+                    request = request.header(key.as_str(), val.as_str());
                 }
-                .build()?;
-                let mut clients = self.clients.borrow_mut();
-                clients.push((name.to_owned(), addresses.clone(), client.clone()));
-                client
+                match request.send().await {
+                    Err(e)
+                        if again
+                            && reused
+                            && e.is_request()
+                            && !e.is_connect()
+                            && match &opens {
+                                Some(count) => Some(count.load(Ordering::Relaxed)) == opened,
+                                None => post.is_none(),
+                            } =>
+                    {
+                        again = false;
+                        self.clients.borrow_mut().retain(|(host, ..)| host != name);
+                    }
+                    sent => break sent.map_err(reqwest::Error::without_url)?,
+                }
             };
-            let mut request = if let Some((mime, text)) = post {
-                client
-                    .post(url.clone())
-                    .header("content-type", mime)
-                    .body(text.to_owned())
-            } else {
-                client.get(url.clone())
-            };
-            for (key, val) in &out.headers {
-                request = request.header(key.as_str(), val.as_str());
-            }
-            let mut res = request.send().await.map_err(reqwest::Error::without_url)?;
             for value in res.headers().get_all("set-cookie") {
                 if let Ok(header) = value.to_str() {
                     self.receive(&url, header);
@@ -1693,6 +1762,8 @@ mod tests {
             ("Cookie".into(), "session=secret".into()),
             ("X-Token".into(), "secret".into()),
             ("Host".into(), "evil.test".into()),
+            ("Proxy-Authorization".into(), "Basic secret".into()),
+            ("X-Glitch-Pin".into(), "203.0.113.1".into()),
             ("Referer".into(), "https://example.org/".into()),
             ("User-Agent".into(), "Extension/1".into()),
         ]);
@@ -1712,10 +1783,13 @@ mod tests {
             ]
         );
         assert_eq!(
-            send("https://api.partner.net/a", 0)
-                .unwrap_err()
-                .to_string(),
-            "unsupported Mihon request header"
+            send("https://api.partner.net/a", 0).unwrap(),
+            [
+                pair("Authorization", "Bearer secret"),
+                pair("Referer", "https://example.org/"),
+                pair("User-Agent", "Extension/1"),
+                pair("X-Token", "secret"),
+            ]
         );
         assert_eq!(
             send("https://api.partner.net/a", 1).unwrap(),
@@ -1894,6 +1968,87 @@ mod tests {
     }
 
     #[test]
+    fn a_reused_connection_that_broke_is_replaced_once() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let mut seen = vec![];
+            for (answers, last) in [
+                (1, ""),
+                (1, "connection: close\r\n"),
+                (0, ""),
+                (1, ""),
+                (1, ""),
+                (1, ""),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                for turn in 0..=answers {
+                    let mut data = vec![];
+                    let mut chunk = [0; 4096];
+                    while !data.ends_with(b"\r\n\r\n") && !data.ends_with(b"q=a") {
+                        let n = stream.read(&mut chunk).unwrap();
+                        if n == 0 {
+                            break;
+                        }
+                        data.extend_from_slice(&chunk[..n]);
+                    }
+                    if data.is_empty() {
+                        break;
+                    }
+                    seen.push(String::from_utf8(data).unwrap()[..7].trim().to_owned());
+                    if turn < answers {
+                        write!(
+                            stream,
+                            "HTTP/1.1 200 OK\r\n{last}content-length: 2\r\n\r\nok"
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+            seen
+        });
+        let cancel = AtomicBool::new(false);
+        let call = |host: &str| {
+            let address = format!("http://{host}:{port}");
+            let mut req = approved_jellyfin();
+            req["preferences"][0]["editTextPreference"]["value"] = json!(address);
+            req["jellyfinApproval"]["address"] = json!(address);
+            req["jellyfinApproval"]["origin"] = json!(address);
+            (req, address)
+        };
+        let ask = |web: &PublicWeb, address: &str, path: &str, form: bool| {
+            let url = link(&format!("{address}{path}"));
+            if form {
+                web.post_form(&url, &Headers::new(), "q=a", &cancel)
+            } else {
+                Host::get(web, &url, &Headers::new(), &cancel)
+            }
+            .map(|answer| answer.body)
+            .map_err(|e| format!("{e:#}"))
+        };
+        let (req, address) = call("localhost");
+        let web = PublicWeb::for_request(&req);
+        assert_eq!(ask(&web, &address, "/a", false).unwrap(), "ok");
+        assert_eq!(ask(&web, &address, "/b", true).unwrap(), "ok");
+        let opened = ask(&web, &address, "/c", false).unwrap_err();
+        assert!(opened.contains("error sending request"), "{opened}");
+        let (req, address) = call("127.0.0.1");
+        let web = PublicWeb::for_request(&req);
+        assert_eq!(ask(&web, &address, "/d", false).unwrap(), "ok");
+        assert!(ask(&web, &address, "/e", true).is_err());
+        assert_eq!(ask(&web, &address, "/f", false).unwrap(), "ok");
+        assert_eq!(ask(&web, &address, "/g", false).unwrap(), "ok");
+        drop(web);
+        assert_eq!(
+            server.join().unwrap(),
+            [
+                "GET /a", "POST /b", "POST /b", "GET /c", "GET /d", "POST /e", "GET /f", "GET /g",
+                "GET /g"
+            ]
+        );
+    }
+
+    #[test]
     fn jellyfin_headers_accept_only_required_authentication_grammar() {
         assert!(jellyfin_auth_header("authorization", "MediaBrowser Client=\"Fixture\", Device=\"Offline\", DeviceId=\"Fixture452\", Version=\"1\""));
         assert!(jellyfin_auth_header("x-emby-token", "synthetic452"));
@@ -1944,6 +2099,27 @@ mod tests {
         assert_eq!(a.file_name(), b.file_name());
         assert_ne!(a, b);
         assert_ne!(a.file_name(), path(here.to_str().unwrap(), "2").file_name());
+    }
+
+    #[test]
+    fn the_files_a_source_keeps_stay_inside_its_own_folder() {
+        let root = std::env::temp_dir().join(format!("mihon-files-{}", std::process::id()));
+        let req =
+            json!({"digest":"abc","sourceId":"../../x","name":"../y","supportDirectory":root});
+        let kept = local_preferences(&req).unwrap().unwrap();
+        let path = kept.with_extension("files");
+        let folder = root.join("mihon-local");
+        assert_eq!(path.parent(), Some(folder.as_path()));
+        // The paths a package names are keys inside the one file, never paths on the disk.
+        let held = br#"{"../../../outside":["[1]",1]}"#.to_vec();
+        let mut previous = b"{}".to_vec();
+        Installed::write_changed(&path, held.clone(), &mut previous).unwrap();
+        assert_eq!((fs::read(&path).unwrap(), &previous), (held.clone(), &held));
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(&folder).unwrap();
+        fs::remove_dir(&root).unwrap();
     }
 
     #[test]

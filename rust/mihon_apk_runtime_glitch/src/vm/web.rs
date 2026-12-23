@@ -190,6 +190,10 @@ impl Vm<'_> {
                     self.get(r)?.fields.contains_key(format!("@{key}").as_str()) as i64,
                 ))
             }
+            ("Landroid/net/Uri;", "decode", [S(text)]) => {
+                let out = percent_encoding::percent_decode_str(text).decode_utf8_lossy();
+                return self.string(out);
+            }
             ("Landroid/net/Uri;", "encode", [S(text)]) => {
                 use std::fmt::Write;
                 let mut encoded = String::new();

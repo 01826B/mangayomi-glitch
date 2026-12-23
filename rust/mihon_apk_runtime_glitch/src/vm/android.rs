@@ -20,7 +20,10 @@ impl Vm<'_> {
                 self.cache.insert("android.widget.Toast".to_string(), text);
             }
             ("Landroidx/preference/PreferenceScreen;", "addPreference", [screen, setting]) => {
-                ensure!(self.get(screen)?.items.len() < 64, "preference limit");
+                ensure!(
+                    self.get(screen)?.items.len() < self.room(4096),
+                    "preference limit"
+                );
                 self.edit(screen)?.items.push(setting.clone());
                 return Ok(N(1));
             }
@@ -66,7 +69,7 @@ impl Vm<'_> {
             }
             (
                 "Landroid/content/Context;" | "Landroid/app/Application;",
-                "getCacheDir" | "getExternalCacheDir",
+                "getCacheDir" | "getExternalCacheDir" | "getFilesDir",
                 [_],
             ) => {
                 let dir = self.object("Ljava/io/File;", "path", S("cache".into()))?;

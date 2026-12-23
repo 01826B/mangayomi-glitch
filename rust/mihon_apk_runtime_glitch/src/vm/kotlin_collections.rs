@@ -608,6 +608,36 @@ impl Vm<'_> {
                 }
                 return Ok(N((sum / items.len() as f64).to_bits() as i64));
             }
+            (
+                "Lkotlin/collections/ArraysKt;",
+                "copyInto" | "copyInto$default",
+                [from, to, N(at), N(start), N(end), rest @ ..],
+            ) => {
+                let mask = rest.first().map_or(Ok(0), V::num)?;
+                let source = &self.get(from)?.items;
+                let at = if mask & 2 != 0 {
+                    0
+                } else {
+                    usize::try_from(*at)?
+                };
+                let start = if mask & 4 != 0 {
+                    0
+                } else {
+                    usize::try_from(*start)?
+                };
+                let end = if mask & 8 != 0 {
+                    source.len()
+                } else {
+                    usize::try_from(*end)?
+                };
+                let part = source.get(start..end).context("array range")?.to_vec();
+                let target = &mut self.edit(to)?.items;
+                target
+                    .get_mut(at..at + part.len())
+                    .context("array range")?
+                    .clone_from_slice(&part);
+                return Ok(to.clone());
+            }
             ("Lkotlin/collections/ArraysKt;", "copyOfRange", [r, N(from), N(to)]) => {
                 let array = self.get(r)?;
                 let class = array.class.clone();

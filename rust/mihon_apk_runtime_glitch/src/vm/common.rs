@@ -4,7 +4,8 @@ impl Vm<'_> {
     pub(super) fn common(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
         match (class, &*m.name, args) {
-            ("Lkotlin/Pair;" | "Ljava/lang/String;", "hashCode", [r]) => {
+            ("Lkotlin/Pair;" | "Ljava/lang/String;" | "Ljava/lang/Object;", "hashCode", [r])
+            | ("Ljava/lang/System;", "identityHashCode", [r @ (R(_) | N(0))]) => {
                 return Ok(N(self.value_hash(r, depth)? as i64))
             }
             (

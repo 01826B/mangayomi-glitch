@@ -1,12 +1,19 @@
 use super::*;
 
 impl Vm<'_> {
-    /// Work handed to a pool, done on the spot: its requests go out one after another under the limits of the call.
+    /// Work handed to a pool or a thread, done on the spot: its requests go out one after
+    /// another under the limits of the call. What it throws waits for whoever asks for the result.
     fn worked(&mut self, work: &V) -> Result<V> {
         let callable = self.dex.find(&self.get(work)?.class, "call")?.is_some();
-        let done = self.call(work, if callable { "call" } else { "run" }, &[])?;
-        let result = if callable { done } else { N(0) };
-        self.object("Ljava/util/concurrent/Future;", "result", result)
+        let future = self.alloc("Ljava/util/concurrent/Future;")?;
+        match self.call(work, if callable { "call" } else { "run" }, &[]) {
+            Ok(done) => self.set(&future, "result", if callable { done } else { N(0) })?,
+            Err(error) => {
+                let thrown = self.caught(error)?;
+                self.set(&future, "failure", thrown)?
+            }
+        }
+        Ok(future)
     }
     pub(super) fn coroutines(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
@@ -109,9 +116,44 @@ impl Vm<'_> {
             ("Ljava/util/concurrent/Executors;", name, _) if name.starts_with("new") => {
                 return self.alloc("Ljava/util/concurrent/ExecutorService;");
             }
-            ("Ljava/util/concurrent/ExecutorService;", "submit" | "execute", [_, work]) => {
+            (
+                "Ljava/util/concurrent/ExecutorService;" | "Ljava/util/concurrent/Executor;",
+                "submit" | "execute",
+                [_, work],
+            ) => {
                 return self.worked(work);
             }
+            (
+                "Ljava/util/concurrent/FutureTask;" | "Ljava/lang/Thread;",
+                "<init>",
+                [r, work, ..],
+            ) => self.set(r, "work", work.clone())?,
+            ("Ljava/lang/Thread;", "<init>", [_]) => {}
+            ("Ljava/util/concurrent/FutureTask;", "run", [r])
+            | ("Ljava/lang/Thread;", "start" | "run", [r]) => {
+                // A thread with no work handed to it runs what its own class defines.
+                let work = match self.get(r)?.fields.get("work") {
+                    Some(work @ R(_)) => work.clone(),
+                    _ if &*m.name == "start"
+                        && self.dex.find(&self.get(r)?.class, "run")?.is_some() =>
+                    {
+                        r.clone()
+                    }
+                    _ => return Ok(N(0)),
+                };
+                // What a thread throws ends that thread alone; a task keeps it for `get`.
+                let done = self.worked(&work)?;
+                if &*m.class != "Ljava/lang/Thread;" {
+                    for (key, value) in self.get(&done)?.fields.clone() {
+                        self.set(r, &key, value)?;
+                    }
+                }
+            }
+            (
+                "Ljava/lang/Thread;",
+                "join" | "setDaemon" | "setName" | "setPriority" | "isAlive" | "isDaemon",
+                [_, ..],
+            ) => {}
             ("Ljava/util/concurrent/ExecutorService;", "invokeAll", [_, tasks]) => {
                 let done = self.alloc("Ljava/util/ArrayList;")?;
                 for work in self.copy_items(tasks)? {
@@ -120,10 +162,24 @@ impl Vm<'_> {
                 }
                 return Ok(done);
             }
-            ("Ljava/util/concurrent/Future;", "get", [r] | [r, _, _]) => {
+            (
+                "Ljava/util/concurrent/Future;" | "Ljava/util/concurrent/FutureTask;",
+                "get",
+                [r] | [r, _, _, _],
+            ) => {
+                if let Some(cause) = self.get(r)?.fields.get("failure").cloned() {
+                    let failed = self.alloc("Ljava/util/concurrent/ExecutionException;")?;
+                    *self.edit(&failed)?.buffer = self.get(&cause)?.buffer.to_string();
+                    self.set(&failed, "cause", cause)?;
+                    return Err(self.thrown(&failed)?.into());
+                }
                 return self.field(r, "result", "future").cloned();
             }
-            ("Ljava/util/concurrent/Future;", "isDone", [_])
+            (
+                "Ljava/util/concurrent/Future;" | "Ljava/util/concurrent/FutureTask;",
+                "isDone",
+                [_],
+            )
             | (
                 "Ljava/util/concurrent/ExecutorService;",
                 "awaitTermination" | "isShutdown" | "isTerminated",
@@ -348,6 +404,28 @@ impl Vm<'_> {
                     || &*m.name == "isCancelled" && self.get(job)?.fields.contains_key("failure"))
                     as i64));
             }
+            // A call is cancelled as a whole, so a job or a scope the package cancels has nothing left to stop.
+            (
+                "Lkotlinx/coroutines/Job;"
+                | "Lkotlinx/coroutines/Job$DefaultImpls;"
+                | "Lkotlinx/coroutines/CoroutineScopeKt;",
+                "cancel$default",
+                [_, _, _, _] | [_, _, _, _, _],
+            ) => {}
+            ("Lkotlinx/coroutines/CoroutineScopeKt;", "isActive", [_]) => {
+                return Ok(N(!self.cancel.load(Ordering::Relaxed) as i64));
+            }
+            ("Lkotlinx/coroutines/DelayKt;", "delay" | "delay-VtjQ1oo", [N(time), _, _]) => {
+                let nanos = if &*m.name == "delay" {
+                    time.checked_mul(1_000_000).context("wait limit")?
+                } else if time & 1 == 0 {
+                    time / 2
+                } else {
+                    (time >> 1).checked_mul(1_000_000).context("wait limit")?
+                };
+                self.pause(nanos.max(0))?;
+                return self.alloc("Lkotlin/Unit;");
+            }
             ("Lkotlinx/coroutines/CoroutineScopeKt;", "coroutineScope", [lambda, c])
             | ("Lkotlinx/coroutines/BuildersKt;", "withContext", [_, lambda, c]) => {
                 let scope = self.alloc("Lkotlinx/coroutines/CoroutineScope;")?;
@@ -420,10 +498,10 @@ impl Vm<'_> {
                 if name == "join" {
                     return self.alloc("Lkotlin/Unit;");
                 }
-                return fields
-                    .get("result")
-                    .cloned()
-                    .context("deferred completed exceptionally");
+                if let Some(failure) = fields.get("failure").cloned() {
+                    return Err(self.thrown(&failure)?.into());
+                }
+                return self.field(d, "result", "deferred").cloned();
             }
             ("Lkotlinx/coroutines/Deferred;", "await", [d, _]) => {
                 return self.await_deferred(d, depth)

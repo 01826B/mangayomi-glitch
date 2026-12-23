@@ -258,8 +258,78 @@ impl Vm<'_> {
                 self.cache.insert(key, file.clone());
                 return Ok(file);
             }
-            ("Ljava/io/File;", "exists" | "isDirectory", [file]) => {
-                return Ok(N(self.get(file)?.fields.contains_key("directory") as i64))
+            ("Ljava/io/File;", "exists" | "isDirectory" | "isFile", [file]) => {
+                let file = self.get(file)?;
+                let held = match file.fields.get("path") {
+                    Some(S(path)) => self.files.contains_key(&**path),
+                    _ => false,
+                };
+                let directory = file.fields.contains_key("directory");
+                return Ok(N(match &*m.name {
+                    "exists" => held || directory,
+                    "isFile" => held,
+                    _ => directory,
+                } as i64));
+            }
+            ("Ljava/io/File;", "lastModified" | "length", [file]) => {
+                let path = self.field(file, "path", "file path")?.text()?;
+                let held = self.files.get(path);
+                return Ok(N(held.map_or(0, |held| match &*m.name {
+                    "length" => held.0.len() as i64,
+                    _ => held.1,
+                })));
+            }
+            ("Ljava/io/File;", "delete", [file]) => {
+                let path = self.field(file, "path", "file path")?.text()?.to_owned();
+                return Ok(N(self.files.remove(&path).is_some() as i64));
+            }
+            ("Ljava/io/File;", "renameTo", [file, to]) => {
+                let path = self.field(file, "path", "file path")?.text()?.to_owned();
+                let to = self.field(to, "path", "file path")?.text()?.to_owned();
+                let Some(held) = self.files.remove(&path) else {
+                    return Ok(N(0));
+                };
+                self.files.insert(to, held);
+                return Ok(N(1));
+            }
+            ("Ljava/io/File;", "createTempFile", [S(prefix), suffix, dir]) => {
+                let suffix = match suffix {
+                    S(suffix) => suffix,
+                    _ => ".tmp",
+                };
+                for n in 0..64 {
+                    let name = self.string(format!("{prefix}{n}{suffix}"))?;
+                    let file = self.host(
+                        &Member::host("Lkotlin/io/FilesKt;", "resolve"),
+                        &[dir.clone(), name],
+                        depth,
+                    )?;
+                    let path = self.field(&file, "path", "file path")?.text()?.to_owned();
+                    if !self.files.contains_key(&path) {
+                        self.write_file(&path, String::new())?;
+                        return Ok(file);
+                    }
+                }
+                bail!(GuestException::Raised(
+                    "Ljava/io/IOException;",
+                    "Unable to create temporary file"
+                ))
+            }
+            ("Lkotlin/io/FilesKt;", "writeText$default", [file, S(text), _, _, _]) => {
+                let path = self.field(file, "path", "file path")?.text()?.to_owned();
+                self.write_file(&path, text.to_string())?;
+            }
+            ("Lkotlin/io/FilesKt;", "readText$default", [file, _, _, _])
+            | ("Lokio/Okio;", "source", [file]) => return self.read_file(file),
+            // A file here holds text and only this runtime reads it, so a buffer or a
+            // compressor around its source or sink has nothing to change.
+            ("Lokio/Okio;", "sink$default", [file, _, _, _]) => {
+                let path = self.field(file, "path", "file path")?.clone();
+                return self.object("Lokio/Sink;", "file", path);
+            }
+            ("Lokio/Okio;", "buffer", [of])
+            | ("Lcom/squareup/zstd/okio/OkioZstd;", "zstdCompress" | "zstdDecompress", [of]) => {
+                return Ok(of.clone())
             }
             // What Java answers for a directory it cannot list.
             ("Ljava/io/File;", "listFiles", [_]) => (),
@@ -406,6 +476,31 @@ impl Vm<'_> {
                     }
                 }
             }
+            // Nothing is collected while a call runs, so a reference holds what it was given.
+            (
+                "Ljava/lang/ref/WeakReference;"
+                | "Ljava/lang/ref/SoftReference;"
+                | "Ljava/lang/ThreadLocal;",
+                "<init>" | "set",
+                [r, rest @ ..],
+            ) => self.set(r, "value", rest.first().cloned().unwrap_or(N(0)))?,
+            (
+                "Ljava/lang/ref/WeakReference;"
+                | "Ljava/lang/ref/SoftReference;"
+                | "Ljava/lang/ref/Reference;"
+                | "Ljava/lang/ThreadLocal;",
+                "get",
+                [r],
+            ) => return self.nullable(r, "value"),
+            (
+                "Lkotlin/jvm/internal/TypeIntrinsics;",
+                "asMutableCollection"
+                | "asMutableList"
+                | "asMutableMap"
+                | "asMutableSet"
+                | "asMutableIterable",
+                [v],
+            ) => return Ok(v.clone()),
             ("Ljava/lang/Runtime;", "getRuntime", []) => return self.alloc(class),
             ("Ljava/lang/Runtime;", "availableProcessors", [_]) => return Ok(N(4)),
             ("Ljava/lang/System;", "nanoTime", []) => {

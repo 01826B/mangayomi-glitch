@@ -80,6 +80,19 @@ impl Vm<'_> {
                 }
                 N(0)
             }
+            // The host decides where and how long a cookie applies, so only its name and value are read.
+            ("Lokhttp3/Cookie$Companion;", "parse", [_, _, S(line)]) => {
+                let pair = line.split(';').next().unwrap_or_default();
+                match pair.split_once('=') {
+                    Some((name, value)) if !name.trim().is_empty() => {
+                        let cookie =
+                            self.object("Lokhttp3/Cookie;", "name", S(name.trim().into()))?;
+                        self.set(&cookie, "value", S(value.trim().into()))?;
+                        cookie
+                    }
+                    _ => N(0),
+                }
+            }
             ("Lokhttp3/Cookie$Builder;", "<init>", [_]) => N(0),
             ("Lokhttp3/Cookie$Builder;", "name" | "value", [r, text @ S(_)]) => {
                 self.set(r, &m.name, text.clone())?;

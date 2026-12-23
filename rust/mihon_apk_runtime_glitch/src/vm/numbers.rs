@@ -94,6 +94,118 @@ impl Vm<'_> {
                 )?;
                 return Ok(out);
             }
+            ("Ljava/util/UUID;", "nameUUIDFromBytes", [name]) => {
+                use md5::{Digest, Md5};
+                let name = self
+                    .get(name)?
+                    .items
+                    .iter()
+                    .map(|b| b.num().map(|n| n as u8));
+                let mut bytes: [u8; 16] = Md5::digest(name.collect::<Result<Vec<_>>>()?).into();
+                bytes[6] = (bytes[6] & 15) | 48;
+                bytes[8] = (bytes[8] & 63) | 128;
+                let hex = format!("{:032x}", u128::from_be_bytes(bytes));
+                let text = [
+                    &hex[..8],
+                    &hex[8..12],
+                    &hex[12..16],
+                    &hex[16..20],
+                    &hex[20..],
+                ];
+                return self.object(class, "value", S(text.join("-").into()));
+            }
+            // The hash Java gives each primitive.
+            ("Ljava/lang/Integer;" | "Ljava/lang/Float;", "hashCode", [N(n)]) => return Ok(N(*n)),
+            ("Ljava/lang/Boolean;", "hashCode", [N(n)]) => {
+                return Ok(N(if *n != 0 { 1231 } else { 1237 }))
+            }
+            ("Ljava/lang/Long;" | "Ljava/lang/Double;", "hashCode", [N(n), _]) => {
+                return Ok(N((n ^ (*n as u64 >> 32) as i64) as i32 as i64))
+            }
+            // A float or a double is held as its bits.
+            (
+                "Ljava/lang/Double;",
+                "longBitsToDouble" | "doubleToLongBits" | "doubleToRawLongBits",
+                [N(n), _],
+            )
+            | (
+                "Ljava/lang/Float;",
+                "intBitsToFloat" | "floatToIntBits" | "floatToRawIntBits",
+                [N(n)],
+            ) => return Ok(N(*n)),
+            ("Ljava/lang/Integer;", "toHexString", [N(n)]) => {
+                return self.string(format!("{:x}", *n as u32))
+            }
+            ("Ljava/lang/Long;", "toHexString", [N(n), _]) => {
+                return self.string(format!("{:x}", *n as u64))
+            }
+            (
+                "Ljava/lang/Character;",
+                "isHighSurrogate" | "isLowSurrogate" | "isSurrogate",
+                [N(c)],
+            ) => {
+                let range = match &*m.name {
+                    "isHighSurrogate" => 0xd800..=0xdbff,
+                    "isLowSurrogate" => 0xdc00..=0xdfff,
+                    _ => 0xd800..=0xdfff,
+                };
+                return Ok(N(range.contains(c) as i64));
+            }
+            ("Ljava/lang/Character;", "isUpperCase", [N(c)]) => {
+                return Ok(N(
+                    char::from_u32(*c as u32).is_some_and(char::is_uppercase) as i64
+                ))
+            }
+            // Java leaves the three non-breaking spaces and the next-line control out.
+            ("Ljava/lang/Character;", "isWhitespace", [N(c)]) => {
+                let space = char::from_u32(*c as u32).is_some_and(char::is_whitespace);
+                return Ok(N((matches!(c, 0x1c..=0x1f)
+                    || space && !matches!(c, 0x85 | 0xa0 | 0x2007 | 0x202f))
+                    as i64));
+            }
+            ("Ljava/lang/Math;", "max" | "min", [N(a), _, N(b), _])
+                if m.shorty.as_deref() == Some("DDD") =>
+            {
+                let (a, b) = (f64::from_bits(*a as u64), f64::from_bits(*b as u64));
+                let v = match (a.is_nan() || b.is_nan(), &*m.name) {
+                    (true, _) => f64::NAN,
+                    (_, "max") => a.max(b),
+                    _ => a.min(b),
+                };
+                return Ok(N(v.to_bits() as i64));
+            }
+            ("Ljava/lang/Math;", "max" | "min", [N(a), N(b)])
+                if m.shorty.as_deref() == Some("FFF") =>
+            {
+                let (a, b) = (f32::from_bits(*a as u32), f32::from_bits(*b as u32));
+                let v = match (a.is_nan() || b.is_nan(), &*m.name) {
+                    (true, _) => f32::NAN,
+                    (_, "max") => a.max(b),
+                    _ => a.min(b),
+                };
+                return Ok(N(v.to_bits().into()));
+            }
+            ("Ljava/lang/Math;", "sqrt", [N(n), _]) => {
+                return Ok(N(f64::from_bits(*n as u64).sqrt().to_bits() as i64))
+            }
+            // Half rounds up, a value out of range ends at the range, and no number is zero.
+            ("Ljava/lang/Math;", "round", [N(n), _]) => {
+                return Ok(N((f64::from_bits(*n as u64) + 0.5).floor() as i64))
+            }
+            ("Ljava/lang/Math;", "round", [N(n)]) => {
+                return Ok(N(((f32::from_bits(*n as u32) + 0.5).floor() as i32).into()))
+            }
+            ("Lkotlin/math/MathKt;", "roundToLong", [N(n), _]) => {
+                let x = f64::from_bits(*n as u64);
+                ensure!(
+                    !x.is_nan(),
+                    GuestException::Raised(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "Cannot round NaN value."
+                    )
+                );
+                return Ok(N((x + 0.5).floor() as i64));
+            }
             ("Ljava/util/UUID;", "toString", [r]) => {
                 return self.field(r, "value", "UUID").cloned()
             }
@@ -119,7 +231,8 @@ impl Vm<'_> {
             ("Ljava/lang/Integer;", "numberOfLeadingZeros", [N(n)]) => {
                 return Ok(N((*n as i32).leading_zeros().into()))
             }
-            ("Ljava/lang/Integer;", "toString", [N(n), N(radix)]) => {
+            ("Ljava/lang/Integer;", "toString", [N(n), N(radix)])
+            | ("Ljava/lang/Long;", "toString", [N(n), _, N(radix)]) => {
                 ensure!((2..=36).contains(radix), "radix range");
                 let (mut left, mut digits) = (n.unsigned_abs(), Vec::new());
                 loop {

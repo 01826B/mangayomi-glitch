@@ -21,6 +21,13 @@ impl Member {
             shorty: None,
         }
     }
+    /// The same call under another name of its class.
+    pub(crate) fn named(&self, name: &str) -> Self {
+        Self {
+            name: name.into(),
+            ..self.under(&self.class)
+        }
+    }
     /// The same call as a class it is inherited from answers it.
     pub(crate) fn under(&self, class: &str) -> Self {
         Self {
@@ -550,6 +557,10 @@ impl Program {
                 || class == "Ljava/util/PropertyResourceBundle;"
                     && base == "Ljava/util/ResourceBundle;"
                 || class == "Ljava/io/InputStreamReader;" && base == "Ljava/io/Reader;"
+                || class == "Lkotlinx/coroutines/GlobalScope;"
+                    && base == "Lkotlinx/coroutines/CoroutineScope;"
+                || class == "Ljavax/net/ssl/X509TrustManager;"
+                    && base == "Ljavax/net/ssl/TrustManager;"
             {
                 return true;
             }
@@ -699,7 +710,7 @@ impl Program {
             }) {
                 return true;
             }
-            if info.interfaces.iter().any(|s| &**s == base) {
+            if info.interfaces.iter().any(|s| self.derives(s, base)) {
                 return true;
             }
             class = &info.parent;

@@ -11,6 +11,7 @@ fn fixture<'a>(dex: &'a Program, cancel: &'a AtomicBool) -> Vm<'a> {
         pages: Default::default(),
         patterns: Default::default(),
         store: Default::default(),
+        files: Default::default(),
         dex,
         serial: Default::default(),
         class_tokens: Default::default(),
@@ -22,9 +23,6 @@ fn fixture<'a>(dex: &'a Program, cancel: &'a AtomicBool) -> Vm<'a> {
         pending: None,
         calls: 0,
         status: 0,
-        listing_origin: None,
-        page_turns: None,
-        gathers: false,
         spare_steps: 0,
         partial: false,
         statics: HashMap::new(),
@@ -1145,59 +1143,7 @@ fn headers_and_random_reject_invalid_inputs() -> Result<()> {
 }
 
 #[test]
-fn listing_budget_stops_after_sixteen_and_rejects_origin_changes() -> Result<()> {
-    struct Web;
-    impl crate::Host for Web {
-        fn get(&self, _: &url::Url, _: &crate::Headers, _: &AtomicBool) -> Result<crate::Response> {
-            Ok(crate::Response {
-                status: 200,
-                headers: Default::default(),
-                body: String::new(),
-            })
-        }
-    }
-    let mut vm = blank();
-    vm.host = Some(&Web);
-    let call = vm.alloc("Lokhttp3/Call;")?;
-    let request = vm.alloc("Lokhttp3/Request;")?;
-    vm.set(&call, "request", request.clone())?;
-    let link = "https://example.org/item";
-    vm.set(&request, "url", S(link.into()))?;
-    vm.calls = 11;
-    vm.exchange(&call, true)?;
-    assert!(vm.exchange(&call, true).is_err());
-    vm.calls = 12;
-    vm.listing_origin = Some(url::Url::parse(link)?.origin());
-    for _ in 0..4 {
-        vm.exchange(&call, true)?;
-    }
-    assert!(vm.exchange(&call, true).is_err());
-    vm.calls = 12;
-    vm.set(&request, "url", S("https://another.example.org/".into()))?;
-    assert!(vm.exchange(&call, true).is_err());
-    assert!(vm.listing_origin.is_none());
-    // A video list asks several hosts, so it gets the sixteen whatever the site.
-    (vm.calls, vm.gathers) = (12, true);
-    for _ in 0..4 {
-        vm.exchange(&call, true)?;
-    }
-    assert!(vm.exchange(&call, true).is_err());
-    vm.gathers = false;
-    let hard = vm.exchange(&call, true).unwrap_err();
-    assert!(hard.downcast_ref::<GuestException>().is_none());
-    vm.partial = true;
-    let soft = vm.exchange(&call, true).unwrap_err();
-    assert!(matches!(
-        soft.downcast_ref(),
-        Some(GuestException::Raised(
-            "Ljava/io/IOException;",
-            "HTTP limit"
-        ))
-    ));
-    Ok(())
-}
-#[test]
-fn a_chapter_list_turns_pages_apart_from_the_request_budget() -> Result<()> {
+fn a_call_asks_as_often_as_its_package_does_until_a_loop_would_not_end() -> Result<()> {
     struct Web(std::cell::Cell<usize>);
     impl crate::Host for Web {
         fn get(&self, _: &url::Url, _: &crate::Headers, _: &AtomicBool) -> Result<crate::Response> {
@@ -1208,7 +1154,7 @@ fn a_chapter_list_turns_pages_apart_from_the_request_budget() -> Result<()> {
             })
         }
     }
-    let web = Web(std::cell::Cell::new(200 << 10));
+    let web = Web(std::cell::Cell::new(1 << 10));
     let mut vm = blank();
     vm.bytes = 1 << 30;
     vm.host = Some(&web);
@@ -1219,60 +1165,34 @@ fn a_chapter_list_turns_pages_apart_from_the_request_budget() -> Result<()> {
         vm.set(&request, "url", S(link.into()))?;
         vm.exchange(&call, true)
     };
-
-    // Outside a chapter list every request counts, and the ninth may not be large.
-    for page in 1..=8 {
-        ask(&mut vm, format!("https://example.org/list?page={page}"))?;
+    // Any call, to any site: the pages of a list, each post it links, each host of a video.
+    for post in 1..=256 {
+        ask(
+            &mut vm,
+            format!("https://example{}.org/post/{post}", post % 7),
+        )?;
     }
-    assert!(ask(&mut vm, "https://example.org/list?page=9".into()).is_err());
-
-    // Inside one, the first request counts and every later one is a turn, whatever its address:
-    // the next page of the list, or each post a list of links names.
-    web.0.set(1 << 10);
-    (vm.calls, vm.page_turns) = (0, Some((0, None)));
-    ask(&mut vm, "https://example.org/list".into())?;
-    ask(&mut vm, "https://example.org/list?page=2".into())?;
-    ask(&mut vm, "https://example.com/elsewhere".into())?;
-    for post in 3..=256 {
-        ask(&mut vm, format!("https://example.org/post/{post}"))?;
-    }
-    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (1, 256));
-    // A list that never ends stops, and keeps stopping.
-    for post in 257..=258 {
-        let over = ask(&mut vm, format!("https://example.org/post/{post}"));
-        assert_eq!(over.unwrap_err().to_string(), "HTTP limit");
-    }
-
-    // Large posts stop sooner, at what one call may receive in all.
+    let hard = ask(&mut vm, "https://example.org/post/257".into()).unwrap_err();
+    assert_eq!(hard.to_string(), "HTTP limit");
+    assert!(hard.downcast_ref::<GuestException>().is_none());
+    // A list or a video list keeps the rows it has: the package sees the request fail.
+    vm.partial = true;
+    let soft = ask(&mut vm, "https://example.org/post/258".into()).unwrap_err();
+    assert!(matches!(
+        soft.downcast_ref(),
+        Some(GuestException::Raised(
+            "Ljava/io/IOException;",
+            "HTTP limit"
+        ))
+    ));
+    // Late answers may be as large as early ones; what a call may receive in all still ends it.
     web.0.set(400 << 10);
-    (vm.calls, vm.page_turns, vm.gc.received) = (0, Some((0, None)), 0);
+    (vm.calls, vm.gc.received, vm.partial) = (0, 0, false);
     let stopped = (1..=256).find_map(|post| {
         let over = ask(&mut vm, format!("https://example.org/post/{post}")).err()?;
         Some((post, over.to_string()))
     });
     assert_eq!(stopped, Some((103, "response limit".into())));
-    vm.gc.received = 0;
-
-    // A video list may bring large answers until its thirteenth request.
-    web.0.set(200 << 10);
-    (vm.calls, vm.page_turns, vm.gathers) = (11, None, true);
-    ask(&mut vm, "https://example.org/host".into())?;
-    let over = ask(&mut vm, "https://example.org/host".into());
-    assert_eq!(over.unwrap_err().to_string(), "listing response limit");
-    vm.gathers = false;
-
-    // The first turns may be as large as the first requests of any call: the whole list
-    // can come second. Later ones have their own page size, and nothing beyond it.
-    (vm.calls, vm.page_turns) = (0, Some((0, None)));
-    ask(&mut vm, "https://example.org/list".into())?;
-    web.0.set((512 << 10) + 1);
-    ask(&mut vm, "https://example.org/chapters".into())?;
-    vm.page_turns = Some((7, url::Url::parse("https://example.org/list").ok()));
-    web.0.set(512 << 10);
-    ask(&mut vm, "https://example.org/list?page=2".into())?;
-    web.0.set((512 << 10) + 1);
-    let over = ask(&mut vm, "https://example.org/list?page=3".into());
-    assert_eq!(over.unwrap_err().to_string(), "listing response limit");
     Ok(())
 }
 #[test]
@@ -3186,7 +3106,7 @@ fn text_tests_combine_and_removed_elements_leave_the_document() -> Result<()> {
     invoke(&mut vm, elements, "remove", &[ads])?;
     assert_eq!(
         invoke(&mut vm, element, "text", &[row.clone()])?,
-        S("Artist Two".into())
+        S("ArtistTwo".into())
     );
     assert_eq!(texts(&mut vm, &row, "b, span, i")?, "Artist Two");
     let bold = invoke(
@@ -3820,5 +3740,349 @@ fn the_one_thread_is_interrupted_when_its_call_is_cancelled() -> Result<()> {
     invoke(&mut vm, "Ljava/lang/Thread;", "interrupt", one)?;
     vm.cancel.store(true, Ordering::Relaxed);
     assert!(invoke(&mut vm, "Ljava/lang/Thread;", "isInterrupted", one)? == N(1));
+    Ok(())
+}
+
+#[test]
+fn gcm_matches_published_vectors_and_refuses_a_changed_tag() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (5000, 1 << 20);
+    let hex = |vm: &mut Vm, text: &str| {
+        let bytes = text.as_bytes().chunks(2);
+        let bytes = bytes.map(|b| u8::from_str_radix(std::str::from_utf8(b).unwrap(), 16).unwrap());
+        let bytes = bytes.map(|b| N(b as i8 as i64)).collect();
+        vm.collection("[B", bytes)
+    };
+    let cipher = "Ljavax/crypto/Cipher;";
+    let gcm = "Ljavax/crypto/spec/GCMParameterSpec;";
+    let run = |vm: &mut Vm, operation, iv: &str, data: &str| -> Result<String> {
+        let key = hex(vm, "feffe9928665731c6d6a8f9467308308")?;
+        let (iv, data) = (hex(vm, iv)?, hex(vm, data)?);
+        let aad = hex(vm, "feedfacedeadbeeffeedfacedeadbeefabaddad2")?;
+        let spec = vm.alloc("Ljavax/crypto/spec/SecretKeySpec;")?;
+        let args = [spec.clone(), key, S("AES".into())];
+        invoke(vm, "Ljavax/crypto/spec/SecretKeySpec;", "<init>", &args)?;
+        let start = vm.alloc(gcm)?;
+        invoke(vm, gcm, "<init>", &[start.clone(), N(128), iv])?;
+        let made = invoke(vm, cipher, "getInstance", &[S("AES/GCM/NoPadding".into())])?;
+        let args = [made.clone(), N(operation), spec, start];
+        invoke(vm, cipher, "init", &args)?;
+        invoke(vm, cipher, "updateAAD", &[made.clone(), aad])?;
+        let out = invoke(vm, cipher, "doFinal", &[made, data])?;
+        let out = vm.get(&out)?.items.iter();
+        Ok(out
+            .map(|b| format!("{:02x}", b.num().unwrap() as u8))
+            .collect())
+    };
+    // McGrew and Viega, "The Galois/Counter Mode of Operation", test cases 4 and 6.
+    let plain = "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39";
+    let short = "cafebabefacedbaddecaf888";
+    let sealed = "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e0915bc94fbc3221a5db94fae95ae7121a47";
+    let long = "9313225df88406e555909c5aff5269aa6a7a9538534f7da1e4c303d2a318a728c3c0c95156809539fcf0e2429a6b525416aedbf5a0de6a57a637b39b";
+    let other = "8ce24998625615b603a033aca13fb894be9112a5c3a211a8ba262a3cca7e2ca701e4a9a4fba43c90ccdcb281d48c7c6fd62875d2aca417034c34aee5619cc5aefffe0bfa462af43c1699d050";
+    assert_eq!(run(&mut vm, 1, short, plain)?, sealed);
+    assert_eq!(run(&mut vm, 2, short, sealed)?, plain);
+    assert_eq!(run(&mut vm, 1, long, plain)?, other);
+    assert_eq!(run(&mut vm, 2, long, other)?, plain);
+    let changed = sealed.replacen("42", "43", 1);
+    let error = run(&mut vm, 2, short, &changed).unwrap_err();
+    let thrown = error.downcast_ref::<GuestException>().context("thrown")?;
+    assert!(
+        matches!(
+            thrown,
+            GuestException::Raised("Ljavax/crypto/AEADBadTagException;", _)
+        ),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn numbers_hash_round_and_print_as_java_does() -> Result<()> {
+    let mut vm = blank();
+    let int = "Ljava/lang/Integer;";
+    let long = "Ljava/lang/Long;";
+    let math = "Ljava/lang/Math;";
+    let double = |x: f64| N(x.to_bits() as i64);
+    assert_eq!(
+        invoke(&mut vm, int, "toHexString", &[N(-1)])?.text()?,
+        "ffffffff"
+    );
+    assert_eq!(
+        invoke(&mut vm, long, "toHexString", &[N(255), N(0)])?.text()?,
+        "ff"
+    );
+    assert_eq!(
+        invoke(&mut vm, long, "toString", &[N(-255), N(0), N(16)])?.text()?,
+        "-ff"
+    );
+    assert_eq!(
+        invoke(&mut vm, long, "hashCode", &[N(1 << 32 | 5), N(0)])?,
+        N(4)
+    );
+    assert_eq!(
+        invoke(&mut vm, "Ljava/lang/Boolean;", "hashCode", &[N(1)])?,
+        N(1231)
+    );
+    assert_eq!(
+        invoke(&mut vm, math, "round", &[double(-2.5), N(0)])?,
+        N(-2)
+    );
+    assert_eq!(invoke(&mut vm, math, "round", &[double(2.5), N(0)])?, N(3));
+    assert_eq!(
+        invoke(&mut vm, math, "sqrt", &[double(9.0), N(0)])?,
+        double(3.0)
+    );
+    let max = Member {
+        shorty: Some("DDD".into()),
+        ..Member::host(math, "max")
+    };
+    let args = [double(1.5), N(0), double(-3.0), N(0)];
+    assert_eq!(vm.host(&max, &args, 0)?, double(1.5));
+    let character = "Ljava/lang/Character;";
+    assert_eq!(
+        invoke(&mut vm, character, "isHighSurrogate", &[N(0xd83d)])?,
+        N(1)
+    );
+    assert_eq!(
+        invoke(&mut vm, character, "isLowSurrogate", &[N(0xd83d)])?,
+        N(0)
+    );
+    assert_eq!(
+        invoke(&mut vm, character, "isWhitespace", &[N(0xa0)])?,
+        N(0)
+    );
+    assert_eq!(
+        invoke(&mut vm, character, "isWhitespace", &[N(0x20)])?,
+        N(1)
+    );
+    let name = vm.collection("[B", b"hello".iter().map(|b| N((*b).into())).collect())?;
+    let made = invoke(&mut vm, "Ljava/util/UUID;", "nameUUIDFromBytes", &[name])?;
+    let text = invoke(&mut vm, "Ljava/util/UUID;", "toString", &[made])?;
+    assert_eq!(text.text()?, "5d41402a-bc4b-3a76-b971-9d911017c592");
+    Ok(())
+}
+
+#[test]
+fn text_arrays_maps_and_references_answer_their_small_calls() -> Result<()> {
+    let mut vm = blank();
+    let text = "Lkotlin/text/StringsKt;";
+    assert_eq!(
+        invoke(&mut vm, text, "last", &[S("ab".into())])?,
+        N('b' as i64)
+    );
+    assert!(invoke(&mut vm, text, "last", &[S("".into())]).is_err());
+    let args = [S("7".into()), N(3), N('0' as i64)];
+    assert_eq!(invoke(&mut vm, text, "padEnd", &args)?.text()?, "700");
+    let chars = vm.collection("[C", vec![N('o' as i64), N('k' as i64)])?;
+    assert_eq!(
+        invoke(&mut vm, text, "concatToString", &[chars])?.text()?,
+        "ok"
+    );
+
+    let arrays = "Ljava/util/Arrays;";
+    let one = vm.collection("[I", vec![N(1), N(2), N(3)])?;
+    let two = vm.collection("[I", vec![N(1), N(2), N(3)])?;
+    let pair = [one.clone(), two.clone()];
+    assert_eq!(invoke(&mut vm, arrays, "equals", &pair)?, N(1));
+    assert_eq!(
+        invoke(&mut vm, arrays, "hashCode", &[one.clone()])?,
+        N(30817)
+    );
+    let target = vm.collection("[I", vec![N(0); 4])?;
+    let args = [one, target.clone(), N(1), N(1), N(3)];
+    invoke(&mut vm, "Lkotlin/collections/ArraysKt;", "copyInto", &args)?;
+    assert_eq!(vm.get(&target)?.items, [N(0), N(2), N(3), N(0)]);
+    let order = "Lkotlin/comparisons/ComparisonsKt;";
+    let words = [S("a".into()), S("b".into())];
+    assert_eq!(invoke(&mut vm, order, "maxOf", &words)?.text()?, "b");
+
+    let map = "Ljava/util/HashMap;";
+    let held = vm.alloc(map)?;
+    invoke(&mut vm, map, "<init>", &[held.clone()])?;
+    let entry = [held.clone(), S("k".into()), S("v".into())];
+    invoke(&mut vm, map, "put", &entry)?;
+    let has = [held.clone(), S("v".into())];
+    assert_eq!(invoke(&mut vm, map, "containsValue", &has)?, N(1));
+    let wrong = [held.clone(), S("k".into()), S("x".into())];
+    assert_eq!(invoke(&mut vm, map, "remove", &wrong)?, N(0));
+    assert_eq!(invoke(&mut vm, map, "remove", &entry)?, N(1));
+    assert_eq!(invoke(&mut vm, map, "size", &[held])?, N(0));
+
+    let list = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+    let copied = vm.alloc(list)?;
+    invoke(&mut vm, list, "<init>", &[copied.clone()])?;
+    invoke(&mut vm, list, "add", &[copied.clone(), S("x".into())])?;
+    assert_eq!(invoke(&mut vm, list, "size", &[copied])?, N(1));
+
+    let weak = "Ljava/lang/ref/WeakReference;";
+    let reference = vm.alloc(weak)?;
+    invoke(
+        &mut vm,
+        weak,
+        "<init>",
+        &[reference.clone(), S("kept".into())],
+    )?;
+    assert_eq!(invoke(&mut vm, weak, "get", &[reference])?.text()?, "kept");
+    Ok(())
+}
+
+#[test]
+fn work_that_failed_throws_when_its_result_is_asked_for() -> Result<()> {
+    let mut vm = blank();
+    let future = "Ljava/util/concurrent/Future;";
+    let cause = vm.alloc("Ljava/io/IOException;")?;
+    let failed = vm.object(future, "failure", cause.clone())?;
+    assert_eq!(invoke(&mut vm, future, "isDone", &[failed.clone()])?, N(1));
+    let error = invoke(&mut vm, future, "get", &[failed]).unwrap_err();
+    let thrown = vm.caught(error)?;
+    assert_eq!(
+        &*vm.get(&thrown)?.class,
+        "Ljava/util/concurrent/ExecutionException;"
+    );
+    assert_eq!(vm.get(&thrown)?.fields["cause"], cause);
+    let thread = "Ljava/lang/Thread;";
+    let idle = vm.alloc(thread)?;
+    invoke(&mut vm, thread, "<init>", &[idle.clone()])?;
+    invoke(&mut vm, thread, "start", &[idle.clone()])?;
+    invoke(&mut vm, thread, "join", &[idle])?;
+    let wait = [N(0), N(0), N(0)];
+    let unit = invoke(&mut vm, "Lkotlinx/coroutines/DelayKt;", "delay", &wait)?;
+    assert_eq!(&*vm.get(&unit)?.class, "Lkotlin/Unit;");
+    Ok(())
+}
+
+#[test]
+fn copies_owners_cookies_and_array_text_follow_the_libraries() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (20_000, 1 << 20);
+    let element = "Lorg/jsoup/nodes/Element;";
+    let page = "Lorg/jsoup/nodes/Document;";
+    let html = "<div id=x>keep<i>ad</i></div>";
+    let doc = invoke(&mut vm, "Lorg/jsoup/Jsoup;", "parse", &[S(html.into())])?;
+    let args = [doc.clone(), S("#x".into())];
+    let found = invoke(&mut vm, page, "selectFirst", &args)?;
+    let owner = invoke(&mut vm, element, "ownerDocument", &[found.clone()])?;
+    assert_eq!(owner, doc);
+    let copy = invoke(&mut vm, element, "clone", &[found.clone()])?;
+    let ads = invoke(&mut vm, element, "select", &[copy.clone(), S("i".into())])?;
+    invoke(&mut vm, "Lorg/jsoup/select/Elements;", "remove", &[ads])?;
+    assert_eq!(invoke(&mut vm, element, "text", &[copy])?.text()?, "keep");
+    assert_eq!(
+        invoke(&mut vm, element, "text", &[found])?.text()?,
+        "keepad"
+    );
+    let whole = invoke(&mut vm, page, "outerHtml", &[doc.clone()])?;
+    assert_eq!(whole, invoke(&mut vm, page, "html", &[doc])?);
+    let plain = [S("a &amp; b".into())];
+    let text = invoke(&mut vm, "Lorg/jsoup/nodes/Entities;", "unescape", &plain)?;
+    assert_eq!(text.text()?, "a & b");
+    // Jsoup parts words at a block, a line break or white space, never between inline tags.
+    let html = "<p>Ch.<b>12</b> <i>new</i><br>up</p><div>a</div>b<span>c</span><pre> k  l </pre>";
+    let doc = invoke(&mut vm, "Lorg/jsoup/Jsoup;", "parse", &[S(html.into())])?;
+    let body = invoke(&mut vm, page, "body", &[doc])?;
+    let said = invoke(&mut vm, element, "text", &[body])?;
+    assert_eq!(said.text()?, "Ch.12 new up a bc  k  l");
+
+    let cookie = "Lokhttp3/Cookie;";
+    let line = S("sid = abc; Path=/; HttpOnly".into());
+    let made = invoke(
+        &mut vm,
+        "Lokhttp3/Cookie$Companion;",
+        "parse",
+        &[N(0), N(0), line],
+    )?;
+    assert_eq!(
+        invoke(&mut vm, cookie, "name", &[made.clone()])?.text()?,
+        "sid"
+    );
+    assert_eq!(invoke(&mut vm, cookie, "value", &[made])?.text()?, "abc");
+    let none = [N(0), N(0), S("no pair".into())];
+    assert_eq!(
+        invoke(&mut vm, "Lokhttp3/Cookie$Companion;", "parse", &none)?,
+        N(0)
+    );
+
+    let builder = "Lokhttp3/Response$Builder;";
+    let made = vm.alloc(builder)?;
+    invoke(&mut vm, builder, "<init>", &[made.clone()])?;
+    let args = [made.clone(), S("X-A".into()), S("1".into())];
+    invoke(&mut vm, builder, "header", &args)?;
+    invoke(
+        &mut vm,
+        builder,
+        "removeHeader",
+        &[made.clone(), S("x-a".into())],
+    )?;
+    let headers = vm.field(&made, "headers", "headers")?.clone();
+    assert!(vm.get(&headers)?.fields.is_empty());
+
+    let numbers = vm.collection("[I", vec![N(1), N(-2)])?;
+    let arrays = "Ljava/util/Arrays;";
+    assert_eq!(
+        invoke(&mut vm, arrays, "toString", &[numbers])?.text()?,
+        "[1, -2]"
+    );
+    let words = vm.collection("[Ljava/lang/String;", vec![S("a".into()), N(0)])?;
+    assert_eq!(
+        invoke(&mut vm, arrays, "toString", &[words])?.text()?,
+        "[a, null]"
+    );
+    let decoded = invoke(
+        &mut vm,
+        "Landroid/net/Uri;",
+        "decode",
+        &[S("a%20b+c".into())],
+    )?;
+    assert_eq!(decoded.text()?, "a b+c");
+    Ok(())
+}
+
+#[test]
+fn a_package_keeps_files_of_its_own_and_none_outside() -> Result<()> {
+    let mut vm = blank();
+    (vm.steps, vm.bytes) = (5000, 4 << 20);
+    let file = "Ljava/io/File;";
+    let context = vm.alloc("Landroid/content/Context;")?;
+    let dir = invoke(
+        &mut vm,
+        "Landroid/content/Context;",
+        "getCacheDir",
+        &[context],
+    )?;
+    let resolve = |vm: &mut Vm, name: &str| {
+        let args = [dir.clone(), S(name.into())];
+        invoke(vm, "Lkotlin/io/FilesKt;", "resolve", &args)
+    };
+    assert!(resolve(&mut vm, "../other").is_err());
+    let kept = resolve(&mut vm, "filters.json.zst")?;
+    assert_eq!(invoke(&mut vm, file, "exists", &[kept.clone()])?, N(0));
+    assert!(invoke(&mut vm, "Lokio/Okio;", "source", &[kept.clone()]).is_err());
+    let args = [S("filters".into()), S(".tmp".into()), dir.clone()];
+    let temp = invoke(&mut vm, file, "createTempFile", &args)?;
+    let args = [temp.clone(), N(0), N(1), N(0)];
+    let sink = invoke(&mut vm, "Lokio/Okio;", "sink$default", &args)?;
+    let zstd = "Lcom/squareup/zstd/okio/OkioZstd;";
+    let sink = invoke(&mut vm, zstd, "zstdCompress", &[sink])?;
+    let sink = invoke(&mut vm, "Lokio/Okio;", "buffer", &[sink])?;
+    let path = vm.field(&sink, "file", "sink")?.text()?.to_owned();
+    vm.write_file(&path, "[1]".into())?;
+    let moved = [temp.clone(), kept.clone()];
+    assert_eq!(invoke(&mut vm, file, "renameTo", &moved)?, N(1));
+    assert_eq!(invoke(&mut vm, file, "delete", &[temp])?, N(0));
+    assert_eq!(invoke(&mut vm, file, "exists", &[kept.clone()])?, N(1));
+    assert!(invoke(&mut vm, file, "lastModified", &[kept.clone()])?.num()? > 0);
+    let source = invoke(&mut vm, "Lokio/Okio;", "source", &[kept.clone()])?;
+    let source = invoke(&mut vm, zstd, "zstdDecompress", &[source])?;
+    assert_eq!(
+        invoke(&mut vm, "Lokio/Okio;", "buffer", &[source])?.text()?,
+        "[1]"
+    );
+    let error = vm
+        .write_file("cache/big", "x".repeat(crate::FILES_LIMIT))
+        .unwrap_err();
+    assert!(error.downcast_ref::<GuestException>().is_some(), "{error}");
+    assert_eq!(vm.files.len(), 1);
+    assert_eq!(invoke(&mut vm, file, "delete", &[kept])?, N(1));
     Ok(())
 }

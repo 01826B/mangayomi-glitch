@@ -481,6 +481,84 @@ impl Vm<'_> {
                 }
                 return Ok(best.1);
             }
+            ("Lkotlin/comparisons/ComparisonsKt;", "maxOf" | "minOf", [a, b]) => {
+                let order = self.compare_values(a, b)?;
+                let first = if &*m.name == "maxOf" {
+                    order >= 0
+                } else {
+                    order <= 0
+                };
+                return Ok(if first { a } else { b }.clone());
+            }
+            (
+                "Lkotlin/collections/CollectionsKt;",
+                "throwCountOverflow" | "throwIndexOverflow",
+                [],
+            ) => {
+                bail!(GuestException::Raised(
+                    "Ljava/lang/ArithmeticException;",
+                    "Count or index overflow has happened."
+                ))
+            }
+            ("Lkotlin/collections/CollectionsKt;", "randomOrNull", [list, _])
+                if self.get(list)?.items.is_empty() =>
+            {
+                return Ok(N(0))
+            }
+            ("Lkotlin/collections/CollectionsKt;", "randomOrNull", [_, _]) => {
+                return self.collections(&m.named("random"), args, depth)
+            }
+            ("Ljava/util/Arrays;", "equals", [a, b]) => {
+                if a == &N(0) || b == &N(0) {
+                    return Ok(N((a == b) as i64));
+                }
+                let (left, right) = (self.copy_items(a)?, self.copy_items(b)?);
+                if left.len() != right.len() {
+                    return Ok(N(0));
+                }
+                for (x, y) in left.iter().zip(&right) {
+                    if !self.same(x, y, depth + 1)? {
+                        return Ok(N(0));
+                    }
+                }
+                return Ok(N(1));
+            }
+            ("Ljava/util/Arrays;", "toString", [N(0)]) => return Ok(S("null".into())),
+            ("Ljava/util/Arrays;", "toString", [array]) => {
+                let kind = self.get(array)?.class.clone();
+                let items = self.copy_items(array)?;
+                self.tick(items.len() / 64, "text limit")?;
+                let mut parts = Vec::with_capacity(items.len());
+                for item in &items {
+                    parts.push(match (&*kind, item) {
+                        ("[Z", N(n)) => (*n != 0).to_string(),
+                        ("[C", N(n)) => String::from_utf16_lossy(&[*n as u16]),
+                        ("[F", N(n)) => format!("{:?}", f32::from_bits(*n as u32)),
+                        ("[D", N(n)) => format!("{:?}", f64::from_bits(*n as u64)),
+                        ("[B" | "[S" | "[I" | "[J", N(n)) => n.to_string(),
+                        _ => self.text_of(item, depth + 1)?,
+                    });
+                }
+                return self.string(format!("[{}]", parts.join(", ")));
+            }
+            ("Ljava/util/Arrays;", "hashCode", [array]) => {
+                if array == &N(0) {
+                    return Ok(N(0));
+                }
+                let mut hash = 1i32;
+                for item in self.copy_items(array)? {
+                    hash = hash
+                        .wrapping_mul(31)
+                        .wrapping_add(self.value_hash(&item, depth + 1)?);
+                }
+                return Ok(N(hash.into()));
+            }
+            ("Ljava/util/Collections;", name, [r]) if name.starts_with("unmodifiable") => {
+                return Ok(r.clone())
+            }
+            ("Ljava/util/Objects;", "equals", [a, b]) => {
+                return Ok(N(self.same(a, b, depth)? as i64))
+            }
             ("Lkotlin/comparisons/ComparisonsKt;", "compareValues", [a, b]) => {
                 return Ok(N(self.compare_values(a, b)?))
             }

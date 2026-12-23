@@ -70,6 +70,23 @@ impl Vm<'_> {
             ("Lkotlin/text/StringsKt;", "first", [S(s)]) => {
                 return Ok(N(s.encode_utf16().next().context("empty string")? as i64))
             }
+            ("Lkotlin/text/StringsKt;", "last", [S(s)]) => {
+                let last = s.encode_utf16().last().ok_or(GuestException::Raised(
+                    "Ljava/util/NoSuchElementException;",
+                    "Char sequence is empty.",
+                ))?;
+                return Ok(N(last.into()));
+            }
+            ("Lkotlin/text/StringsKt;", "concatToString", [chars]) => {
+                let units = self
+                    .get(chars)?
+                    .items
+                    .iter()
+                    .map(|c| c.num().map(|c| c as u16));
+                return self.string(String::from_utf16_lossy(
+                    &units.collect::<Result<Vec<_>>>()?,
+                ));
+            }
             ("Lkotlin/text/StringsKt;", "firstOrNull" | "lastOrNull", [S(s)]) => {
                 let mut units = s.encode_utf16();
                 let unit = if &*m.name == "lastOrNull" {
@@ -304,13 +321,17 @@ impl Vm<'_> {
                 ensure!((2..=36).contains(radix), "radix range");
                 return Ok(N(*radix));
             }
-            ("Lkotlin/text/StringsKt;", "padStart", [S(text), N(width), N(fill)]) => {
+            ("Lkotlin/text/StringsKt;", "padStart" | "padEnd", [S(text), N(width), N(fill)]) => {
                 let missing = usize::try_from(*width)?.saturating_sub(text.encode_utf16().count());
                 self.spend(missing.checked_mul(4).context("pad size")?, "text limit")?;
                 let fill = char::from_u32(*fill as u32).context("pad character")?;
-                return Ok(S(
-                    format!("{}{text}", String::from(fill).repeat(missing)).into()
-                ));
+                let fill = String::from(fill).repeat(missing);
+                return Ok(S(if &*m.name == "padStart" {
+                    format!("{fill}{text}")
+                } else {
+                    format!("{text}{fill}")
+                }
+                .into()));
             }
             ("Lkotlin/text/StringsKt;", "repeat", [S(text), N(count)]) => {
                 let n = usize::try_from(*count)?;

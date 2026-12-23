@@ -25,6 +25,16 @@ void main() {
         expect(error.message(ko), isNot(contains('abc')));
       }
     }
+    final closed = MihonFailureGlitch.fromRuntime(
+      'error sending request: client error (SendRequest): connection closed before message completed https://secret.invalid/?t=abc 203.0.113.7:443 [2001:db8::1]:443',
+      'getChapterList',
+    ) as MihonFailureGlitch;
+    expect(
+      closed.cause,
+      'getChapterList: error sending request: client error (SendRequest): connection closed before message completed … …:443 …:443',
+    );
+    expect(closed.toString(), isNot(contains('closed')));
+    expect(const MihonFailureGlitch.http(404).cause, isNull);
     expect(
       MihonFailureGlitch.fromRuntime(
         'getLatestUpdates: exception: unsupported operation',

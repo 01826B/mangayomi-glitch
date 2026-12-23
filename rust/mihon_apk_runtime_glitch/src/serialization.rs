@@ -1003,6 +1003,19 @@ impl Vm<'_> {
                 self.decode_json(codec, data, depth + 1, json)?
             }
             (
+                "Lkotlinx/serialization/json/okio/OkioStreamsKt;",
+                "encodeToBufferedSink",
+                [config, codec, obj, sink],
+            ) => {
+                let text = self.encode_json(codec, obj, depth + 1, config)?.to_string();
+                let path = self
+                    .field(sink, "file", "sink of a file")?
+                    .text()?
+                    .to_owned();
+                self.write_file(&path, text)?;
+                N(0)
+            }
+            (
                 JSON | "Lkotlinx/serialization/StringFormat;",
                 "encodeToJsonElement" | "encodeToString",
                 [config, codec, obj],

@@ -71,16 +71,11 @@ pub trait Host {
     fn get(&self, url: &Url, headers: &Headers, cancel: &AtomicBool) -> Result<Response>;
 }
 
-/// Requests one chapter list may make after its first. A chapter list has no page
-/// argument, so a package reads all of it in one call: the pages of a long list, or
-/// every post a list of links names. Measured 2026-12-23: the longest paged list took
-/// 52 (13 pages of about 255 KiB, each asked for under four fragments), another site's
-/// 31, and a post linking its series took one request for each of 24 posts of about
-/// 280 KiB. The call itself ends after 120 seconds, which holds 240 requests half a
-/// second apart; what a call may receive in all stops larger pages sooner.
-const PAGE_TURNS: usize = 256;
-/// The largest page a turn may bring: twice the heaviest page measured.
-const PAGE_TURN_BODY: usize = 512 << 10;
+/// Requests one call may make: a package asks as often as it does under Mihon, and
+/// this only ends a loop that never would. The call itself ends after 120 seconds,
+/// which holds 240 requests half a second apart; what a call may receive in all
+/// (`RECEIVED_LIMIT`) and the size of one answer (`BODY_LIMIT`) bound its memory.
+const REQUESTS: usize = 256;
 
 /// Tags jsoup lays out as blocks.
 const BLOCK_TAGS: [&str; 64] = [
@@ -299,32 +294,7 @@ impl Vm<'_> {
         if self.graphics.is_some() {
             return self.drawing_input(request, &url);
         }
-        if self.listing_origin.as_ref() != Some(&url.origin())
-            || self.get(request)?.fields.contains_key("post")
-        {
-            self.listing_origin = None;
-        }
-        // What a chapter list reads after its first page is counted apart from the
-        // twelve requests a call may make.
-        let get = !self.get(request)?.fields.contains_key("post");
-        let mut turn = false;
-        if let Some((turns, last)) = &mut self.page_turns {
-            turn = get && last.is_some();
-            if get {
-                *last = Some(url.clone());
-            }
-            if turn {
-                self.calls -= 1;
-                *turns += 1;
-                if *turns > PAGE_TURNS {
-                    return Err(self.over("HTTP limit"));
-                }
-            }
-        }
-        // A list of one site's works, and a video list that asks several hosts, get sixteen.
-        // Measured 2026-12-23: a video list took fourteen where one host wanted the device attested.
-        let wide = self.gathers || self.listing_origin.is_some();
-        if self.calls > 12 && (self.calls > 16 || !wide) {
+        if self.calls > REQUESTS {
             return Err(self.over("HTTP limit"));
         }
         let host = self.host.context("HTTP host required")?;
@@ -377,20 +347,6 @@ impl Vm<'_> {
         };
         ensure!(response.body.len() <= crate::BODY_LIMIT, "HTTP body limit");
         self.status = response.status;
-        if response.body.len() > 512 << 10 {
-            self.listing_origin = None;
-        }
-        // Large answers are for the first requests: eight, or the twelve a video list
-        // may spend before its last hosts (one came ninth with a 117 KiB page once
-        // another host had the device attested).
-        // A chapter list's turns are among them: its second request may be the whole list.
-        let room = if turn { PAGE_TURN_BODY } else { 64 << 10 };
-        let early = if self.gathers { 12 } else { 8 };
-        let turns = self.page_turns.as_ref().map_or(0, |turns| turns.0);
-        let sent = self.calls + if turn { turns } else { 0 };
-        if sent > early && response.body.len() > room {
-            return Err(self.over("listing response limit"));
-        }
         self.receive(response.body.len())?;
         ensure!(!self.cancel.load(Ordering::Relaxed), "cancelled");
         // OkHttp reports the request that produced the body, so a followed redirect shows where it ended.
@@ -508,6 +464,21 @@ impl Vm<'_> {
                 );
                 r.clone()
             }
+            // The application verifies certificates: a package's own trust manager never
+            // sees a chain, so what it would add or refuse beyond the system's is not applied.
+            ("Lokhttp3/OkHttpClient;", "x509TrustManager", [_]) => {
+                self.alloc("Ljavax/net/ssl/X509TrustManager;")?
+            }
+            ("Ljavax/net/ssl/SSLContext;", "getInstance", [S(_)]) => self.alloc(&m.class)?,
+            ("Ljavax/net/ssl/SSLContext;", "init", [_, _, _, _]) => N(0),
+            ("Ljavax/net/ssl/SSLContext;", "getSocketFactory", [_]) => {
+                self.alloc("Ljavax/net/ssl/SSLSocketFactory;")?
+            }
+            (
+                "Lokhttp3/OkHttpClient$Builder;",
+                "sslSocketFactory" | "hostnameVerifier",
+                [r, ..],
+            ) => r.clone(),
             ("Lokhttp3/OkHttpClient$Builder;", "dispatcher", [r, d]) => {
                 self.set(r, "dispatcher", d.clone())?;
                 r.clone()

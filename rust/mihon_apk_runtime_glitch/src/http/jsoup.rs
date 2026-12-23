@@ -3,12 +3,6 @@ use crate::vm::Places;
 use html5ever::tendril::TendrilSink;
 use scraper::{Html, Selector};
 
-fn words<'a>(parts: impl Iterator<Item = &'a str>) -> String {
-    parts
-        .flat_map(str::split_whitespace)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
 /// What a script or style holds is data to jsoup, never text.
 fn data_holder(node: ego_tree::NodeRef<'_, scraper::Node>) -> bool {
     let element = node.value().as_element();
@@ -18,11 +12,146 @@ fn shown(node: ego_tree::NodeRef<'_, scraper::Node>) -> Option<&str> {
     let text = node.value().as_text()?;
     (!node.parent().is_some_and(data_holder)).then_some(&**text)
 }
-fn text_of(element: scraper::ElementRef<'_>) -> impl Iterator<Item = &str> {
-    element.descendants().filter_map(shown)
+/// The tags jsoup lays out as blocks: text on either side of one is a word apart.
+fn block(name: &str) -> bool {
+    matches!(
+        name,
+        "html"
+            | "head"
+            | "body"
+            | "frameset"
+            | "script"
+            | "noscript"
+            | "style"
+            | "meta"
+            | "link"
+            | "title"
+            | "frame"
+            | "noframes"
+            | "section"
+            | "nav"
+            | "aside"
+            | "hgroup"
+            | "header"
+            | "footer"
+            | "p"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "ul"
+            | "ol"
+            | "pre"
+            | "div"
+            | "blockquote"
+            | "hr"
+            | "address"
+            | "figure"
+            | "figcaption"
+            | "form"
+            | "fieldset"
+            | "ins"
+            | "del"
+            | "dl"
+            | "dt"
+            | "dd"
+            | "li"
+            | "table"
+            | "caption"
+            | "thead"
+            | "tfoot"
+            | "tbody"
+            | "colgroup"
+            | "col"
+            | "tr"
+            | "th"
+            | "td"
+            | "video"
+            | "audio"
+            | "canvas"
+            | "details"
+            | "menu"
+            | "plaintext"
+            | "template"
+            | "article"
+            | "main"
+            | "svg"
+            | "math"
+            | "center"
+            | "dir"
+            | "applet"
+            | "marquee"
+            | "listing"
+    )
 }
-fn own_text(element: scraper::ElementRef<'_>) -> impl Iterator<Item = &str> {
-    element.children().filter_map(shown)
+/// Adds text as jsoup's `appendNormalisedText` does: a run of its white space is one space,
+/// none is added after a space, the two invisible characters go, and `pre` keeps what it holds.
+fn add_text(accum: &mut String, node: ego_tree::NodeRef<'_, scraper::Node>, text: &str) {
+    let kept = node.ancestors().take(6).any(|n| {
+        let name = n.value().as_element().map(|e| e.name());
+        matches!(name, Some("pre" | "plaintext" | "title" | "textarea"))
+    });
+    if kept {
+        return accum.push_str(text);
+    }
+    let mut white = accum.ends_with(' ');
+    for c in text.chars() {
+        if matches!(c, ' ' | '\t' | '\n' | '\x0c' | '\r' | '\u{a0}') {
+            if !white {
+                accum.push(' ');
+                white = true;
+            }
+        } else if !matches!(c, '\u{200b}' | '\u{ad}') {
+            accum.push(c);
+            white = false;
+        }
+    }
+}
+fn add_space(accum: &mut String) {
+    if !accum.is_empty() && !accum.ends_with(' ') {
+        accum.push(' ')
+    }
+}
+/// `Element.text()`: only a block, a line break or white space in the page parts two words.
+fn text_of(element: scraper::ElementRef<'_>) -> String {
+    let mut accum = String::new();
+    for edge in element.traverse() {
+        match edge {
+            ego_tree::iter::Edge::Open(node) => {
+                if let Some(text) = shown(node) {
+                    add_text(&mut accum, node, text)
+                } else if let Some(e) = node.value().as_element() {
+                    if block(e.name()) || e.name() == "br" {
+                        add_space(&mut accum)
+                    }
+                }
+            }
+            ego_tree::iter::Edge::Close(node) => {
+                let closed = node.value().as_element().is_some_and(|e| block(e.name()));
+                let next = node
+                    .next_sibling()
+                    .map(|n| n.value().is_text() || n.value().is_element());
+                if closed && node.id() != element.id() && next == Some(true) {
+                    add_space(&mut accum)
+                }
+            }
+        }
+    }
+    accum.trim().to_owned()
+}
+/// `Element.ownText()`: the text the element holds itself, a line break counting as a space.
+fn own_text(element: scraper::ElementRef<'_>) -> String {
+    let mut accum = String::new();
+    for node in element.children() {
+        if let Some(text) = shown(node) {
+            add_text(&mut accum, node, text)
+        } else if node.value().as_element().is_some_and(|e| e.name() == "br") {
+            add_space(&mut accum)
+        }
+    }
+    accum.trim().to_owned()
 }
 fn whole_text(root: scraper::ElementRef<'_>) -> String {
     let mut text = String::new();
@@ -227,11 +356,11 @@ impl Vm<'_> {
             "tagName",
             S(element.value().name().into()),
         )?;
-        let contents = words(text_of(element));
+        let contents = text_of(element);
         self.spend(contents.len(), "text limit")?;
         self.set(&item, "text", S(contents.into()))?;
         if element.has_children() {
-            let own = words(own_text(element));
+            let own = own_text(element);
             self.spend(own.len(), "text limit")?;
             self.set(&item, "ownText", S(own.into()))?;
             let source = inner_source(element);
@@ -384,8 +513,8 @@ impl Vm<'_> {
             while let Some(element) = left.pop() {
                 let text = match &*name {
                     ":containsData(" => inner_source(element),
-                    _ if own => words(own_text(element)),
-                    _ => words(text_of(element)),
+                    _ if own => own_text(element),
+                    _ => text_of(element),
                 };
                 self.spend(text.len(), "text limit")?;
                 self.tick(1, "selector limit")?;
@@ -473,7 +602,7 @@ impl Vm<'_> {
                     .child_elements()
                     .filter(|e| matches!(e.value().name(), "head" | "body"));
                 let parts = parts.map(|e| e.inner_html()).collect::<String>();
-                self.set(&doc, "text", S(words(text_of(root)).into()))?;
+                self.set(&doc, "text", S(text_of(root).into()))?;
                 if parts.is_empty() {
                     root.inner_html()
                 } else {
@@ -553,7 +682,7 @@ impl Vm<'_> {
             }
             ("Lorg/jsoup/nodes/Document;", "text", [doc]) => {
                 let source = self.field(doc, "source", "document")?.text()?;
-                let contents = words(text_of(Html::parse_fragment(source).root_element()));
+                let contents = text_of(Html::parse_fragment(source).root_element());
                 self.spend(source.len() + contents.len(), "text limit")?;
                 S(contents.into())
             }
@@ -595,6 +724,39 @@ impl Vm<'_> {
                 .get("base")
                 .cloned()
                 .unwrap_or(S("".into())),
+            ("Lorg/jsoup/nodes/Entities;", "unescape", [text @ S(_)]) => self.http_builtin(
+                "Lorg/jsoup/parser/Parser;",
+                "unescapeEntities",
+                &[text.clone(), N(0)],
+            )?,
+            ("Lorg/jsoup/nodes/Document;", "outerHtml", [doc]) => self.http_builtin(
+                "Lorg/jsoup/nodes/Document;",
+                "html",
+                std::slice::from_ref(doc),
+            )?,
+            // An element holds what it was when found, so a copy only needs its own record of what was taken out.
+            ("Lorg/jsoup/nodes/Element;" | "Lorg/jsoup/nodes/Document;", "clone", [r]) => {
+                let copy = self.with_fields(&m.class, r)?;
+                if let Some(gone @ R(_)) = self.get(r)?.fields.get("removed").cloned() {
+                    let items = self.copy_items(&gone)?;
+                    let gone = self.collection("Ljava/util/ArrayList;", items)?;
+                    self.set(&copy, "removed", gone)?;
+                }
+                copy
+            }
+            ("Lorg/jsoup/nodes/Element;" | "Lorg/jsoup/nodes/Node;", "ownerDocument", [r]) => {
+                let mut at = r.clone();
+                loop {
+                    let node = self.get(&at)?;
+                    if &*node.class == "Lorg/jsoup/nodes/Document;" {
+                        break at;
+                    }
+                    match node.fields.get("document") {
+                        Some(up @ R(_)) => at = up.clone(),
+                        _ => break N(0),
+                    }
+                }
+            }
             ("Lorg/jsoup/parser/Parser;", "unescapeEntities", [S(text), N(attribute)]) => {
                 self.spend(text.len() * 5, "entity decode budget")?;
                 let output = if *attribute != 0 {
@@ -1037,9 +1199,9 @@ impl Vm<'_> {
                     }
                     if let Some(re) = &text_match {
                         let text = if match_own {
-                            words(own_text(element))
+                            own_text(element)
                         } else {
-                            words(text_of(element))
+                            text_of(element)
                         };
                         self.spend(text.len(), "text limit")?;
                         if !re.is_match(&text) {
@@ -1052,11 +1214,7 @@ impl Vm<'_> {
                             .is_some_and(|selector| selector.matches(&element))
                         {
                             let mut check_text = |node: scraper::ElementRef<'_>| -> Result<bool> {
-                                let text = if own {
-                                    words(own_text(node))
-                                } else {
-                                    words(text_of(node))
-                                };
+                                let text = if own { own_text(node) } else { text_of(node) };
                                 self.bytes =
                                     self.bytes.checked_sub(text.len()).context("text limit")?;
                                 Ok(text.to_lowercase().contains(needle))

@@ -26,6 +26,9 @@ class MihonFailureGlitch implements Exception {
   final int? status;
   final String? detail;
 
+  String? get cause =>
+      kind == MihonFailureKindGlitch.connection ? detail : null;
+
   static final _diagnosis = RegExp(
     r'\[(\d+) c(\d) u(\d) p(\d) v(\d) r(\d) w(\d) m(\d)\]',
   );
@@ -56,7 +59,16 @@ class MihonFailureGlitch implements Exception {
         text.contains('Connection reset by peer') ||
         text.contains('Mihon HTTP timeout') ||
         text.contains('error decoding response body')) {
-      return const MihonFailureGlitch(MihonFailureKindGlitch.connection);
+      final cause = text
+          .replaceAll(
+            RegExp(r'[a-z][a-z0-9+.-]*://\S+', caseSensitive: false),
+            '…',
+          )
+          .replaceAll(RegExp(r'\[[0-9a-fA-F:.]+\]|\d+(\.\d+){3}'), '…');
+      return MihonFailureGlitch(
+        MihonFailureKindGlitch.connection,
+        cause.length > 200 ? cause.substring(0, 200) : cause,
+      );
     }
     if (text.contains('Mihon challenge page')) {
       return MihonFailureGlitch(

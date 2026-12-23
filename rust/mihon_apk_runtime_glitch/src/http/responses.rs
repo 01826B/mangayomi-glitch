@@ -183,6 +183,21 @@ impl Vm<'_> {
                 N(0)
             }
             ("Lokhttp3/Response$Builder;", "protocol" | "message", [r, _]) => r.clone(),
+            ("Lokhttp3/Response$Builder;", "removeHeader", [r, S(key)]) => {
+                let out = self.alloc("Lokhttp3/Headers;")?;
+                if let Some(old) = self.get(r)?.fields.get("headers").cloned() {
+                    self.edit(&out)?.fields = self.get(&old)?.fields.clone();
+                }
+                self.edit(&out)?
+                    .fields
+                    .remove(key.to_ascii_lowercase().as_str());
+                self.set(r, "headers", out)?;
+                r.clone()
+            }
+            // HTTP/2 answers carry no reason phrase, and OkHttp gives the empty text for them.
+            ("Lokhttp3/Response;", "message", [_]) => S("".into()),
+            // The body arrives decoded, so its length on the wire is unknown, as it is to OkHttp.
+            ("Lokhttp3/ResponseBody;", "contentLength", [_]) => N(-1),
             ("Lokhttp3/Response$Builder;", "body" | "request" | "code", [r, value]) => {
                 self.set(r, &m.name, value.clone())?;
                 r.clone()

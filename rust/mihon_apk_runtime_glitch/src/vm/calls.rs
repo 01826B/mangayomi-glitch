@@ -63,7 +63,9 @@ impl Vm<'_> {
             c if c.starts_with("Ljava/util/concurrent/locks/") => self.coroutines(m, args, depth),
             "Ljava/util/concurrent/CountDownLatch;"
             | "Ljava/util/concurrent/Executors;"
+            | "Ljava/util/concurrent/Executor;"
             | "Ljava/util/concurrent/ExecutorService;"
+            | "Ljava/util/concurrent/FutureTask;"
             | "Ljava/util/concurrent/Future;" => self.coroutines(m, args, depth),
             "Ljava/lang/Thread;" | "Landroid/os/Handler;" | "Landroid/os/Looper;" => {
                 self.coroutines(m, args, depth)
@@ -92,11 +94,25 @@ impl Vm<'_> {
             "Lkotlin/Pair;" | "Lkotlin/Triple;" | "Lkotlin/TuplesKt;" => {
                 self.collections(m, args, depth)
             }
+            // One thread runs a call, so a list or a set that copies on write is a plain one.
+            c @ ("Ljava/util/concurrent/CopyOnWriteArrayList;"
+            | "Ljava/util/concurrent/CopyOnWriteArraySet;") => {
+                let plain = if c.ends_with("List;") {
+                    "Ljava/util/ArrayList;"
+                } else {
+                    "Ljava/util/LinkedHashSet;"
+                };
+                if let ("<init>", Some(made)) = (&*m.name, args.first()) {
+                    self.edit(made)?.class = self.name(plain);
+                }
+                self.collections(&m.under(plain), args, depth)
+            }
             c if c.starts_with("Ljava/util/logging/") => self.lang(m, args, depth),
             c if c.starts_with("Ljava/util/") => self.collections(m, args, depth),
             "Ljava/lang/Iterable;" | "Ljava/lang/Comparable;" => self.collections(m, args, depth),
             c if c.starts_with("Lkotlinx/serialization/") => self.json(m, args, depth),
             c if c.starts_with("Lokhttp3/") => self.web(m, args, depth),
+            "Lokio/Okio;" | "Lcom/squareup/zstd/okio/OkioZstd;" => self.lang(m, args, depth),
             c if c.starts_with("Lokio/") => self.web(m, args, depth),
             c if c.starts_with("Lorg/jsoup/") => self.web(m, args, depth),
             c if c.starts_with("Ljava/net/") => self.web(m, args, depth),

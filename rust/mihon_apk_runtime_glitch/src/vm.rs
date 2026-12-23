@@ -99,6 +99,7 @@ pub struct Vm<'a> {
     /// Leaves each answer unasked until the package reads it, so the one it hands back unread is never fetched here.
     pub(crate) held: bool,
     pub store: crate::store::Store,
+    pub(crate) files: crate::store::Files,
     pub cache: HashMap<String, V>,
     pub(crate) pages: Vec<Page>,
     pub(crate) patterns: Vec<(String, [bool; 3], std::rc::Rc<fancy_regex::Regex>)>,
@@ -112,13 +113,8 @@ pub struct Vm<'a> {
     pub pending: Option<(V, V, bool)>,
     pub calls: usize,
     pub status: u16,
-    pub listing_origin: Option<url::Origin>,
-    /// Set while a whole chapter list is being read: how many page turns it took, and the last GET.
-    pub page_turns: Option<(usize, Option<url::Url>)>,
     pub(crate) partial: bool,
-    /// A call that gathers from several places, as a video list does from its hosts.
-    pub(crate) gathers: bool,
-    /// Steps kept back for such a call: the place that runs out fails alone, once.
+    /// Steps kept back for a call that gathers from several places, as a video list does from its hosts: the place that runs out fails alone, once.
     pub(crate) spare_steps: usize,
     pub dex: &'a Program,
     pub statics: HashMap<Arc<str>, V>,
