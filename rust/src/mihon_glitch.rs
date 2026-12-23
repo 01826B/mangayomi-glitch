@@ -930,11 +930,6 @@ impl PublicWeb<'_> {
             headers: out,
         })
     }
-    fn own_origin(&self, url: &url::Url) -> bool {
-        let own = |base: &url::Url| base.origin() == url.origin();
-        url::Url::parse(self.origin).is_ok_and(|base| own(&base))
-            || self.declared.borrow().as_ref().is_some_and(own)
-    }
     fn matching(&self, host: &str) -> Vec<(String, String)> {
         let cookies = self.cookies.borrow();
         let fits = |c: &&Cookie| match c.reach {
@@ -1391,13 +1386,10 @@ impl Host for PublicWeb<'_> {
             .split(';')
             .next()
             .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(FORM));
+        self.authorize(url)?;
         if form {
             ensure!(
-                self.authorize(url)? == Zone::Site
-                    && !self.media_only
-                    && self.own_origin(url)
-                    && url.fragment().is_none()
-                    && body.len() <= 8192,
+                !self.media_only && url.fragment().is_none() && body.len() <= 8192,
                 "Mihon form denied"
             );
         } else {
@@ -1759,7 +1751,7 @@ mod tests {
         let cancel = AtomicBool::new(true);
         for kind in [FORM, "Application/X-WWW-Form-Urlencoded; charset=UTF-8"] {
             let form = web.send("POST", &home, &Headers::new(), kind, b"q=a", &cancel);
-            assert_eq!(form.err().unwrap().to_string(), "Mihon form denied");
+            assert_eq!(form.err().unwrap().to_string(), "cancelled");
         }
 
         let other = json!({"baseUrl":"https://example.org","sourceId":"2"});
@@ -2234,8 +2226,9 @@ mod tests {
     }
 
     #[test]
-    fn forms_go_only_to_the_source_origin() {
-        let req = json!({"baseUrl":"https://example.org", "method":"getChapterList"});
+    fn forms_go_wherever_a_request_may_and_carry_no_source_cookie_outside() {
+        let req = json!({"baseUrl":"https://example.org", "method":"getChapterList",
+            "cookies":[["example.org","a=1"]]});
         let named = named_hosts(["https://api.partner.net/"].into_iter());
         let mut web = PublicWeb::for_request(&req);
         web.named = Some(&named);
@@ -2258,12 +2251,23 @@ mod tests {
             "https://example.org/wp-admin/admin-ajax.php",
             "https://example.org/index.php?do=search",
             "https://moved.example.net/search",
+            "https://cdn.example.org/search",
+            "https://api.partner.net/search",
         ] {
             assert_eq!(deny(target, "action=list&vars[paged]=1"), "cancelled");
         }
+        let own = Headers::from([
+            ("Cookie".into(), "session=secret".into()),
+            ("Authorization".into(), "AidLogin 1:2".into()),
+        ]);
+        let sent = |target: &str| web.outgoing(&link(target), &own, 0, true).unwrap().headers;
+        assert_eq!(
+            sent("https://api.partner.net/search"),
+            [("Authorization".to_owned(), "AidLogin 1:2".to_owned())]
+        );
+        assert!(sent("https://cdn.example.org/search")
+            .contains(&("cookie".into(), "session=secret".into())));
         for target in [
-            "https://cdn.example.org/search",
-            "https://api.partner.net/search",
             "https://other.test/search",
             "http://example.org/search",
             "https://127.0.0.1/search",

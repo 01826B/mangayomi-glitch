@@ -555,7 +555,9 @@ impl Vm<'_> {
                     self.set(r, "cause", cause.clone())?;
                 }
             }
-            ("Ljava/lang/Throwable;", "getMessage" | "getLocalizedMessage", [r]) => {
+            (c, "getMessage" | "getLocalizedMessage", [r])
+                if self.dex.derives(c, "Ljava/lang/Throwable;") =>
+            {
                 let text = self.get(r)?.buffer.to_string();
                 return if text.is_empty() {
                     Ok(N(0))
@@ -563,8 +565,11 @@ impl Vm<'_> {
                     self.string(text)
                 };
             }
-            ("Ljava/lang/Throwable;", "getCause", [r]) => return self.nullable(r, "cause"),
-            ("Ljava/lang/Throwable;", "printStackTrace" | "addSuppressed", [_, ..]) => (),
+            (c, "getCause", [r]) if self.dex.derives(c, "Ljava/lang/Throwable;") => {
+                return self.nullable(r, "cause")
+            }
+            (c, "printStackTrace" | "addSuppressed", [_, ..])
+                if self.dex.derives(c, "Ljava/lang/Throwable;") => {}
             (
                 "Lkotlin/jvm/internal/Intrinsics;",
                 "checkNotNullParameter" | "checkNotNullExpressionValue" | "checkNotNull",

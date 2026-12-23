@@ -1596,7 +1596,7 @@ impl Vm<'_> {
             !key.is_empty()
                 && key.len() <= 128
                 && val.len() <= 8192
-                && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                && key.bytes().all(|c| (0x21..=0x7e).contains(&c))
                 && val.bytes().all(|c| c == b'\t' || (32..=126).contains(&c)),
             GuestException::Raised("Ljava/lang/IllegalArgumentException;", "bad header")
         );

@@ -209,6 +209,27 @@ impl Vm<'_> {
                 "coerceAtMost",
                 [N(n), N(limit)] | [N(n), _, N(limit), _],
             ) => return Ok(N(*n.min(limit))),
+            (
+                "Lkotlin/internal/ProgressionUtilKt;",
+                "getProgressionLastElement",
+                [N(start), N(end), N(step)] | [N(start), _, N(end), _, N(step), _],
+            ) => {
+                ensure!(
+                    *step != 0,
+                    GuestException::Raised("Ljava/lang/IllegalArgumentException;", "Step is zero.")
+                );
+                // Kotlin's own form: the two remainders are taken apart, so no difference overflows.
+                let (from, to, by) = if *step > 0 {
+                    (start, end, *step)
+                } else {
+                    (end, start, step.wrapping_neg())
+                };
+                if from >= to {
+                    return Ok(N(*end));
+                }
+                let gap = (to.rem_euclid(by) - from.rem_euclid(by)).rem_euclid(by);
+                return Ok(N(if *step > 0 { end - gap } else { end + gap }));
+            }
             ("Lkotlin/ranges/RangesKt;", "step", [range, N(stride)]) => {
                 ensure!(*stride > 0, "step must be positive");
                 let values = self.copy_items(range)?;

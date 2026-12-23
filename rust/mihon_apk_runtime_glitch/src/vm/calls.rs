@@ -90,6 +90,7 @@ impl Vm<'_> {
             c if c.starts_with("Lkotlin/collections/") => self.kotlin_collections(m, args, depth),
             c if c.starts_with("Lkotlin/sequences/") => self.kotlin_collections(m, args, depth),
             c if c.starts_with("Lkotlin/ranges/") => self.collections(m, args, depth),
+            "Lkotlin/internal/ProgressionUtilKt;" => self.collections(m, args, depth),
             c if c.starts_with("Lkotlin/comparisons/") => self.collections(m, args, depth),
             "Lkotlin/Pair;" | "Lkotlin/Triple;" | "Lkotlin/TuplesKt;" => {
                 self.collections(m, args, depth)

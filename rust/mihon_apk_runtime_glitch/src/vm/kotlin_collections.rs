@@ -224,10 +224,15 @@ impl Vm<'_> {
                 "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
                 "getOrNull",
                 [r, N(i)],
-            ) => return Ok(self.get(r)?.items.get(*i as usize).cloned().unwrap_or(N(0))),
-            ("Lkotlin/collections/CollectionsKt;", "last", [r]) => {
-                return self.get(r)?.items.last().cloned().context(EMPTY)
+            ) => {
+                let item = self.get(r)?.items.get(*i as usize).cloned();
+                return self.nullable_item(r, item);
             }
+            (
+                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
+                "last",
+                [r],
+            ) => return self.get(r)?.items.last().cloned().context(EMPTY),
             ("Lkotlin/collections/ArraysKt;", "sortedArray", [r]) => {
                 let mut items = self.copy_items(r)?;
                 ensure!(
@@ -455,11 +460,16 @@ impl Vm<'_> {
                 }
                 return Ok(list);
             }
-            ("Lkotlin/collections/CollectionsKt;", "singleOrNull", [r]) => {
-                return Ok(match self.get(r)?.items.as_slice() {
-                    [only] => only.clone(),
-                    _ => N(0),
-                })
+            (
+                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
+                "singleOrNull",
+                [r],
+            ) => {
+                let item = match self.get(r)?.items.as_slice() {
+                    [only] => Some(only.clone()),
+                    _ => None,
+                };
+                return self.nullable_item(r, item);
             }
             (
                 "Lkotlin/collections/ArraysKt;" | "Lkotlin/collections/CollectionsKt;",
@@ -479,14 +489,24 @@ impl Vm<'_> {
                 }
                 return self.collection("Ljava/util/ArrayList;", items);
             }
-            ("Lkotlin/collections/CollectionsKt;", "lastOrNull", [r]) => {
-                return Ok(self.get(r)?.items.last().cloned().unwrap_or(N(0)))
+            (
+                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
+                "lastOrNull",
+                [r],
+            ) => {
+                let item = self.get(r)?.items.last().cloned();
+                return self.nullable_item(r, item);
             }
             (
-                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/sequences/SequencesKt;",
+                "Lkotlin/collections/CollectionsKt;"
+                | "Lkotlin/collections/ArraysKt;"
+                | "Lkotlin/sequences/SequencesKt;",
                 "firstOrNull",
                 [r],
-            ) => return Ok(self.get(r)?.items.first().cloned().unwrap_or(N(0))),
+            ) => {
+                let item = self.get(r)?.items.first().cloned();
+                return self.nullable_item(r, item);
+            }
             ("Lkotlin/sequences/SequencesKt;", "toList", [r]) => {
                 let items = self.copy_items(r)?;
                 return self.collection("Ljava/util/ArrayList;", items);
@@ -578,7 +598,11 @@ impl Vm<'_> {
                 "first",
                 [r],
             ) => return self.get(r)?.items.first().cloned().context(EMPTY),
-            ("Lkotlin/collections/CollectionsKt;", "single", [r]) => {
+            (
+                "Lkotlin/collections/CollectionsKt;" | "Lkotlin/collections/ArraysKt;",
+                "single",
+                [r],
+            ) => {
                 let [only] = self.get(r)?.items.as_slice() else {
                     bail!(EMPTY);
                 };
@@ -795,17 +819,21 @@ impl Vm<'_> {
 
     /// The items of a collection as a list holds them: a primitive array's numbers become their boxes.
     fn boxed_items(&mut self, r: &V) -> Result<Vec<V>> {
-        let class = match &*self.get(r)?.class {
-            "[B" => "Ljava/lang/Byte;",
-            "[S" => "Ljava/lang/Short;",
-            "[I" => "Ljava/lang/Integer;",
-            "[J" => "Ljava/lang/Long;",
-            "[C" => "Ljava/lang/Character;",
-            _ => return self.copy_items(r),
+        let Some(class) = box_of(&self.get(r)?.class) else {
+            return self.copy_items(r);
         };
         let items = self.copy_items(r)?;
         let boxes = items.into_iter().map(|v| self.object(class, "value", v));
         boxes.collect()
+    }
+
+    /// One item of a collection where it may be missing: null, and a primitive array's number in its box.
+    fn nullable_item(&mut self, r: &V, item: Option<V>) -> Result<V> {
+        match (item, box_of(&self.get(r)?.class)) {
+            (None, _) => Ok(N(0)),
+            (Some(item), None) => Ok(item),
+            (Some(item), Some(class)) => self.object(class, "value", item),
+        }
     }
 
     /// Asks a generated sequence for one more item; every other collection is whole.
@@ -839,4 +867,15 @@ impl Vm<'_> {
             None => self.host_compare(comparator, a, b),
         }
     }
+}
+
+fn box_of(array: &str) -> Option<&'static str> {
+    Some(match array {
+        "[B" => "Ljava/lang/Byte;",
+        "[S" => "Ljava/lang/Short;",
+        "[I" => "Ljava/lang/Integer;",
+        "[J" => "Ljava/lang/Long;",
+        "[C" => "Ljava/lang/Character;",
+        _ => return None,
+    })
 }

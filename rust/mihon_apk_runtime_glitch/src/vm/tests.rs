@@ -1132,10 +1132,18 @@ fn headers_and_random_reject_invalid_inputs() -> Result<()> {
         vec![S("key".into())],
         vec![S("".into()), S("ok".into())],
         vec![S("accept".into()), S("bad\r\nheader".into())],
+        vec![S("a b".into()), S("ok".into())],
+        vec![S("a\u{7f}".into()), S("ok".into())],
+        vec![S("caf\u{e9}".into()), S("ok".into())],
     ] {
         vm.edit(&values)?.items = items;
         assert!(vm.host(&of, &[N(0), values.clone()], 0).is_err());
     }
+    // OkHttp takes any visible ASCII in a name.
+    vm.edit(&values)?.items = ["app_ver", "1", "X.Y~!", "2"].map(|v| S(v.into())).into();
+    let made = vm.host(&of, &[N(0), values.clone()], 0)?;
+    assert_eq!(vm.get(&made)?.fields["app_ver"], S("1".into()));
+    assert_eq!(vm.get(&made)?.fields["x.y~!"], S("2".into()));
     let random = Member::host("Lkotlin/ranges/RangesKt;", "random");
     let range = vm.alloc("Lkotlin/ranges/CharRange;")?;
     let rng = vm.alloc("Lkotlin/random/Random;")?;
@@ -2460,6 +2468,11 @@ fn exceptions_keep_their_message_and_cause() -> Result<()> {
     let base = "Ljava/lang/Throwable;";
     let text = invoke(&mut vm, base, "getMessage", std::slice::from_ref(&outer))?;
     assert_eq!(text.text()?, "load");
+    // A package built without shrinking asks under the class it caught.
+    let text = invoke(&mut vm, io, "getMessage", std::slice::from_ref(&cause))?;
+    assert_eq!(text.text()?, "no route");
+    let found = invoke(&mut vm, class, "getCause", std::slice::from_ref(&outer))?;
+    assert_eq!(found, cause);
     assert_eq!(invoke(&mut vm, base, "getCause", &[outer])?, cause);
     let missing = invoke(&mut vm, "Ljava/lang/Object;", "getClass", &[N(0)]).unwrap_err();
     assert!(missing.downcast_ref::<GuestException>().is_some());
@@ -4451,5 +4464,71 @@ fn platform_serializers_describe_themselves_to_a_format_a_package_brings() -> Re
     invoke(&mut vm, "Lokio/InflaterSource;", "<init>", &args)?;
     let read = invoke(&mut vm, "Lokio/BufferedSource;", "readUtf8", &[plain])?;
     assert_eq!(read.text()?, "hi");
+    Ok(())
+}
+
+#[test]
+fn a_stepped_range_ends_on_its_last_element() -> Result<()> {
+    let mut vm = blank();
+    let last = |vm: &mut Vm<'_>, args: &[V]| {
+        let class = "Lkotlin/internal/ProgressionUtilKt;";
+        invoke(vm, class, "getProgressionLastElement", args)
+    };
+    for (start, end, step, expected) in [
+        (0, 7, 2, 6),
+        (0, 8, 2, 8),
+        (10, 0, -3, 1),
+        (5, 3, 1, 3),
+        (3, 5, -1, 5),
+        (-7, 8, 5, 8),
+    ] {
+        assert_eq!(last(&mut vm, &[N(start), N(end), N(step)])?, N(expected));
+    }
+    let long = |n| [N(n), N(0)];
+    let ends = [long(i64::MIN), long(i64::MAX), long(2)].concat();
+    assert_eq!(last(&mut vm, &ends)?, N(i64::MAX - 1));
+    let back = [long(i64::MAX), long(i64::MIN), long(-2)].concat();
+    assert_eq!(last(&mut vm, &back)?, N(i64::MIN + 1));
+    let zero = last(&mut vm, &[N(0), N(1), N(0)]).unwrap_err();
+    assert!(zero.downcast_ref::<GuestException>().is_some());
+    Ok(())
+}
+
+#[test]
+fn an_item_an_array_may_lack_is_null_or_boxed() -> Result<()> {
+    let mut vm = blank();
+    vm.steps = 1000;
+    vm.bytes = 1 << 16;
+    const ARRAYS: &str = "Lkotlin/collections/ArraysKt;";
+    let bytes = vm.alloc("[B")?;
+    let empty = vm.alloc("[B")?;
+    vm.edit(&bytes)?.items = vec![N(7), N(-2)];
+    let unbox = |vm: &mut Vm<'_>, boxed: V| invoke(vm, "Ljava/lang/Byte;", "byteValue", &[boxed]);
+    for (name, expected) in [("firstOrNull", 7), ("lastOrNull", -2)] {
+        let found = invoke(&mut vm, ARRAYS, name, std::slice::from_ref(&bytes))?;
+        assert_eq!(&*vm.get(&found)?.class, "Ljava/lang/Byte;");
+        assert_eq!(unbox(&mut vm, found)?, N(expected));
+        let none = invoke(&mut vm, ARRAYS, name, std::slice::from_ref(&empty))?;
+        assert_eq!(none, N(0));
+    }
+    let second = invoke(&mut vm, ARRAYS, "getOrNull", &[bytes.clone(), N(1)])?;
+    assert_eq!(unbox(&mut vm, second)?, N(-2));
+    let past = invoke(&mut vm, ARRAYS, "getOrNull", &[bytes.clone(), N(2)])?;
+    assert_eq!(past, N(0));
+    let several = invoke(
+        &mut vm,
+        ARRAYS,
+        "singleOrNull",
+        std::slice::from_ref(&bytes),
+    )?;
+    assert_eq!(several, N(0));
+    // Where the item must be there, a primitive array answers the number itself.
+    let last = invoke(&mut vm, ARRAYS, "last", std::slice::from_ref(&bytes))?;
+    assert_eq!(last, N(-2));
+    assert!(invoke(&mut vm, ARRAYS, "last", std::slice::from_ref(&empty)).is_err());
+    let words = vm.alloc("[Ljava/lang/String;")?;
+    vm.edit(&words)?.items = vec![S("a".into()), S("b".into())];
+    let word = invoke(&mut vm, ARRAYS, "lastOrNull", &[words])?;
+    assert_eq!(word.text()?, "b");
     Ok(())
 }
