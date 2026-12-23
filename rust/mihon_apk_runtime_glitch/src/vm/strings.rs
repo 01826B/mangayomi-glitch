@@ -329,7 +329,7 @@ impl Vm<'_> {
                 let value = match v {
                     S(s) => s.to_string(),
                     N(n) => format_scalar(*n)?,
-                    R(_) => self.text_of(v, depth)?,
+                    _ => self.text_of(v, depth)?,
                 };
                 self.spend(value.len(), "text limit")?;
                 let limit = self.text_room();
@@ -377,7 +377,7 @@ impl Vm<'_> {
             S(text) => return Ok(text.to_string()),
             N(0) => return Ok("null".into()),
             N(_) => bail!("expected string"),
-            R(_) => self.get(v)?.class.clone(),
+            _ => self.get(v)?.class.clone(),
         };
         let bits = self.get(v)?.fields.get("value").and_then(|n| n.num().ok());
         let boxed = class.strip_prefix("Ljava/lang/").zip(bits);

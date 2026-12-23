@@ -30,6 +30,8 @@ pub enum V {
     N(i64),
     R(usize),
     S(Arc<str>),
+    /// Bytes a stream or a body holds; only ever a field of a platform object.
+    B(Arc<Vec<u8>>),
 }
 use V::*;
 
@@ -418,6 +420,12 @@ impl Vm<'_> {
                 | "Leu/kanade/tachiyomi/animesource/model/AnimeUpdateStrategy;",
                 _,
             ) => ("ordinal", N((name == "ONLY_FETCH_ONCE") as i64)),
+            ("Lkotlinx/serialization/protobuf/ProtoIntegerType;", _) => {
+                let place = ["DEFAULT", "SIGNED", "FIXED"]
+                    .iter()
+                    .position(|n| *n == name);
+                ("ordinal", N(place.context("integer type")? as i64))
+            }
             _ => return Ok(value),
         };
         self.set(&value, field, held)?;
@@ -961,7 +969,9 @@ impl Vm<'_> {
                         && &*self.get(&v)?.class == "Luy/kohesive/injekt/api/InjektScope;"
                         && matches!(
                             &**ty,
-                            "Landroid/app/Application;" | "Lkotlinx/serialization/json/Json;"
+                            "Landroid/app/Application;"
+                                | "Lkotlinx/serialization/json/Json;"
+                                | "Lkotlinx/serialization/protobuf/ProtoBuf;"
                         )
                     {
                         self.edit(&v)?.class = ty.clone();
@@ -1230,7 +1240,8 @@ impl Vm<'_> {
                             || (&*f.class == "Lokio/ByteString;" && &*f.name == "EMPTY")
                             || (f
                                 .class
-                                .starts_with("Lkotlinx/serialization/descriptors/PrimitiveKind$")
+                                .strip_prefix("Lkotlinx/serialization/descriptors/")
+                                .is_some_and(|kind| kind.contains("Kind$"))
                                 && &*f.name == "INSTANCE")
                             || matches!(
                                 (&*f.class, &*f.name),
@@ -1273,6 +1284,8 @@ impl Vm<'_> {
                                     | "Lkotlinx/serialization/internal/BooleanSerializer;"
                                     | "Lkotlinx/serialization/internal/LongSerializer;"
                                     | "Lkotlinx/serialization/internal/IntSerializer;"
+                                    | "Lkotlinx/serialization/internal/ByteArraySerializer;"
+                                    | "Lkotlinx/serialization/protobuf/ProtoIntegerType;"
                                     | "Lkotlinx/serialization/json/JsonElementSerializer;"
                                     | "Lkotlinx/serialization/json/JsonArraySerializer;"
                                     | "Lkotlinx/serialization/json/JsonPrimitiveSerializer;"
@@ -1659,6 +1672,7 @@ impl Vm<'_> {
             S(s) => s
                 .encode_utf16()
                 .fold(0i32, |acc, n| acc.wrapping_mul(31).wrapping_add(n as i32)),
+            B(_) => bail!("expected object"),
             R(i) => {
                 let o = self.get(v)?;
                 match &*o.class {

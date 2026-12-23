@@ -143,17 +143,31 @@ Future<(List<(int, Duration)>, bool)> mihonPaceGlitch(
   );
 }
 
+Future<dynamic> _imageAsk(Source source, Uri url, String method) =>
+    MihonRuntimeGlitch().call(source, {
+      'method': method,
+      'pageData': {'index': 0, 'url': '', 'imageUrl': '$url'},
+      'preferences': MihonExtensionService(source).getSourcePreferences(),
+    });
+
 Future<(Uri, Map<String, String>)?> mihonImageFallbackGlitch(
   Source source,
-  Uri url, [
-  String method = 'getImageFallback',
-]) async {
-  final asked = await MihonRuntimeGlitch().call(source, {
-    'method': method,
-    'pageData': {'index': 0, 'url': '', 'imageUrl': '$url'},
-    'preferences': MihonExtensionService(source).getSourcePreferences(),
-  });
+  Uri url,
+) async {
+  final asked = await _imageAsk(source, url, 'getImageFallback');
   return asked == null ? null : mihonImageRequestGlitch(asked);
+}
+
+Future<(Uri, Map<String, String>, List<int>?)?> mihonImageSentGlitch(
+  Source source,
+  Uri url,
+) async => mihonImageBytesGlitch(await _imageAsk(source, url, 'getImageSent'));
+
+(Uri, Map<String, String>, List<int>?)? mihonImageBytesGlitch(dynamic asked) {
+  if (asked == null) return null;
+  final (url, headers) = mihonImageRequestGlitch(asked);
+  final body = asked['body'];
+  return (url, headers, body is String ? base64Decode(body) : null);
 }
 
 (Uri, Map<String, String>) mihonImageRequestGlitch(dynamic asked) {

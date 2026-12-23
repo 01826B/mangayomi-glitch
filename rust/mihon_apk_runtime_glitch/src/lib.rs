@@ -2,6 +2,7 @@
 mod apk;
 mod cache;
 mod decimal;
+mod decoding;
 mod dex;
 mod graphics;
 mod heap;

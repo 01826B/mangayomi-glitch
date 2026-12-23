@@ -355,11 +355,14 @@ impl Vm<'_> {
             ("Ljava/io/InputStreamReader;", "<init>", [r, stream, S(encoding)])
                 if encoding.eq_ignore_ascii_case("UTF-8") =>
             {
-                self.set(
-                    r,
-                    "text",
-                    self.field(stream, "text", "bundle text")?.clone(),
-                )?
+                let text = match self.get(stream)?.fields.get("text") {
+                    Some(text) => text.clone(),
+                    None => {
+                        let bytes = self.read_all(stream, depth)?;
+                        self.give("readUtf8", bytes)?
+                    }
+                };
+                self.set(r, "text", text)?
             }
             ("Ljava/util/PropertyResourceBundle;", "<init>", [r, reader]) => {
                 let text = self

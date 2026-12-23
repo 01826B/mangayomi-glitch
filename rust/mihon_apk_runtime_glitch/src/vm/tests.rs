@@ -1150,7 +1150,7 @@ fn a_call_asks_as_often_as_its_package_does_until_a_loop_would_not_end() -> Resu
             Ok(crate::Response {
                 status: 200,
                 headers: Default::default(),
-                body: "a".repeat(self.0.get()),
+                body: vec![b'a'; self.0.get()],
             })
         }
     }
@@ -2281,8 +2281,8 @@ fn answers_are_reused_as_long_as_both_sides_allow() -> Result<()> {
                 }
                 vm.response(200, request.clone(), kept, "본문".into())
             })?;
-            let body = &vm.get(&response)?.fields["body"];
-            assert_eq!(vm.get(body)?.fields["string"].text()?, "본문");
+            let body = vm.get(&response)?.fields["body"].clone();
+            assert_eq!(&*vm.body_text(&body, 0)?, "본문");
         }
         Ok::<_, anyhow::Error>(asks)
     };
@@ -4084,5 +4084,356 @@ fn a_package_keeps_files_of_its_own_and_none_outside() -> Result<()> {
     assert!(error.downcast_ref::<GuestException>().is_some(), "{error}");
     assert_eq!(vm.files.len(), 1);
     assert_eq!(invoke(&mut vm, file, "delete", &[kept])?, N(1));
+    Ok(())
+}
+
+#[test]
+fn an_answer_stays_bytes_until_it_is_read_as_text() -> Result<()> {
+    type Sent = Vec<(String, Vec<u8>)>;
+    struct Web(std::cell::RefCell<Sent>);
+    impl crate::Host for Web {
+        fn get(
+            &self,
+            url: &url::Url,
+            _: &crate::Headers,
+            _: &AtomicBool,
+        ) -> Result<crate::Response> {
+            let (kind, body): (&str, &[u8]) = match url.path() {
+                "/named" => ("text/html; Charset=euc-kr", &[0xc7, 0xd1, 0xb1, 0xdb]),
+                "/marked" => ("application/json", b"\xef\xbb\xbf[1]"),
+                "/wide" => ("text/plain", &[0xff, 0xfe, b'a', 0]),
+                "/broken" => ("text/html", &[0xc7, b'a']),
+                "/page" => ("text/html", b"<meta charset=euc-kr><p>\xc7\xd1</p>"),
+                _ => ("application/octet-stream", &[0, 0xff, 0x80]),
+            };
+            Ok(crate::Response {
+                status: 200,
+                headers: [("content-type".into(), kind.into())].into(),
+                body: body.into(),
+            })
+        }
+        fn send(
+            &self,
+            verb: &str,
+            _: &url::Url,
+            _: &crate::Headers,
+            kind: &str,
+            body: &[u8],
+            _: &AtomicBool,
+        ) -> Result<crate::Response> {
+            let kind = format!("{verb} {kind}");
+            self.0.borrow_mut().push((kind, body.into()));
+            Ok(crate::Response {
+                status: 200,
+                headers: Default::default(),
+                body: vec![],
+            })
+        }
+    }
+    let web = Web(Default::default());
+    let mut vm = blank();
+    vm.bytes = 1 << 20;
+    vm.host = Some(&web);
+    let call = vm.alloc("Lokhttp3/Call;")?;
+    let ask = |vm: &mut Vm, path: &str, post: Option<V>| {
+        let link = S(format!("https://a.test/{path}").into());
+        let request = vm.object("Lokhttp3/Request;", "url", link)?;
+        if let Some(body) = post {
+            vm.set(&request, "post", body)?;
+        }
+        vm.set(&call, "request", request)?;
+        let answer = vm.exchange(&call, false)?;
+        invoke(vm, "Lokhttp3/Response;", "body", &[answer])
+    };
+    for (path, text) in [
+        ("named", "한글"),
+        ("marked", "[1]"),
+        ("wide", "a"),
+        ("broken", "\u{fffd}a"),
+    ] {
+        let body = ask(&mut vm, path, None)?;
+        let read = invoke(&mut vm, "Lokhttp3/ResponseBody;", "string", &[body.clone()])?;
+        assert_eq!(read.text()?, text, "{path}");
+        let again = invoke(&mut vm, "Lokhttp3/ResponseBody;", "string", &[body])?;
+        assert_eq!(again, read);
+    }
+    let body = ask(&mut vm, "raw", None)?;
+    let source = invoke(&mut vm, "Lokhttp3/ResponseBody;", "source", &[body.clone()])?;
+    assert_eq!(vm.unread(&source)?, [0, 0xff, 0x80]);
+    assert_eq!(&**vm.body_bytes(&body, 0)?, [0, 0xff, 0x80]);
+    assert_eq!(vm.body_held(&body)?, Some(&[0, 0xff, 0x80][..]));
+    vm.read_all(&source, 0)?;
+    assert_eq!(vm.body_held(&body)?, None);
+    let body = ask(&mut vm, "page", None)?;
+    let stream = invoke(&mut vm, "Lokhttp3/ResponseBody;", "byteStream", &[body])?;
+    let args = [stream, N(0), S("https://a.test/".into())];
+    let page = invoke(&mut vm, "Lorg/jsoup/Jsoup;", "parse", &args)?;
+    let found = invoke(&mut vm, "Lorg/jsoup/nodes/Document;", "text", &[page])?;
+    assert_eq!(found.text()?, "한");
+
+    let mut post = |vm: &mut Vm, bytes: &[u8], kind: Option<&str>| {
+        let data = vm.byte_array("[B", bytes)?;
+        let media = match kind {
+            Some(kind) => vm.object("Lokhttp3/MediaType;", "value", S(kind.into()))?,
+            None => N(0),
+        };
+        let class = "Lokhttp3/RequestBody$Companion;";
+        let args = [N(0), data, media, N(0), N(0), N(6), N(0)];
+        let body = invoke(vm, class, "create$default", &args)?;
+        ask(vm, "post", Some(body))
+    };
+    post(&mut vm, b"q=a", Some("application/x-www-form-urlencoded"))?;
+    post(
+        &mut vm,
+        b"{\"a\":1}",
+        Some("application/json; charset=utf-8"),
+    )?;
+    post(&mut vm, b"1", Some("application/protobuf"))?;
+    post(&mut vm, b"\n\x03abc", Some("application/protobuf"))?;
+    post(&mut vm, &[8, 0x96, 1], None)?;
+    const BUILDER: &str = "Lokhttp3/Request$Builder;";
+    let builder = vm.alloc(BUILDER)?;
+    let link = S("https://a.test/put".into());
+    invoke(&mut vm, BUILDER, "url", &[builder.clone(), link])?;
+    let data = vm.byte_array("[B", &[7])?;
+    let args = [N(0), data, N(0), N(0), N(0), N(6), N(0)];
+    let body = invoke(
+        &mut vm,
+        "Lokhttp3/RequestBody$Companion;",
+        "create$default",
+        &args,
+    )?;
+    let named = [builder.clone(), S("PUT".into()), body];
+    invoke(&mut vm, BUILDER, "method", &named)?;
+    let request = invoke(&mut vm, BUILDER, "build", &[builder])?;
+    let verb = invoke(&mut vm, "Lokhttp3/Request;", "method", &[request.clone()])?;
+    assert_eq!(verb.text()?, "PUT");
+    vm.set(&call, "request", request)?;
+    vm.exchange(&call, false)?;
+    let sent = web.0.borrow();
+    let sent: Vec<_> = sent
+        .iter()
+        .map(|(kind, body)| (&**kind, &body[..]))
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            ("POST application/x-www-form-urlencoded", &b"q=a"[..]),
+            ("POST application/json", b"{\"a\":1}"),
+            ("POST application/protobuf", b"1"),
+            ("POST application/protobuf", b"\n\x03abc"),
+            ("POST ", &[8, 0x96, 1]),
+            ("PUT ", &[7]),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn bytes_are_read_and_written_as_okio_and_java_streams_do() -> Result<()> {
+    let mut vm = blank();
+    vm.bytes = 1 << 20;
+    let made = |vm: &mut Vm, class: &str, rest: &[V]| -> Result<V> {
+        let out = vm.alloc(class)?;
+        let args = [&[out.clone()], rest].concat();
+        invoke(vm, class, "<init>", &args)?;
+        Ok(out)
+    };
+    const BUFFER: &str = "Lokio/Buffer;";
+    const SOURCE: &str = "Lokio/BufferedSource;";
+    let buffer = made(&mut vm, BUFFER, &[])?;
+    invoke(&mut vm, BUFFER, "writeByte", &[buffer.clone(), N(0x1ff)])?;
+    invoke(&mut vm, BUFFER, "writeIntLe", &[buffer.clone(), N(-2)])?;
+    invoke(&mut vm, BUFFER, "writeShort", &[buffer.clone(), N(0x8001)])?;
+    let long = [buffer.clone(), N(1 << 40), N(0)];
+    invoke(&mut vm, BUFFER, "writeLongLe", &long)?;
+    invoke(
+        &mut vm,
+        BUFFER,
+        "writeUtf8",
+        &[buffer.clone(), S("한a".into())],
+    )?;
+    let array = vm.byte_array("[B", &[1, 2, 3, 4])?;
+    let part = [buffer.clone(), array.clone(), N(1), N(2)];
+    invoke(&mut vm, BUFFER, "write", &part)?;
+    assert_eq!(invoke(&mut vm, BUFFER, "size", &[buffer.clone()])?, N(21));
+    let at = [buffer.clone(), N(0), N(0)];
+    assert_eq!(invoke(&mut vm, BUFFER, "getByte", &at)?, N(-1));
+
+    let source = made(&mut vm, "Lokio/ForwardingSource;", &[buffer.clone()])?;
+    let wants = [source.clone(), N(22), N(0)];
+    assert_eq!(invoke(&mut vm, SOURCE, "request", &wants)?, N(0));
+    assert_eq!(
+        invoke(&mut vm, SOURCE, "readByte", &[source.clone()])?,
+        N(-1)
+    );
+    assert_eq!(
+        invoke(&mut vm, SOURCE, "readIntLe", &[source.clone()])?,
+        N(-2)
+    );
+    let short = invoke(&mut vm, SOURCE, "readShort", &[source.clone()])?;
+    assert_eq!(short, N(-32767));
+    let long = invoke(&mut vm, SOURCE, "readLongLe", &[source.clone()])?;
+    assert_eq!(long, N(1 << 40));
+    let count = [source.clone(), N(3), N(0)];
+    assert_eq!(invoke(&mut vm, SOURCE, "readUtf8", &count)?.text()?, "한");
+    invoke(&mut vm, SOURCE, "skip", &[source.clone(), N(1), N(0)])?;
+    let left = invoke(&mut vm, SOURCE, "readByteArray", &[source.clone()])?;
+    assert_eq!(vm.bytes_of(&left)?, [2, 3]);
+    assert_eq!(
+        invoke(&mut vm, SOURCE, "exhausted", &[source.clone()])?,
+        N(1)
+    );
+    let early = invoke(&mut vm, SOURCE, "readByte", &[source]).unwrap_err();
+    assert!(matches!(
+        early.downcast_ref(),
+        Some(GuestException::Raised("Ljava/io/EOFException;", _))
+    ));
+
+    const INPUT: &str = "Ljava/io/InputStream;";
+    let input = made(&mut vm, "Ljava/io/ByteArrayInputStream;", &[array.clone()])?;
+    assert_eq!(invoke(&mut vm, INPUT, "read", &[input.clone()])?, N(1));
+    let into = vm.byte_array("[B", &[0; 8])?;
+    let read = invoke(&mut vm, INPUT, "read", &[input.clone(), into.clone()])?;
+    assert_eq!((read, &vm.bytes_of(&into)?[..4]), (N(3), &[2, 3, 4, 0][..]));
+    assert_eq!(
+        invoke(&mut vm, INPUT, "read", &[input.clone(), into])?,
+        N(-1)
+    );
+    assert_eq!(invoke(&mut vm, INPUT, "read", &[input])?, N(-1));
+
+    const OUTPUT: &str = "Ljava/io/ByteArrayOutputStream;";
+    let output = made(&mut vm, OUTPUT, &[])?;
+    invoke(&mut vm, OUTPUT, "write", &[output.clone(), N(0x80)])?;
+    invoke(&mut vm, OUTPUT, "write", &[output.clone(), array])?;
+    let kept = invoke(&mut vm, OUTPUT, "toByteArray", &[output.clone()])?;
+    assert_eq!(vm.bytes_of(&kept)?, [0x80, 1, 2, 3, 4]);
+    let all = made(&mut vm, BUFFER, &[])?;
+    let moved = invoke(&mut vm, BUFFER, "writeAll", &[all.clone(), output])?;
+    let bytes = invoke(&mut vm, "Lkotlin/io/ByteStreamsKt;", "readBytes", &[all])?;
+    assert_eq!(
+        (moved, vm.bytes_of(&bytes)?),
+        (N(5), vec![0x80, 1, 2, 3, 4])
+    );
+
+    const CURSOR: &str = "Lokio/Buffer$UnsafeCursor;";
+    let long = (0..10000).map(|n| n as u8).collect::<Vec<_>>();
+    let seen = vm.stream(BUFFER, long.clone())?;
+    invoke(&mut vm, BUFFER, "skip", &[seen.clone(), N(3), N(0)])?;
+    let cursor = made(&mut vm, CURSOR, &[])?;
+    invoke(
+        &mut vm,
+        BUFFER,
+        "readAndWriteUnsafe",
+        &[seen.clone(), cursor.clone()],
+    )?;
+    let mut spans = vec![invoke(
+        &mut vm,
+        CURSOR,
+        "seek",
+        &[cursor.clone(), N(0), N(0)],
+    )?];
+    while spans.last() != Some(&N(-1)) {
+        let window = vm
+            .field(&cursor, "Lokio/Buffer$UnsafeCursor;:data", "window")?
+            .clone();
+        vm.edit(&window)?
+            .items
+            .iter_mut()
+            .for_each(|byte| *byte = N(byte.num().unwrap() ^ 1));
+        spans.push(invoke(&mut vm, CURSOR, "next", &[cursor.clone()])?);
+    }
+    invoke(
+        &mut vm,
+        "Lkotlin/io/CloseableKt;",
+        "closeFinally",
+        &[cursor, N(0)],
+    )?;
+    assert_eq!(spans, [N(8192), N(1805), N(-1)]);
+    let changed = long[3..].iter().map(|byte| byte ^ 1).collect::<Vec<_>>();
+    assert_eq!(vm.read_all(&seen, 0)?, changed);
+
+    let held = vm.stream(BUFFER, vec![0xff, 0])?;
+    let body = vm.object("Lokhttp3/ResponseBody;", "source", held)?;
+    let bytes = invoke(&mut vm, "Lokhttp3/ResponseBody;", "bytes", &[body])?;
+    assert_eq!(vm.get(&bytes)?.items, [N(-1), N(0)]);
+    Ok(())
+}
+
+#[test]
+fn platform_serializers_describe_themselves_to_a_format_a_package_brings() -> Result<()> {
+    let mut vm = blank();
+    vm.bytes = 1 << 20;
+    const DESCRIPTOR: &str = "Lkotlinx/serialization/descriptors/SerialDescriptor;";
+    const KINDS: &str = "Lkotlinx/serialization/descriptors/";
+    const BUILTIN: &str = "Lkotlinx/serialization/builtins/BuiltinSerializersKt;";
+    let text = vm.constant(
+        "Lkotlinx/serialization/internal/StringSerializer;",
+        "INSTANCE",
+    )?;
+    let list = invoke(&mut vm, BUILTIN, "ListSerializer", &[text])?;
+    let strategy = "Lkotlinx/serialization/KSerializer;";
+    let described = invoke(&mut vm, strategy, "getDescriptor", &[list.clone()])?;
+    let again = invoke(&mut vm, strategy, "getDescriptor", &[list])?;
+    assert_eq!(described, again);
+    let kind = invoke(&mut vm, DESCRIPTOR, "getKind", &[described.clone()])?;
+    assert_eq!(
+        kind,
+        vm.constant(&format!("{KINDS}StructureKind$LIST;"), "INSTANCE")?
+    );
+    let count = invoke(
+        &mut vm,
+        DESCRIPTOR,
+        "getElementsCount",
+        &[described.clone()],
+    )?;
+    let notes = [described.clone(), N(0)];
+    let notes = invoke(&mut vm, DESCRIPTOR, "getElementAnnotations", &notes)?;
+    assert_eq!((count, vm.get(&notes)?.items.len()), (N(1), 0));
+    let inner = invoke(
+        &mut vm,
+        DESCRIPTOR,
+        "getElementDescriptor",
+        &[described, N(0)],
+    )?;
+    let kind = invoke(&mut vm, DESCRIPTOR, "getKind", &[inner.clone()])?;
+    assert_eq!(
+        &*vm.get(&kind)?.class,
+        "Lkotlinx/serialization/descriptors/PrimitiveKind$STRING;"
+    );
+    assert!(vm
+        .dex
+        .derives(&vm.get(&kind)?.class, &format!("{KINDS}PrimitiveKind;")));
+    assert!(!vm
+        .dex
+        .derives(&vm.get(&kind)?.class, &format!("{KINDS}StructureKind;")));
+    let name = invoke(&mut vm, DESCRIPTOR, "getSerialName", &[inner])?;
+    assert_eq!(name.text()?, "kotlin.String");
+    let bytes = invoke(&mut vm, BUILTIN, "ByteArraySerializer", &[])?;
+    assert_eq!(bytes, invoke(&mut vm, BUILTIN, "ByteArraySerializer", &[])?);
+
+    const INTEGERS: &str = "Lkotlinx/serialization/protobuf/ProtoIntegerType;";
+    let all = invoke(&mut vm, INTEGERS, "values", &[])?;
+    let fixed = vm.get(&all)?.items[2].clone();
+    assert_eq!(fixed, vm.constant(INTEGERS, "FIXED")?);
+    assert_eq!(
+        invoke(&mut vm, "Ljava/lang/Enum;", "ordinal", &[fixed])?,
+        N(2)
+    );
+
+    // "hi" as a raw deflate stream.
+    let packed = vm.stream("Lokio/Buffer;", vec![0xcb, 0xc8, 0x04, 0x00])?;
+    let inflater = vm.alloc("Ljava/util/zip/Inflater;")?;
+    invoke(
+        &mut vm,
+        "Ljava/util/zip/Inflater;",
+        "<init>",
+        &[inflater.clone(), N(1)],
+    )?;
+    let plain = vm.alloc("Lokio/InflaterSource;")?;
+    let args = [plain.clone(), packed, inflater];
+    invoke(&mut vm, "Lokio/InflaterSource;", "<init>", &args)?;
+    let read = invoke(&mut vm, "Lokio/BufferedSource;", "readUtf8", &[plain])?;
+    assert_eq!(read.text()?, "hi");
     Ok(())
 }

@@ -11,14 +11,17 @@ mod headers;
 mod jsoup;
 mod requests;
 mod responses;
+mod streams;
 mod urls;
 
 pub type Headers = BTreeMap<String, String>;
 pub const FINAL_URL: &str = ":url";
+/// The body of an answer made up to see what the interceptors do with one.
+pub(crate) const MADE: &[u8] = b"\x89made answer\r\n";
 pub struct Response {
     pub status: u16,
     pub headers: Headers,
-    pub body: String,
+    pub body: Vec<u8>,
 }
 
 pub trait Host {
@@ -47,23 +50,17 @@ pub trait Host {
         false
     }
 
-    fn post_form(
+    /// Sends a body by POST or PUT as this content type; an empty type sends none.
+    fn send(
         &self,
+        _verb: &str,
         _url: &Url,
         _headers: &Headers,
-        _body: &str,
+        _kind: &str,
+        _body: &[u8],
         _cancel: &AtomicBool,
     ) -> Result<Response> {
-        bail!("form POST disabled")
-    }
-    fn post_json(
-        &self,
-        _url: &Url,
-        _headers: &Headers,
-        _body: &str,
-        _cancel: &AtomicBool,
-    ) -> Result<Response> {
-        bail!("JSON POST disabled")
+        bail!("sending a body is disabled")
     }
     fn get_once(&self, _url: &Url, _headers: &Headers, _cancel: &AtomicBool) -> Result<Response> {
         bail!("redirect control unavailable")
@@ -258,7 +255,8 @@ impl Vm<'_> {
                 bail!(GuestException::Raised("Ljava/io/IOException;", "refused"));
             }
             let headers = self.alloc("Lokhttp3/Headers;")?;
-            return self.response(status, request.clone(), headers, String::new());
+            let body = if status == 200 { MADE.to_vec() } else { vec![] };
+            return self.response(status, request.clone(), headers, body);
         }
         if self.pace.is_some() {
             self.reached = Some(request.clone());
@@ -329,15 +327,14 @@ impl Vm<'_> {
             headers.retain(|key, _| !key.eq_ignore_ascii_case("cookie"));
             headers.insert("Cookie".into(), text);
         }
-        let mut response = if let Some(body) = self.get(request)?.fields.get("post") {
-            let text = self.field(body, "text", "missing HTTP body")?.text()?;
-            ensure!(text.len() <= 65536, "request size");
-            if &*self.get(body)?.class == "Lokhttp3/FormBody;" {
-                host.post_form(&url, &headers, text, self.cancel)?
-            } else {
-                serde_json::from_str::<serde_json::Value>(text)?;
-                host.post_json(&url, &headers, text, self.cancel)?
-            }
+        let mut response = if let Some(body) = self.get(request)?.fields.get("post").cloned() {
+            let (kind, bytes) = self.posted(&body, depth)?;
+            ensure!(bytes.len() <= 65536, "request size");
+            let verb = match self.get(request)?.fields.get("verb") {
+                Some(S(verb)) => verb.clone(),
+                _ => "POST".into(),
+            };
+            host.send(&verb, &url, &headers, &kind, &bytes, self.cancel)?
         } else {
             if self.get(call)?.fields.get("followRedirects") == Some(&N(0)) {
                 host.get_once(&url, &headers, self.cancel)?
@@ -376,7 +373,18 @@ impl Vm<'_> {
             "Leu/kanade/tachiyomi/network/RequestsKt;" => self.requests(m, args, depth),
             c if c.starts_with("Lokhttp3/CacheControl") => self.requests(m, args, depth),
             c if c.starts_with("Lokhttp3/Response") => self.responses(m, args, depth),
-            c if c.starts_with("Lokio/") => self.responses(m, args, depth),
+            c if c.starts_with("Lokio/")
+                || c.starts_with("Ljava/io/")
+                || c == "Lkotlin/io/ByteStreamsKt;"
+                || c == "Lkotlin/io/CloseableKt;"
+                || c == "Ljava/util/zip/Inflater;" =>
+            {
+                match self.streams(m, args, depth)? {
+                    None if c.starts_with("Lokio/") => self.responses(m, args, depth),
+                    None => self.client(m, args, depth),
+                    found => Ok(found),
+                }
+            }
             c if c.starts_with("Lokhttp3/Headers") => self.headers(m, args, depth),
             c if c.starts_with("Lokhttp3/Cookie") => self.headers(m, args, depth),
             "Landroid/webkit/CookieManager;" => self.headers(m, args, depth),
@@ -525,14 +533,9 @@ impl Vm<'_> {
                 [res, base, N(mask), _],
             ) => {
                 self.settle(res)?;
+                let body = self.field(res, "body", "no body")?.clone();
+                let body = S(self.body_text(&body, depth)?);
                 let fields = &self.get(res)?.fields;
-                let body = self
-                    .field(
-                        fields.get("body").context("no body")?,
-                        "string",
-                        "no source",
-                    )?
-                    .clone();
                 let base = if mask & 1 != 0 || base == &N(0) {
                     self.field(
                         fields.get("request").context("no request")?,

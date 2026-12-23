@@ -103,7 +103,7 @@ impl Vm<'_> {
         let headers = g.headers.clone().context("missing image headers")?;
         let response = self.object("Lokhttp3/Response;", "headers", headers)?;
         let stream = self.alloc("Ljava/io/InputStream;")?;
-        let body = self.object("Lokhttp3/ResponseBody;", "string", stream)?;
+        let body = self.object("Lokhttp3/ResponseBody;", "source", stream)?;
         self.set(&response, "body", body)?;
         self.set(&response, "code", N(200))?;
         self.set(&response, "request", request.clone())?;

@@ -23,6 +23,8 @@ class RequestPaceGlitch {
 
 typedef PaceAskGlitch = Future<(List<(int, Duration)>, bool)> Function(Uri url);
 typedef BackupAskGlitch = Future<(Uri, Map<String, String>)?> Function(Uri url);
+typedef SentAskGlitch =
+    Future<(Uri, Map<String, String>, List<int>?)?> Function(Uri url);
 
 /// Read once for each host and first folder: extensions leave out covers or pages by their path.
 class SourcePaceGlitch {
@@ -35,7 +37,7 @@ class SourcePaceGlitch {
 
   final PaceAskGlitch _ask;
   final BackupAskGlitch? _backup;
-  final BackupAskGlitch? _sent;
+  final SentAskGlitch? _sent;
   final _places = <(String, String), Future<RequestPaceGlitch?>>{};
   final _moved = <(String, String)>{};
   final _paces = <String, RequestPaceGlitch>{};
@@ -46,7 +48,7 @@ class SourcePaceGlitch {
     Object key,
     PaceAskGlitch ask, [
     BackupAskGlitch? backup,
-    BackupAskGlitch? sent,
+    SentAskGlitch? sent,
   ]) {
     _owners[headers] = _sources.putIfAbsent(
       key,
@@ -103,7 +105,7 @@ class SourcePaceGlitch {
     url,
   )).timeout(const Duration(seconds: 5), onTimeout: () => null);
 
-  Future<(Uri, Map<String, String>)?> _where(Uri url) async {
+  Future<(Uri, Map<String, String>, List<int>?)?> _where(Uri url) async {
     if (_sent == null) return null;
     await _known(url);
     if (!_moved.contains(_place(url))) return null;
@@ -138,6 +140,13 @@ class SourcePaceGlitch {
     }
 
     final sent = await source?._where(url);
+    if (sent?.$3 case final bytes?) {
+      return StreamedResponse(
+        Stream.value(bytes),
+        200,
+        contentLength: bytes.length,
+      );
+    }
     final StreamedResponse first;
     try {
       first = await send(sent?.$1 ?? url, sent?.$2);

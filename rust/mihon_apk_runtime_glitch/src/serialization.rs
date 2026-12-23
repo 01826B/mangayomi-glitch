@@ -569,26 +569,42 @@ impl Vm<'_> {
         }
         Ok(())
     }
-    fn descriptor_of(&mut self, codec: &V, depth: usize) -> Result<V> {
+    /// A serializer's descriptor; a platform serializer keeps the one it was first asked for, as a format may know a descriptor by which object it is.
+    pub(crate) fn descriptor_of(&mut self, codec: &V, depth: usize) -> Result<V> {
         let class = self.get(codec)?.class.clone();
         if let Some((unit, method)) = self.dex.find(&class, "getDescriptor")? {
             return self.execute(unit, method, std::slice::from_ref(codec), depth + 1);
         }
-        if &*class != NULLABLE {
-            let items = self.copy_items(codec)?;
+        if let Some(kept) = self.get(codec)?.fields.get("descriptor") {
+            return Ok(kept.clone());
+        }
+        let out = if &*class != NULLABLE {
+            let mut items = self.copy_items(codec)?;
+            if &*class == ENUM {
+                items = items.into_iter().step_by(2).collect();
+            }
             let out = self.collection(DESCRIPTOR, items)?;
             self.set(&out, "serializer", codec.clone())?;
-            return Ok(out);
-        }
-        let inner = self.get(codec)?.items.first().context("nullable codec")?;
-        let inner = self.descriptor_of(&inner.clone(), depth + 1)?;
-        let out = self.with_fields(DESCRIPTOR, &inner)?;
-        self.edit(&out)?.items = self.copy_items(&inner)?;
-        self.set(&out, "nullable", N(1))?;
+            if let Some(name) = self.serial_name(codec)? {
+                self.set(&out, "serialName", name)?;
+            }
+            out
+        } else {
+            let inner = self.get(codec)?.items.first().context("nullable codec")?;
+            let inner = self.descriptor_of(&inner.clone(), depth + 1)?;
+            let out = self.with_fields(DESCRIPTOR, &inner)?;
+            self.edit(&out)?.items = self.copy_items(&inner)?;
+            self.set(&out, "nullable", N(1))?;
+            out
+        };
+        self.set(codec, "descriptor", out.clone())?;
         Ok(out)
     }
 
     pub fn serialization(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {
+        if let Some(value) = self.own_format(m, args, depth)? {
+            return Ok(Some(value));
+        }
         let value = match (&*m.class, &*m.name, args) {
             (
                 "Lkotlinx/serialization/descriptors/SerialDescriptorsKt;",
@@ -617,7 +633,10 @@ impl Vm<'_> {
                     "descriptor type parameters"
                 );
                 let d = self.object(DESCRIPTOR, "serialName", S(name.clone()))?;
-                let kind = self.alloc("Lkotlinx/serialization/descriptors/StructureKind$CLASS;")?;
+                let kind = self.constant(
+                    "Lkotlinx/serialization/descriptors/StructureKind$CLASS;",
+                    "INSTANCE",
+                )?;
                 self.set(&d, "kind", kind)?;
                 d
             }
@@ -913,7 +932,8 @@ impl Vm<'_> {
                 _,
             ) => return Err(GuestException::MissingField.into()),
             (DESCRIPTOR, "getElementAnnotations", [r, N(index)]) => {
-                self.serial_key(r, *index)?;
+                let count = self.get(r)?.items.len();
+                ensure!(usize::try_from(*index)? < count, "descriptor index");
                 if let Some(v) = self
                     .get(r)?
                     .fields
@@ -976,6 +996,16 @@ impl Vm<'_> {
             }
             (DESCRIPTOR, "getSerialName", [r]) => {
                 self.field(r, "serialName", "descriptor name")?.clone()
+            }
+            (
+                "Lkotlinx/serialization/json/okio/OkioStreamsKt;",
+                "decodeFromBufferedSource",
+                [json, codec, source @ R(_)],
+            ) => {
+                let bytes = self.read_all(source, depth)?;
+                let text = String::from_utf8_lossy(&bytes);
+                self.spend(text.len(), "JSON size")?;
+                self.decode_text(codec, &text, depth + 1, json)?
             }
             (
                 "Lkotlinx/serialization/json/okio/OkioStreamsKt;",

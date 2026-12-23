@@ -3,19 +3,60 @@ use super::*;
 const FORM: &str = "application/x-www-form-urlencoded";
 
 impl Vm<'_> {
-    fn request_body(&mut self, text: std::sync::Arc<str>, media: Option<&V>) -> Result<V> {
+    /// The content type and bytes a request body goes out with. JSON text goes as plain `application/json` unless it names another type; a body of the package's own class writes itself.
+    pub(super) fn posted(&mut self, body: &V, depth: usize) -> Result<(String, Vec<u8>)> {
+        let class = self.get(body)?.class.clone();
+        if let Some((unit, method)) = self.dex.find(&class, "writeTo")? {
+            let sink = self.stream("Lokio/Buffer;", vec![])?;
+            self.execute(unit, method, &[body.clone(), sink.clone()], depth + 1)?;
+            let kind = match self.dex.find(&class, "contentType")? {
+                Some((unit, method)) => self.execute(unit, method, &[body.clone()], depth + 1)?,
+                None => N(0),
+            };
+            let kind = match kind {
+                R(_) => self.field(&kind, "value", "media type")?.text()?.into(),
+                _ => String::new(),
+            };
+            return Ok((kind, self.read_all(&sink, depth)?));
+        }
+        let held = self.get(body)?;
+        let declared = held.fields.get("media");
+        let declared = declared.and_then(|media| self.get(media).ok()?.fields.get("value"));
+        let declared = declared
+            .and_then(|kind| kind.text().ok())
+            .unwrap_or_default();
+        Ok(match held.fields.get("text") {
+            Some(S(text)) if &*held.class == "Lokhttp3/FormBody;" => {
+                (FORM.into(), text.as_bytes().into())
+            }
+            Some(S(text))
+                if (declared.is_empty() || declared.starts_with("application/json"))
+                    && serde_json::from_str::<serde_json::Value>(text).is_ok() =>
+            {
+                ("application/json".into(), text.as_bytes().into())
+            }
+            Some(S(text)) => (declared.into(), text.as_bytes().into()),
+            _ => match held.fields.get("bytes") {
+                Some(B(bytes)) => (declared.into(), bytes.to_vec()),
+                _ => bail!("missing HTTP body"),
+            },
+        })
+    }
+    fn request_body(&mut self, bytes: Vec<u8>, media: Option<&V>) -> Result<V> {
         let kind = media.and_then(|media| self.get(media).ok()?.fields.get("value")?.text().ok());
         // Text that says it is a form is sent as one.
         let form = kind.and_then(|kind| kind.split(';').next()) == Some(FORM);
-        let body = self.object(
-            if form {
-                "Lokhttp3/FormBody;"
-            } else {
-                "Lokhttp3/RequestBody;"
-            },
-            "text",
-            S(text),
-        )?;
+        let class = if form {
+            "Lokhttp3/FormBody;"
+        } else {
+            "Lokhttp3/RequestBody;"
+        };
+        let body = match String::from_utf8(bytes) {
+            Ok(text) => self.object(class, "text", S(text.into()))?,
+            Err(other) => {
+                self.object(class, "bytes", B(std::sync::Arc::new(other.into_bytes())))?
+            }
+        };
         if let Some(media) = media {
             self.set(&body, "media", media.clone())?;
         }
@@ -56,10 +97,11 @@ impl Vm<'_> {
             }
             ("Lokhttp3/Request;", "body", [r]) => self.nullable(r, "post")?,
             ("Lokhttp3/Request;", "method", [r]) => {
-                S(if self.get(r)?.fields.contains_key("post") {
-                    "POST"
-                } else {
-                    "GET"
+                let held = &self.get(r)?.fields;
+                S(match (held.get("verb"), held.contains_key("post")) {
+                    (Some(S(verb)), true) => verb,
+                    (_, true) => "POST",
+                    _ => "GET",
                 }
                 .into())
             }
@@ -100,14 +142,9 @@ impl Vm<'_> {
             ("Lokhttp3/RequestBody$Companion;", "create$default", [_, data, mime, N(mask), _])
                 if &*self.get(data)?.class == "Lokio/ByteString;" =>
             {
-                let bytes = self
-                    .get(data)?
-                    .items
-                    .iter()
-                    .map(|n| Ok(n.num()? as u8))
-                    .collect::<Result<Vec<_>>>()?;
+                let bytes = self.byte_part(data, &[])?;
                 let given = mask & 1 == 0 && *mime != N(0);
-                self.request_body(String::from_utf8(bytes)?.into(), given.then_some(mime))?
+                self.request_body(bytes, given.then_some(mime))?
             }
             (
                 "Lokhttp3/RequestBody$Companion;",
@@ -134,7 +171,7 @@ impl Vm<'_> {
                     .map(|b| b.num().map(|n| n as u8))
                     .collect::<Result<Vec<_>>>()?;
                 let given = mask & 1 == 0 && *mime != N(0);
-                self.request_body(String::from_utf8(text)?.into(), given.then_some(mime))?
+                self.request_body(text, given.then_some(mime))?
             }
             ("Lokhttp3/RequestBody$Companion;", "create", [_, S(text), media]) => {
                 let mime = self.field(media, "value", "missing content type")?.text()?;
@@ -142,7 +179,7 @@ impl Vm<'_> {
                     matches!(mime.split(';').next(), Some(FORM | "application/json")),
                     "unsupported POST content type"
                 );
-                self.request_body(text.clone(), Some(media))?
+                self.request_body(text.as_bytes().to_vec(), Some(media))?
             }
             (
                 "Leu/kanade/tachiyomi/network/RequestsKt;",
@@ -191,8 +228,13 @@ impl Vm<'_> {
                 }
                 req
             }
-            ("Lokhttp3/Request$Builder;", "post", [r, body]) => {
+            // A body goes out by POST unless the request names PUT, the other way a package sends one.
+            ("Lokhttp3/Request$Builder;", sent @ ("post" | "put"), [r, body]) => {
                 self.set(r, "post", body.clone())?;
+                self.edit(r)?.fields.remove("verb");
+                if sent == "put" {
+                    self.set(r, "verb", S("PUT".into()))?;
+                }
                 r.clone()
             }
             ("Lokhttp3/Request;", "header", [r, S(key)]) => {
@@ -229,19 +271,27 @@ impl Vm<'_> {
                 }
                 r.clone()
             }
-            ("Lokhttp3/Request$Builder;", "<init>", [_]) => N(0),
+            ("Lokhttp3/Request$Builder;" | "Lokhttp3/RequestBody;", "<init>", [_]) => N(0),
             // The host has no HEAD: the same answer comes with a body nobody reads.
             ("Lokhttp3/Request$Builder;", "get" | "head", [r]) => {
                 self.edit(r)?.fields.remove("post");
                 r.clone()
             }
             ("Lokhttp3/Request$Builder;", "method", [r, S(name), body]) => {
-                match &**name {
-                    "GET" | "HEAD" => self.edit(r)?.fields.remove("post"),
-                    "POST" => self.edit(r)?.fields.insert("post".into(), body.clone()),
+                let builder = "Lokhttp3/Request$Builder;";
+                let sent = match &**name {
+                    "GET" | "HEAD" => {
+                        return self.requests(&Member::host(builder, "get"), &[r.clone()], depth)
+                    }
+                    "POST" => "post",
+                    "PUT" => "put",
                     _ => bail!("HTTP method not enabled"),
                 };
-                r.clone()
+                return self.requests(
+                    &Member::host(builder, sent),
+                    &[r.clone(), body.clone()],
+                    depth,
+                );
             }
             ("Lokhttp3/Request$Builder;", "url", [r, S(url)]) => {
                 self.set(r, "url", S(url.clone()))?;
@@ -250,7 +300,7 @@ impl Vm<'_> {
             ("Lokhttp3/Request$Builder;", "build", [r]) => {
                 self.with_fields("Lokhttp3/Request;", r)?
             }
-            ("Lokhttp3/Request$Builder;", "post" | "put" | "delete", _) => {
+            ("Lokhttp3/Request$Builder;", "delete" | "patch", _) => {
                 bail!("HTTP method not enabled")
             }
             _ => return self.client(m, args, depth),

@@ -149,9 +149,10 @@ void main() {
       (url) async {
         asked.add(url.path);
         if (url.path == '/a/broken') throw StateError('no picture');
+        if (url.path == '/a/made') return (url, <String, String>{}, [7, 8]);
         return url.path == '/a/own'
             ? null
-            : (Uri.https('cdn', url.path), {'Referer': 'r'});
+            : (Uri.https('cdn', url.path), {'Referer': 'r'}, null);
       },
     );
     Future<String> from(String host, String path) async {
@@ -171,8 +172,14 @@ void main() {
     expect(await from('moved', '/a/1'), 'https://cdn/a/1 {Referer: r}');
     expect(await from('moved', '/a/broken'), 'https://moved/a/broken null');
     expect(await from('moved', '/a/2'), 'https://cdn/a/2 {Referer: r}');
+    final made = await SourcePaceGlitch.send(
+      pace,
+      Uri.https('moved', '/a/made'),
+      (url, own) => throw StateError('asked again'),
+    );
+    expect(await made.stream.toBytes(), [7, 8]);
     expect(await from('moved', '/a/own'), 'https://moved/a/own null');
     expect(await from('moved', '/a/3'), 'https://moved/a/3 null');
-    expect(asked, ['/a/1', '/a/broken', '/a/2', '/a/own']);
+    expect(asked, ['/a/1', '/a/broken', '/a/2', '/a/made', '/a/own']);
   });
 }

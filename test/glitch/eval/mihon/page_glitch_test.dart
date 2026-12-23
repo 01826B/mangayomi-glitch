@@ -36,6 +36,14 @@ void main() {
     expect(url.host, 'node.example');
     expect(headers, {'referer': 'https://source.example/'});
     expect(
+      mihonImageBytesGlitch({
+        'url': 'https://node.example/1',
+        'headers': {},
+        'body': '/9g=',
+      })?.$3,
+      [0xff, 0xd8],
+    );
+    expect(
       () => mihonImageRequestGlitch({'url': '/data/1.gif', 'headers': {}}),
       throwsFormatException,
     );

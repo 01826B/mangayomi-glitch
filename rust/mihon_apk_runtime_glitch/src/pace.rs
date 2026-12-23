@@ -22,7 +22,8 @@ fn limits(waits: &[i64]) -> Vec<(usize, i64)> {
 
 impl Vm<'_> {
     /// Runs on a clock only the interceptors' waits move and stops short of the network; answers the
-    /// `[requests, milliseconds]` limits, and whether the interceptors ask the network for another address than the picture's.
+    /// `[requests, milliseconds]` limits, and whether the interceptors ask the network for another address than the
+    /// picture's or change the answer they are given.
     pub(crate) fn request_pace(&mut self, source: &V, req: &Value) -> Result<Value> {
         let image = req["pageData"]["imageUrl"].as_str().context("image")?;
         ensure!(image.len() <= 65536, "image size");
@@ -71,6 +72,21 @@ impl Vm<'_> {
                 break;
             }
         }
+        // An answer the interceptors do not hand back as it came is theirs to give, like one from another address.
+        if !moved && !waits.is_empty() {
+            let request =
+                self.http_builtin(HTTP, "imageRequest", &[source.clone(), page.clone()])?;
+            let call =
+                self.http_builtin("Lokhttp3/OkHttpClient;", "newCall", &[client, request])?;
+            self.refused = Some((200, vec![]));
+            let answer = self.exchange(&call, false);
+            self.refused = None;
+            moved = match answer.and_then(|answer| Ok(self.field(&answer, "body", "body")?.clone()))
+            {
+                Ok(body) => self.body_held(&body)? != Some(crate::http::MADE),
+                Err(_) => true,
+            };
+        }
         // The first wait is what earlier requests left over, not a limit.
         let left = waits.first().copied().unwrap_or(0);
         waits.iter_mut().for_each(|wait| *wait -= left);
@@ -78,7 +94,8 @@ impl Vm<'_> {
     }
 
     /// The request the package's client hands back for a picture, as the app's own cover and page fetches make it:
-    /// what the interceptors read on the way is fetched here, the picture is left to the app. Null when they read the picture too.
+    /// what the interceptors read on the way is fetched here, the picture is left to the app. When they open the
+    /// picture too it is fetched here and comes back as `body`, the bytes their code made of it.
     pub(crate) fn image_sent(&mut self, source: &V, req: &Value) -> Result<Value> {
         let image = req["pageData"]["imageUrl"].as_str().context("image")?;
         ensure!(image.len() <= 65536, "image size");
@@ -91,18 +108,23 @@ impl Vm<'_> {
         let request = self.http_builtin(HTTP, "imageRequest", &[source.clone(), page])?;
         let call = self.http_builtin("Lokhttp3/OkHttpClient;", "newCall", &[client, request])?;
         self.held = true;
+        // A package changes a picture a byte at a time, so each byte received earns that loop's steps.
+        self.gc.work = 32;
         let answer = self.exchange(&call, false);
         self.held = false;
-        let answer = match answer {
-            Ok(answer) => answer,
-            // The host reads text only: a picture the interceptors opened is theirs to change, which the drawing path does.
-            Err(e) if e.is::<std::string::FromUtf8Error>() => return Ok(Value::Null),
-            Err(e) => return Err(e),
-        };
+        let answer = answer?;
+        let mut asked = self.asked_image(self.field(&answer, "request", "missing request")?)?;
         if !self.get(&answer)?.fields.contains_key("held") {
-            return Ok(Value::Null);
+            use base64::{engine::general_purpose::STANDARD, Engine};
+            ensure!(
+                self.field(&answer, "code", "status")? == &N(200),
+                "image HTTP status"
+            );
+            let body = self.field(&answer, "body", "image body")?.clone();
+            let source = self.body_source(&body)?;
+            asked["body"] = json!(STANDARD.encode(self.read_all(&source, 0)?));
         }
-        self.asked_image(self.field(&answer, "request", "missing request")?)
+        Ok(asked)
     }
 
     /// Where the interceptors turn when the picture's own server fails: refuses the first address and answers the next one asked.

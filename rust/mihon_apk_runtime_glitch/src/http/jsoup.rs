@@ -937,6 +937,13 @@ impl Vm<'_> {
                 let tag = self.field(r, "tagName", "tag")?;
                 N(BLOCK_TAGS.contains(&tag.text()?) as i64)
             }
+            ("Lorg/jsoup/Jsoup;", "parse", [stream @ R(_), charset @ (S(_) | N(0)), ..]) => {
+                let bytes = self.read_all(stream, 0)?;
+                let text = page_text(&bytes, charset.text().ok());
+                let mut read = args.to_vec();
+                read[0] = self.string(text)?;
+                return self.jsoup(m, &read);
+            }
             ("Lorg/jsoup/parser/Parser;", "xmlParser", []) => {
                 self.alloc("Lorg/jsoup/parser/Parser;")?
             }
@@ -1590,4 +1597,22 @@ impl Vm<'_> {
         };
         Ok(Some(out))
     }
+}
+
+/// The text of a page read as bytes, as jsoup finds it: the charset it was told, else a byte order mark, else what the page's own `meta` says, else UTF-8.
+fn page_text(bytes: &[u8], charset: Option<&str>) -> String {
+    let label = |name: &[u8]| encoding_rs::Encoding::for_label(name);
+    let told = charset.and_then(|name| label(name.as_bytes()));
+    let written = || {
+        let head = &bytes[..bytes.len().min(5120)];
+        let meta = regex::bytes::Regex::new(r#"(?i)<meta[^>]+charset\s*=\s*["']?([\w-]+)"#).ok()?;
+        label(meta.captures(head)?.get(1)?.as_bytes())
+    };
+    let marked = encoding_rs::Encoding::for_bom(bytes).is_some();
+    let codec = told.or_else(|| (!marked).then(written).flatten());
+    codec
+        .unwrap_or(encoding_rs::UTF_8)
+        .decode(bytes)
+        .0
+        .into_owned()
 }

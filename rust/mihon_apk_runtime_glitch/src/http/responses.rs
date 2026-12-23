@@ -25,12 +25,16 @@ impl Vm<'_> {
                 self.http_builtin("Lokhttp3/Headers;", "values", &[h, S(key.clone())])?
             }
             ("Lokhttp3/Response;", "peekBody", [r, N(limit), _]) => {
-                let body = self.field(r, "body", "response body")?;
-                let text = self.field(body, "string", "response bytes")?.text()?;
-                let length = usize::try_from(*limit)?.min(text.len());
-                let peek = String::from_utf8_lossy(&text.as_bytes()[..length]).into_owned();
+                let body = self.field(r, "body", "response body")?.clone();
+                let held = self.body_bytes(&body, depth)?;
+                let peek = held[..usize::try_from(*limit)?.min(held.len())].to_vec();
                 self.spend(peek.len(), "body limit")?;
-                self.object("Lokhttp3/ResponseBody;", "string", S(peek.into()))?
+                let source = self.stream("Lokio/Buffer;", peek)?;
+                let peek = self.object("Lokhttp3/ResponseBody;", "source", source)?;
+                if let Some(kind) = self.get(&body)?.fields.get("contentType").cloned() {
+                    self.set(&peek, "contentType", kind)?;
+                }
+                peek
             }
             ("Lokhttp3/Response;", "isRedirect", [r]) => {
                 let code = self.field(r, "code", "status")?.num()?;
@@ -47,55 +51,30 @@ impl Vm<'_> {
                 "create" | "create$default",
                 [_, data, media, ..],
             ) => {
-                let text = match data {
-                    S(_) => data.clone(),
-                    bytes => {
-                        let bytes = self.get(bytes)?.items.iter();
-                        let bytes = bytes.map(|b| b.num().map(|n| n as u8));
-                        let text = String::from_utf8(bytes.collect::<Result<_>>()?);
-                        self.string(text.ok().context("binary response body")?)?
+                let body = match data {
+                    S(_) => self.object("Lokhttp3/ResponseBody;", "string", data.clone())?,
+                    held => {
+                        let source = match &*self.get(held)?.class {
+                            "[B" | "Lokio/ByteString;" => {
+                                let bytes = self.bytes_of(held)?;
+                                self.spend(bytes.len(), "body limit")?;
+                                self.stream("Lokio/Buffer;", bytes)?
+                            }
+                            _ => held.clone(),
+                        };
+                        self.object("Lokhttp3/ResponseBody;", "source", source)?
                     }
                 };
-                let body = self.object("Lokhttp3/ResponseBody;", "string", text)?;
                 self.set(&body, "contentType", media.clone())?;
                 body
             }
             ("Lokhttp3/ResponseBody;", "contentType", [r]) => self.nullable(r, "contentType")?,
-            ("Lokhttp3/ResponseBody;", "byteStream" | "source", [r]) => {
-                self.field(r, "string", "body").cloned()?
-            }
-            ("Lokio/Buffer;", "<init>", [r]) => {
-                self.edit(r)?.items.clear();
-                N(0)
-            }
-            ("Lokio/Buffer;", "writeUtf8", [r, S(s)]) => {
-                self.spend(s.len() * std::mem::size_of::<V>(), "buffer budget")?;
-                self.edit(r)?.items.extend(s.bytes().map(|b| N(b.into())));
-                r.clone()
-            }
-            ("Lokio/Buffer;", "write", [r, bytes])
-                if &*self.get(bytes)?.class == "Lokio/ByteString;" =>
-            {
-                let data = self.copy_items(bytes)?;
-                self.edit(r)?.items.extend(data);
-                r.clone()
-            }
-            ("Lokio/Buffer;", "getByte", [r, N(pos), _]) => {
-                let byte = self
-                    .get(r)?
-                    .items
-                    .get(usize::try_from(*pos)?)
-                    .context("buffer offset")?
-                    .num()?;
-                N(byte as i8 as i64)
-            }
-            ("Lokio/Buffer;", "readUtf8", [r]) => {
-                let data = std::mem::take(&mut self.edit(r)?.items);
-                let bytes = data
-                    .into_iter()
-                    .map(|v| Ok(v.num()? as u8))
-                    .collect::<Result<Vec<_>>>()?;
-                S(String::from_utf8_lossy(&bytes).into_owned().into())
+            ("Lokhttp3/ResponseBody;", "byteStream" | "source", [r]) => self.body_source(r)?,
+            ("Lokhttp3/ResponseBody;", "string", [r]) => S(self.body_text(r, depth)?),
+            ("Lokhttp3/ResponseBody;", name @ ("bytes" | "byteString"), [r]) => {
+                let source = self.body_source(r)?;
+                let bytes = self.read_all(&source, depth)?;
+                self.give(name, bytes)?
             }
             (
                 "Lokio/ByteString$Companion;",
@@ -157,15 +136,20 @@ impl Vm<'_> {
                 let bytes = self.copy_items(r)?;
                 self.collection("[B", bytes)?
             }
-            ("Lokio/BufferedSource;", "rangeEquals", [S(s), N(offset), _, bytes]) => {
-                let expected = &self.get(bytes)?.items;
-                N(usize::try_from(*offset)
-                    .ok()
-                    .and_then(|n| s.as_bytes().get(n..))
-                    .and_then(|rest| rest.get(..expected.len()))
-                    .is_some_and(|slice| {
-                        slice.iter().zip(expected).all(|(&b, v)| *v == N(b as i64))
-                    }) as i64)
+            ("Lokio/BufferedSource;", "rangeEquals", [r, N(offset), _, bytes]) => {
+                let expected = self.bytes_of(bytes)?;
+                let Ok(start) = usize::try_from(*offset) else {
+                    return Ok(Some(N(0)));
+                };
+                let end = start.saturating_add(expected.len());
+                let held = match r {
+                    S(text) => text.as_bytes(),
+                    _ => {
+                        self.fill(r, end, depth)?;
+                        self.unread(r)?
+                    }
+                };
+                N((held.get(start..end) == Some(&expected[..])) as i64)
             }
             ("Lokhttp3/Response;", "newBuilder", [r])
             | ("Lokhttp3/Response$Builder;", "build", [r]) => {
@@ -202,8 +186,7 @@ impl Vm<'_> {
                 self.set(r, &m.name, value.clone())?;
                 r.clone()
             }
-            ("Lokhttp3/Response;", "request" | "body" | "code" | "headers", [r])
-            | ("Lokhttp3/ResponseBody;", "string", [r]) => self
+            ("Lokhttp3/Response;", "request" | "body" | "code" | "headers", [r]) => self
                 .get(r)?
                 .fields
                 .get(&m.name)

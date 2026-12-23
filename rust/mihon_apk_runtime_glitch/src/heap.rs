@@ -24,6 +24,9 @@ impl Fields {
     pub fn get(&self, key: &str) -> Option<&V> {
         self.find(key).ok().map(|i| &self.0[i].1)
     }
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut V> {
+        self.find(key).ok().map(|i| &mut self.0[i].1)
+    }
     pub fn contains_key(&self, key: &str) -> bool {
         self.find(key).is_ok()
     }
@@ -126,6 +129,8 @@ pub struct Reclaim {
     /// Everything below this index was in use when it was last looked at.
     clean: usize,
     pub received: usize,
+    /// Steps a received byte may earn past the small room, when more than the usual four.
+    pub work: usize,
     /// How long this request has been matching patterns.
     pub(crate) matching: std::time::Duration,
     audit: usize,
@@ -224,7 +229,8 @@ impl<'a> Vm<'a> {
     pub(crate) fn receive(&mut self, size: usize) -> Result<()> {
         self.gc.received += size;
         ensure!(self.gc.received <= RECEIVED_LIMIT, "response limit");
-        self.steps = (self.steps + size * STEPS).min(STEPS_ROOM.max(self.gc.received * 4));
+        let room = STEPS_ROOM.max(self.gc.received * self.gc.work.max(4));
+        self.steps = (self.steps + size * STEPS).min(room);
         // Counted over the whole call: fifty pages just under the size earn what one page of their sum would.
         if self.gc.received > SMALL {
             self.bytes += size * 4;

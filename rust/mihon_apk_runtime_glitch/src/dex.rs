@@ -465,6 +465,41 @@ impl Program {
             {
                 return true;
             }
+            if let Some(kind) = class.strip_prefix("Lkotlinx/serialization/descriptors/") {
+                let family = kind.split_once('$').map_or(kind, |(family, _)| family);
+                if base
+                    .strip_prefix("Lkotlinx/serialization/descriptors/")
+                    .is_some_and(|base| {
+                        base == "SerialKind;" || base.strip_suffix(';') == Some(family)
+                    })
+                {
+                    return true;
+                }
+            }
+            if matches!(
+                (class, base),
+                (
+                    "Lkotlinx/serialization/encoding/AbstractDecoder;",
+                    "Lkotlinx/serialization/encoding/Decoder;"
+                        | "Lkotlinx/serialization/encoding/CompositeDecoder;"
+                ) | (
+                    "Lkotlinx/serialization/encoding/AbstractEncoder;",
+                    "Lkotlinx/serialization/encoding/Encoder;"
+                        | "Lkotlinx/serialization/encoding/CompositeEncoder;"
+                ) | (
+                    "Lkotlinx/serialization/internal/ArrayListSerializer;"
+                        | "Lkotlinx/serialization/internal/LinkedHashMapSerializer;"
+                        | "Lkotlinx/serialization/internal/ByteArraySerializer;",
+                    "Lkotlinx/serialization/internal/AbstractCollectionSerializer;"
+                ) | (
+                    "Lokio/InflaterSource;" | "Lokio/CipherSource;",
+                    "Lokio/Source;" | "Ljava/io/Closeable;"
+                )
+            ) || class.starts_with("Lkotlinx/serialization/protobuf/Proto")
+                && base == "Ljava/lang/annotation/Annotation;"
+            {
+                return true;
+            }
             if base == "Lkotlin/coroutines/Continuation;"
                 && matches!(
                     class,
@@ -610,6 +645,28 @@ impl Program {
                 return true;
             }
             if class == "Lokhttp3/FormBody;" && base == "Lokhttp3/RequestBody;" {
+                return true;
+            }
+            if matches!(
+                (class, base),
+                (
+                    "Lokio/Buffer;",
+                    "Lokio/BufferedSource;"
+                        | "Lokio/BufferedSink;"
+                        | "Lokio/Source;"
+                        | "Lokio/Sink;"
+                ) | ("Lokio/ForwardingSource;", "Lokio/Source;")
+                    | ("Ljava/io/ByteArrayInputStream;", "Ljava/io/InputStream;")
+                    | ("Ljava/io/ByteArrayOutputStream;", "Ljava/io/OutputStream;")
+                    | (
+                        "Lokio/Buffer;"
+                            | "Lokio/ForwardingSource;"
+                            | "Ljava/io/InputStream;"
+                            | "Ljava/io/ByteArrayInputStream;"
+                            | "Ljava/io/ByteArrayOutputStream;",
+                        "Ljava/io/Closeable;"
+                    )
+            ) {
                 return true;
             }
             if matches!(class, "Lokhttp3/Response;" | "Lokhttp3/ResponseBody;")

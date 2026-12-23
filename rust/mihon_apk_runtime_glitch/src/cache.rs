@@ -120,8 +120,8 @@ impl Vm<'_> {
                 let extra = if entry.stale { wanted.max_stale } else { 0 };
                 (0..fresh.saturating_add(extra)).contains(&(now() - entry.born))
             }) {
-                let mut text = String::with_capacity(entry.size);
-                DeflateDecoder::new(&entry.body[..]).read_to_string(&mut text)?;
+                let mut text = Vec::with_capacity(entry.size);
+                DeflateDecoder::new(&entry.body[..]).read_to_end(&mut text)?;
                 found = Some((entry.url.clone(), entry.headers.clone(), text));
             }
         }
@@ -178,7 +178,7 @@ impl Vm<'_> {
         ) else {
             return Ok(None);
         };
-        let Some(S(text)) = self.get(body)?.fields.get("string") else {
+        let Some(data) = self.body_held(body)? else {
             return Ok(None);
         };
         if fields.get("code") != Some(&N(200)) {
@@ -192,13 +192,13 @@ impl Vm<'_> {
             _ => return Ok(None),
         };
         let mut packed = DeflateEncoder::new(Vec::new(), Compression::fast());
-        packed.write_all(text.as_bytes())?;
+        packed.write_all(data)?;
         Ok(Some(Stored {
             key,
             url: self.field(asked, "url", "URL")?.clone(),
             headers: headers.map(|(k, v)| (k.clone(), v.clone())).collect(),
             body: packed.finish()?,
-            size: text.len(),
+            size: data.len(),
             born: received - age.max(received - made).max(0),
             fresh,
             stale: !has("must-revalidate"),
@@ -209,12 +209,13 @@ impl Vm<'_> {
         code: i64,
         request: V,
         headers: V,
-        body: String,
+        body: Vec<u8>,
     ) -> Result<V> {
         let value = self.object("Lokhttp3/Response;", "request", request)?;
         self.set(&value, "headers", headers)?;
         self.set(&value, "code", N(code))?;
-        let data = self.object("Lokhttp3/ResponseBody;", "string", S(body.into()))?;
+        let source = self.stream("Lokio/Buffer;", body)?;
+        let data = self.object("Lokhttp3/ResponseBody;", "source", source)?;
         if let Some(kind) = self.header_text(&value, "content-type")? {
             let kind = S(kind.into());
             let kind = self.object("Lokhttp3/MediaType;", "value", kind)?;

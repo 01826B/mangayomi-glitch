@@ -450,7 +450,13 @@ fn interpret(
         url.set_fragment(None);
         let res = web.get(&url, &Headers::new(), cancel)?;
         ensure!(res.status == 200, "drawing image HTTP {}", res.status);
-        result = json!({"background":res.body,"headers":res.headers});
+        ensure!(
+            res.body.starts_with(&[0xff, 0xd8, 0xff])
+                || res.body.starts_with(b"\x89PNG\r\n\x1a\n")
+                || (res.body.starts_with(b"RIFF") && res.body.get(8..12) == Some(b"WEBP")),
+            "unsupported drawing image"
+        );
+        result = json!({"background":STANDARD.encode(res.body),"headers":res.headers});
     }
     if req["method"] == "getImageUrl" {
         web.authorize(&url::Url::parse(result.as_str().context("image URL")?)?)?;
@@ -565,12 +571,12 @@ pub unsafe extern "C" fn glitch_mihon_free(data: *mut c_char) {
 }
 
 const COOKIE_LIMIT: usize = 2048;
+const FORM: &str = "application/x-www-form-urlencoded";
 
 struct PublicWeb<'a> {
     origin: &'a str,
     sni: bool,
     media_only: bool,
-    drawing: bool,
     jellyfin: bool,
     failure: std::cell::RefCell<Option<String>>,
     cookies: std::cell::RefCell<Vec<Cookie>>,
@@ -656,7 +662,6 @@ impl<'a> PublicWeb<'a> {
             origin,
             sni: req["managedSni"] == true,
             media_only,
-            drawing: req["method"] == "renderPage",
             runtime: Default::default(),
             clients: Default::default(),
         }
@@ -1007,7 +1012,7 @@ impl PublicWeb<'_> {
         &self,
         url: &url::Url,
         out: &Outgoing,
-        post: Option<(&str, &str)>,
+        post: Option<(&str, &str, &[u8])>,
         follow: bool,
         report: &mut Relay,
     ) -> Option<(url::Url, reqwest::Response)> {
@@ -1019,7 +1024,12 @@ impl PublicWeb<'_> {
                 headers.insert(name.clone(), json!(value));
             }
         }
-        if let Some((mime, _)) = post {
+        let sent = match post {
+            Some(("POST", _, body)) => Some(std::str::from_utf8(body).ok()?),
+            Some(_) => return None,
+            None => None,
+        };
+        if let Some((_, mime, _)) = post.filter(|(_, mime, _)| !mime.is_empty()) {
             headers.insert("content-type".into(), json!(mime));
         }
         let res = reqwest::Client::builder()
@@ -1032,7 +1042,7 @@ impl PublicWeb<'_> {
             .header("x-glitch-key", key)
             .body(
                 json!({"url":url.as_str(),"headers":headers,"follow":follow,
-                    "body":post.map(|(_, text)| text)})
+                    "body":sent})
                 .to_string(),
             )
             .send()
@@ -1058,7 +1068,7 @@ impl PublicWeb<'_> {
         mut url: url::Url,
         headers: &Headers,
         follow: bool,
-        mut post: Option<(&str, &str)>,
+        mut post: Option<(&str, &str, &[u8])>,
     ) -> Result<Response> {
         let learning = self.learns(&url);
         for hop in 0..4 {
@@ -1124,11 +1134,14 @@ impl PublicWeb<'_> {
                     (client, opens)
                 };
                 let opened = opens.as_ref().map(|count| count.load(Ordering::Relaxed));
-                let mut request = if let Some((mime, text)) = post {
-                    client
-                        .post(url.clone())
-                        .header("content-type", mime)
-                        .body(text.to_owned())
+                let mut request = if let Some((verb, mime, body)) = post {
+                    let verb = reqwest::Method::from_bytes(verb.as_bytes())?;
+                    let sent = client.request(verb, url.clone()).body(body.to_vec());
+                    if mime.is_empty() {
+                        sent
+                    } else {
+                        sent.header("content-type", mime)
+                    }
                 } else {
                     client.get(url.clone())
                 };
@@ -1238,19 +1251,6 @@ impl PublicWeb<'_> {
                 );
                 body.extend_from_slice(&bytes)
             }
-            let body = if self.drawing {
-                ensure!(
-                    body.starts_with(&[0xff, 0xd8, 0xff])
-                        || body.starts_with(b"\x89PNG\r\n\x1a\n")
-                        || (body.starts_with(b"RIFF") && body.get(8..12) == Some(b"WEBP")),
-                    "unsupported drawing image"
-                );
-                STANDARD.encode(body)
-            } else if self.media_only {
-                String::from_utf8_lossy(&body).into_owned()
-            } else {
-                text(body, headers.get("content-type").map(String::as_str))?
-            };
             return Ok(Response {
                 status,
                 headers,
@@ -1261,23 +1261,6 @@ impl PublicWeb<'_> {
     }
 }
 
-fn text(body: Vec<u8>, mime: Option<&str>) -> Result<String> {
-    let named = mime
-        .into_iter()
-        .flat_map(|mime| mime.split(';').skip(1))
-        .filter_map(|part| part.split_once('='))
-        .find(|(key, _)| key.trim().eq_ignore_ascii_case("charset"))
-        .and_then(|(_, label)| {
-            encoding_rs::Encoding::for_label(label.trim().trim_matches('"').as_bytes())
-        });
-    match named {
-        Some(encoding) if encoding != encoding_rs::UTF_8 => {
-            Ok(encoding.decode_without_bom_handling(&body).0.into_owned())
-        }
-        _ => Ok(String::from_utf8(body)?),
-    }
-}
-
 impl PublicWeb<'_> {
     fn execute(
         &self,
@@ -1285,7 +1268,7 @@ impl PublicWeb<'_> {
         headers: &Headers,
         cancel: &AtomicBool,
         follow: bool,
-        post: Option<(&str, &str)>,
+        post: Option<(&str, &str, &[u8])>,
     ) -> Result<Response> {
         ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
         if self.runtime.0.get().is_none() {
@@ -1345,44 +1328,33 @@ impl Host for PublicWeb<'_> {
     fn get_once(&self, url: &url::Url, headers: &Headers, cancel: &AtomicBool) -> Result<Response> {
         self.execute(url, headers, cancel, false, None)
     }
-    fn post_form(
+    fn send(
         &self,
+        verb: &str,
         url: &url::Url,
         headers: &Headers,
-        body: &str,
+        kind: &str,
+        body: &[u8],
         cancel: &AtomicBool,
     ) -> Result<Response> {
-        ensure!(
-            self.authorize(url)? == Zone::Site
-                && !self.media_only
-                && self.own_origin(url)
-                && url.fragment().is_none()
-                && body.len() <= 8192,
-            "Mihon form denied"
-        );
-        self.execute(
-            url,
-            headers,
-            cancel,
-            true,
-            Some(("application/x-www-form-urlencoded", body)),
-        )
-    }
-    fn post_json(
-        &self,
-        url: &url::Url,
-        headers: &Headers,
-        body: &str,
-        cancel: &AtomicBool,
-    ) -> Result<Response> {
-        ensure!(!self.media_only, "media inspection requires GET");
-        self.execute(
-            url,
-            headers,
-            cancel,
-            false,
-            Some(("application/json", body)),
-        )
+        ensure!(matches!(verb, "POST" | "PUT"), "HTTP method not enabled");
+        let form = kind
+            .split(';')
+            .next()
+            .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(FORM));
+        if form {
+            ensure!(
+                self.authorize(url)? == Zone::Site
+                    && !self.media_only
+                    && self.own_origin(url)
+                    && url.fragment().is_none()
+                    && body.len() <= 8192,
+                "Mihon form denied"
+            );
+        } else {
+            ensure!(!self.media_only, "media inspection requires GET");
+        }
+        self.execute(url, headers, cancel, form, Some((verb, kind, body)))
     }
 }
 
@@ -1397,18 +1369,6 @@ mod tests {
             "preferences":[{"key":"host_url","editTextPreference":{"value":"https://a.invalid"}}],
             "jellyfinApproval":{"digest":digest,"sourceId":"fixture","localId":452,
                 "generation":"a".repeat(48),"address":"https://a.invalid","origin":"https://a.invalid"}})
-    }
-
-    #[test]
-    fn body_text_follows_the_declared_charset() {
-        let hangul = vec![0xc7, 0xd1, 0xb1, 0xdb];
-        assert_eq!(
-            text(hangul.clone(), Some("text/html; Charset=euc-kr")).unwrap(),
-            "한글"
-        );
-        assert!(text(hangul.clone(), Some("text/html")).is_err());
-        assert!(text(hangul, Some("text/html; charset=utf-8")).is_err());
-        assert_eq!(text("한글".into(), None).unwrap(), "한글");
     }
 
     #[test]
@@ -1737,8 +1697,10 @@ mod tests {
         web.receive(&home, "c=3");
         assert!(web.changed.borrow().is_empty());
         let cancel = AtomicBool::new(true);
-        let form = web.post_form(&home, &Headers::new(), "q=a", &cancel);
-        assert_eq!(form.err().unwrap().to_string(), "Mihon form denied");
+        for kind in [FORM, "Application/X-WWW-Form-Urlencoded; charset=UTF-8"] {
+            let form = web.send("POST", &home, &Headers::new(), kind, b"q=a", &cancel);
+            assert_eq!(form.err().unwrap().to_string(), "Mihon form denied");
+        }
 
         let other = json!({"baseUrl":"https://example.org","sourceId":"2"});
         let mut web = PublicWeb::for_request(&other);
@@ -1886,7 +1848,7 @@ mod tests {
         let headers = Headers::from([("X-Extra".into(), "1".into())]);
         let out = web.outgoing(&url, &headers, 0, true).unwrap();
         assert!(out.clearance);
-        let form = Some(("application/x-www-form-urlencoded", "q=a"));
+        let form = Some(("POST", FORM, &b"q=a"[..]));
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -1928,11 +1890,12 @@ mod tests {
     }
 
     #[test]
-    fn requests_of_one_call_share_a_connection() {
+    fn requests_of_one_call_share_a_connection_and_carry_bytes_both_ways() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let sent = [8, 0x96, 1, 0xff];
         let server = std::thread::spawn(move || {
-            let (mut accepted, mut served) = (0, 0);
+            let (mut accepted, mut served, mut posted) = (0, 0, vec![]);
             while served < 3 {
                 let (mut stream, _) = listener.accept().unwrap();
                 accepted += 1;
@@ -1944,14 +1907,20 @@ mod tests {
                         break;
                     }
                     data.extend_from_slice(&chunk[..n]);
-                    if data.ends_with(b"\r\n\r\n") {
+                    let post = data.starts_with(b"PUT");
+                    if data.ends_with(if post { &sent } else { b"\r\n\r\n" }) {
+                        if post {
+                            posted = std::mem::take(&mut data);
+                        }
                         data.clear();
                         served += 1;
-                        write!(stream, "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok").unwrap();
+                        stream
+                            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\n\x00\xff\x80")
+                            .unwrap();
                     }
                 }
             }
-            accepted
+            (accepted, posted)
         });
         let mut req = approved_jellyfin();
         req["preferences"][0]["editTextPreference"]["value"] = json!(address);
@@ -1961,10 +1930,32 @@ mod tests {
         let web = PublicWeb::for_request(&req);
         for path in ["/a", "/b", "/a"] {
             let url = link(&format!("{address}{path}"));
-            let answer = Host::get(&web, &url, &Headers::new(), &cancel).unwrap();
-            assert_eq!((answer.status, answer.body.as_str()), (200, "ok"));
+            let answer = if path == "/b" {
+                web.send(
+                    "PUT",
+                    &url,
+                    &Headers::new(),
+                    "application/protobuf",
+                    &sent,
+                    &cancel,
+                )
+            } else {
+                Host::get(&web, &url, &Headers::new(), &cancel)
+            }
+            .unwrap();
+            assert_eq!(
+                (answer.status, &answer.body[..]),
+                (200, &[0, 0xff, 0x80][..])
+            );
         }
-        assert_eq!(server.join().unwrap(), 1);
+        let (accepted, posted) = server.join().unwrap();
+        assert_eq!(accepted, 1);
+        let head = String::from_utf8_lossy(&posted[..posted.len() - sent.len()]).to_lowercase();
+        assert!(
+            head.contains("content-type: application/protobuf\r\n"),
+            "{head}"
+        );
+        assert!(posted.ends_with(&sent));
     }
 
     #[test]
@@ -2019,11 +2010,11 @@ mod tests {
         let ask = |web: &PublicWeb, address: &str, path: &str, form: bool| {
             let url = link(&format!("{address}{path}"));
             if form {
-                web.post_form(&url, &Headers::new(), "q=a", &cancel)
+                web.send("POST", &url, &Headers::new(), FORM, b"q=a", &cancel)
             } else {
                 Host::get(web, &url, &Headers::new(), &cancel)
             }
-            .map(|answer| answer.body)
+            .map(|answer| String::from_utf8(answer.body).unwrap())
             .map_err(|e| format!("{e:#}"))
         };
         let (req, address) = call("localhost");
@@ -2131,10 +2122,17 @@ mod tests {
         web.base_url("https://moved.example.net");
         let cancel = AtomicBool::new(true);
         let deny = |target: &str, body: &str| {
-            web.post_form(&link(target), &Headers::new(), body, &cancel)
-                .err()
-                .unwrap()
-                .to_string()
+            web.send(
+                "POST",
+                &link(target),
+                &Headers::new(),
+                FORM,
+                body.as_bytes(),
+                &cancel,
+            )
+            .err()
+            .unwrap()
+            .to_string()
         };
         for target in [
             "https://example.org/wp-admin/admin-ajax.php",
@@ -2160,10 +2158,12 @@ mod tests {
         let media = json!({"method":"getVideoList","episodeData":{"url":"https://example.org/a"}});
         assert_eq!(
             PublicWeb::for_request(&media)
-                .post_form(
+                .send(
+                    "POST",
                     &link("https://example.org/a"),
                     &Headers::new(),
-                    "q=a",
+                    FORM,
+                    b"q=a",
                     &cancel
                 )
                 .err()
@@ -2262,7 +2262,14 @@ mod tests {
         let view = url::Url::parse("https://example.org/clip.mp4?a=view").unwrap();
         assert!(web.authorize(&view).is_ok());
         assert!(web
-            .post_json(&view, &Headers::new(), "{}", &AtomicBool::new(false))
+            .send(
+                "POST",
+                &view,
+                &Headers::new(),
+                "application/json",
+                b"{}",
+                &AtomicBool::new(false)
+            )
             .is_err());
         for other in [
             "https://cdn.example.org/clip.mp4",

@@ -213,7 +213,7 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
 }
 
 impl Vm<'_> {
-    fn byte_part(&self, array: &V, range: &[V]) -> Result<Vec<u8>> {
+    pub(crate) fn byte_part(&self, array: &V, range: &[V]) -> Result<Vec<u8>> {
         let mut items = &self.get(array)?.items[..];
         if let [N(start), N(len)] = range {
             let from = items.get(usize::try_from(*start)?..);
@@ -223,7 +223,7 @@ impl Vm<'_> {
         }
         items.iter().map(|b| Ok(b.num()? as u8)).collect()
     }
-    fn byte_array(&mut self, class: &str, bytes: &[u8]) -> Result<V> {
+    pub(crate) fn byte_array(&mut self, class: &str, bytes: &[u8]) -> Result<V> {
         let items = bytes.iter().map(|b| N(*b as i8 as i64)).collect();
         self.collection(class, items)
     }
@@ -237,6 +237,32 @@ impl Vm<'_> {
     }
     fn public_key(&mut self, key: &VerifyingKey) -> Result<V> {
         self.byte_array(PUBLIC, key.to_encoded_point(false).as_bytes())
+    }
+    /// What an initialised cipher makes of these bytes.
+    pub(crate) fn cipher_run(&mut self, r: &V, data: Vec<u8>) -> Result<Vec<u8>> {
+        self.tick(data.len() / 64, "cipher budget")?;
+        let key = Aes::new(&self.byte_part(self.field(r, "key", "cipher key")?, &[])?)?;
+        let encrypt = self.field(r, "encrypt", "cipher")? == &N(1);
+        if self.field(r, "mode", "cipher")?.text()? == "GCM" {
+            let iv = self.byte_part(self.field(r, "iv", "cipher")?, &[])?;
+            let aad = match self.nullable(r, "aad")? {
+                N(_) => Vec::new(),
+                aad => self.byte_part(&aad, &[])?,
+            };
+            let bits = self.field(r, "tag", "cipher")?.num()?;
+            return key.gcm(encrypt, &iv, &aad, usize::try_from(bits)? / 8, data);
+        }
+        let iv = match self.field(r, "iv", "cipher")? {
+            N(_) => [0; 16],
+            iv => self.byte_part(iv, &[])?.try_into().map_err(|_| BAD_IV)?,
+        };
+        key.run(
+            self.field(r, "mode", "cipher")?.text()?,
+            self.field(r, "padded", "cipher")? == &N(1),
+            encrypt,
+            iv,
+            data,
+        )
     }
     pub(super) fn crypto(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
@@ -480,41 +506,12 @@ impl Vm<'_> {
             }
             ("Ljavax/crypto/Cipher;", "doFinal", [r, bytes, range @ ..]) => {
                 let data = self.byte_part(bytes, range)?;
-                self.tick(data.len() / 64, "cipher budget")?;
                 self.spend(
                     (data.len() + 16) * std::mem::size_of::<V>(),
                     "cipher budget",
                 )?;
-                let key = Aes::new(&self.byte_part(self.field(r, "key", "cipher key")?, &[])?)?;
-                if self.field(r, "mode", "cipher")?.text()? == "GCM" {
-                    let iv = self.byte_part(self.field(r, "iv", "cipher")?, &[])?;
-                    let aad = match self.nullable(r, "aad")? {
-                        N(_) => Vec::new(),
-                        aad => self.byte_part(&aad, &[])?,
-                    };
-                    let bits = self.field(r, "tag", "cipher")?.num()?;
-                    let data = key.gcm(
-                        self.field(r, "encrypt", "cipher")? == &N(1),
-                        &iv,
-                        &aad,
-                        usize::try_from(bits)? / 8,
-                        data,
-                    )?;
-                    return self.byte_array("[B", &data);
-                }
-                let iv = match self.field(r, "iv", "cipher")? {
-                    N(_) => [0; 16],
-                    iv => self.byte_part(iv, &[])?.try_into().map_err(|_| BAD_IV)?,
-                };
-                let data = key.run(
-                    self.field(r, "mode", "cipher")?.text()?,
-                    self.field(r, "padded", "cipher")? == &N(1),
-                    self.field(r, "encrypt", "cipher")? == &N(1),
-                    iv,
-                    data,
-                )?;
-                let data = data.into_iter().map(|b| N(b as i8 as i64)).collect();
-                return self.collection("[B", data);
+                let data = self.cipher_run(r, data)?;
+                return self.byte_array("[B", &data);
             }
             _ => return self.common(m, args, depth),
         }
