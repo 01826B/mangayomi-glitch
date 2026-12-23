@@ -40,3 +40,15 @@ List<SourcePreference> mergeMihonPreferencesGlitch(
   }
   return updated;
 }
+
+List<SourcePreference> editedMihonPreferencesGlitch(
+  List<SourcePreference> current,
+  String? key,
+  String value,
+) => [
+  for (final p in current)
+    p.key == key && p.editTextPreference != null
+        ? (SourcePreference.fromJson(p.toJson())
+            ..editTextPreference!.value = value)
+        : p,
+];

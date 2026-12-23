@@ -4,12 +4,24 @@ impl Vm<'_> {
     pub(super) fn android(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
         match (class, &*m.name, args) {
-            (
-                "Landroidx/preference/ListPreference;"
-                | "Landroidx/preference/MultiSelectListPreference;",
-                "getEntryValues",
-                [r],
-            ) => return self.nullable(r, "setEntryValues"),
+            (c, "getKey" | "getTitle" | "getSummary" | "getEntries" | "getEntryValues", [r])
+                if self.preference(c) =>
+            {
+                return self.nullable(r, &m.name.replacen('g', "s", 1))
+            }
+            (c, "findIndexOfValue", [r, value]) if self.preference(c) => {
+                let wanted = value.text().ok();
+                let keys = self.nullable(r, "setEntryValues")?;
+                let at = match keys {
+                    N(0) => None,
+                    keys => self
+                        .get(&keys)?
+                        .items
+                        .iter()
+                        .position(|v| v.text().ok() == wanted),
+                };
+                return Ok(N(at.map_or(-1, |i| i as i64)));
+            }
             ("Landroid/widget/Toast;", "makeText", [_, S(text), N(_)]) => {
                 ensure!(text.len() <= 4096, "message limit");
                 return self.object(class, "text", S(text.clone()));
@@ -27,15 +39,7 @@ impl Vm<'_> {
                 self.edit(screen)?.items.push(setting.clone());
                 return Ok(N(1));
             }
-            (
-                "Landroidx/preference/ListPreference;"
-                | "Landroidx/preference/CheckBoxPreference;"
-                | "Landroidx/preference/MultiSelectListPreference;"
-                | "Landroidx/preference/EditTextPreference;"
-                | "Landroidx/preference/SwitchPreferenceCompat;",
-                key,
-                [r, v],
-            ) => {
+            (c, key, [r, v]) if self.preference(c) => {
                 ensure!(
                     matches!(
                         key,
@@ -46,6 +50,8 @@ impl Vm<'_> {
                             | "setSummary"
                             | "setVisible"
                             | "setValue"
+                            | "setValues"
+                            | "setText"
                             | "setSummaryOn"
                             | "setSummaryOff"
                             | "setDefaultValue"
@@ -54,6 +60,7 @@ impl Vm<'_> {
                             | "setDialogMessage"
                             | "setDialogTitle"
                             | "setOnPreferenceChangeListener"
+                            | "setOnPreferenceClickListener"
                             | "setOnBindEditTextListener"
                     ),
                     "unsupported preference property {key}"
@@ -187,5 +194,14 @@ impl Vm<'_> {
             _ => return self.extension(m, args, depth),
         }
         Ok(N(0))
+    }
+}
+
+impl Vm<'_> {
+    /// A setting row of any kind, the plain one included; the screen that holds them is not one.
+    fn preference(&self, class: &str) -> bool {
+        const ROW: &str = "Landroidx/preference/Preference;";
+        class != "Landroidx/preference/PreferenceScreen;"
+            && (class == ROW || self.dex.derives(class, ROW))
     }
 }

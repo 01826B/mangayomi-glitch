@@ -13,6 +13,24 @@ void main() {
     listPreference: ListPreference(entryValues: options, valueIndex: index),
   );
 
+  test('the screen is asked again with the accepted text', () {
+    final current = [
+      SourcePreference(
+        key: 'a',
+        editTextPreference: EditTextPreference(title: 'A', value: 'old'),
+      ),
+      SourcePreference(
+        key: 'b',
+        editTextPreference: EditTextPreference(title: 'B', value: 'kept'),
+      ),
+    ];
+    final asked = editedMihonPreferencesGlitch(current, 'a', 'new');
+    expect(asked.map((p) => p.editTextPreference!.value), ['new', 'kept']);
+    expect(asked[0].editTextPreference!.title, 'A');
+    expect(current[0].editTextPreference!.value, 'old');
+    expect(asked[1], same(current[1]));
+  });
+
   test('server choices retain their value when reordered', () {
     final old = choice(['a', 'b'], 1);
     final updated = mergeMihonPreferencesGlitch(

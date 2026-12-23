@@ -1,7 +1,7 @@
 {
   "crate": "mihon-apk-runtime",
   "version": "0.1.0",
-  "commit": "982f026b8be242089b9a87a16856f60758336f26",
+  "commit": "a97f528d0fce164000487739fb03183648692412",
   "sha256": {
     "Cargo.toml": "03c968a4ce5a6c1a8b02e289095136e2ea6b7571fbb2b5501dcab2a9dcc8edb8",
     "LICENSE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
@@ -21,13 +21,13 @@
     "src/http/urls.rs": "944906e3fbda3e4e53303df92eb53ebaf121f6251096c8750e742538538d442d",
     "src/lib.rs": "b9c94737628c6831458c2fbb534199f71d27c9448359df708fce5f11c3ed4fe0",
     "src/pace.rs": "23081eee7b9b27b762bd8665314cafefed9b9a9faaf253956bc3189821afc182",
-    "src/preferences.rs": "00b7b6a81b5ed5171fbae9457f3a3a78e1b253beaf34bd15dabaaccfb761485b",
+    "src/preferences.rs": "ae4db64671bc9697ef577f68e415e6036f012f5fcfb559c65c1420ec2bf2c298",
     "src/rx.rs": "8ea8d86f9ca5869ba48bfb533802a0504ae1f7cb675babc7b6ef9e488116b720",
     "src/serialization.rs": "d17b2878f0bb20750177fc65fc62a2e7465ff61bd0b05509b26c44cf4e221233",
     "src/store.rs": "cc84d43d96514b7721ae5c425ec13c26582c1dc5e210f9bd850b239a5a5ba9b7",
     "src/time.rs": "e3e27e213aae4594212d87b28afd19315eb425a019e84a188627db9808d0731b",
     "src/vm.rs": "77a876ce72c401f10ebcc948aa8198be2626b95183b0e728cf17f4803320c05d",
-    "src/vm/android.rs": "95d5e2d647288cf9cafb13c4a2407c44dee13439f46c34bb5759ec844720de89",
+    "src/vm/android.rs": "ad64d6f8e095f9929c50dd1813409505add4c227b53624c88072507ea07bb4e3",
     "src/vm/calls.rs": "3e06ac42cb670e56111fcd701297598706aae67961157effd3df1ec1e61f5482",
     "src/vm/collections.rs": "56457be7f70ca7b072bbef293b69a616bca5c6c38232a702ce6ba67a64449c6c",
     "src/vm/common.rs": "ae7057550b0f3038986b0db9b808986d0e62c46857a1bc9d11948b617d40e0ff",
@@ -45,7 +45,7 @@
     "src/vm/source_filters.rs": "03224fc5be6440cd05df35bfe967c51bbb3624ecc85814412686232d813099aa",
     "src/vm/source_models.rs": "e6d3cd9884e4e2fa193c8cf127b24fa0090f0ced1f0099a740c7aaea0947d19b",
     "src/vm/strings.rs": "0edce06a22ceb4da7a921ef384979fd1b0bcbc4f3cb622bdbcd83b3ca3ad1947",
-    "src/vm/tests.rs": "e3e0b3a5150ea95cf639d91efb6517e99e46b67e30ee1ccada36384cf07f45c8",
+    "src/vm/tests.rs": "69275f30b32a0d43fa7a2a2383224564df7aaf42661fd29e29fd148b685a6870",
     "src/vm/web.rs": "2543d831a5299b6a03de2996c19a2e5479ee6dfea81c9839d08e1644b4c91a1f",
     "src/xml.rs": "e1ad91046f8adfad1062c56d658caa3fab4c17b7734d8ad0c171231ebcfca16a"
   }

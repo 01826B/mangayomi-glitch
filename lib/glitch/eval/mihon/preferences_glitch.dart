@@ -8,7 +8,8 @@ import 'package:mangayomi/glitch/utils/extension_secret_glitch.dart';
 
 import 'failure_glitch.dart';
 import 'preference_values_glitch.dart';
-export 'preference_values_glitch.dart' show mergeMihonPreferencesGlitch;
+export 'preference_values_glitch.dart'
+    show editedMihonPreferencesGlitch, mergeMihonPreferencesGlitch;
 
 import 'runtime_glitch.dart';
 import 'source_glitch.dart';
@@ -70,7 +71,7 @@ Future<Object?> editMihonTextGlitch(
       'method': source.itemType == ItemType.anime
           ? 'preferencesAnime'
           : 'preferencesManga',
-      'preferences': current,
+      'preferences': editedMihonPreferencesGlitch(current, entry.key, value),
     }) as List;
     final updated = mergeMihonPreferencesGlitch(current, [
       for (final row in rows)
@@ -80,6 +81,7 @@ Future<Object?> editMihonTextGlitch(
         .singleWhere((p) => p.key == entry.key)
         .editTextPreference!;
     field.value = value;
+    entry.editTextPreference = field;
     source.preferenceList = jsonEncode(updated);
     refreshedMihonPreferencesGlitch[source] = updated;
     current

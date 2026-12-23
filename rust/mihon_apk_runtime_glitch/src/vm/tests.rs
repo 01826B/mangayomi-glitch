@@ -4532,3 +4532,46 @@ fn an_item_an_array_may_lack_is_null_or_boxed() -> Result<()> {
     assert_eq!(word.text()?, "b");
     Ok(())
 }
+
+#[test]
+fn a_setting_row_answers_under_the_plain_row_class() -> Result<()> {
+    let mut vm = blank();
+    vm.steps = 1000;
+    vm.bytes = 1 << 16;
+    const ROW: &str = "Landroidx/preference/Preference;";
+    const LIST: &str = "Landroidx/preference/ListPreference;";
+    let list = vm.alloc(LIST)?;
+    invoke(&mut vm, ROW, "setSummary", &[list.clone(), S("now".into())])?;
+    invoke(&mut vm, ROW, "setKey", &[list.clone(), S("k".into())])?;
+    assert_eq!(
+        invoke(&mut vm, LIST, "getSummary", std::slice::from_ref(&list))?.text()?,
+        "now"
+    );
+    assert_eq!(
+        invoke(&mut vm, ROW, "getKey", std::slice::from_ref(&list))?.text()?,
+        "k"
+    );
+    assert_eq!(
+        invoke(&mut vm, ROW, "getTitle", std::slice::from_ref(&list))?,
+        N(0)
+    );
+    let find = |vm: &mut Vm<'_>, key: &str| {
+        invoke(vm, LIST, "findIndexOfValue", &[list.clone(), S(key.into())])
+    };
+    assert_eq!(find(&mut vm, "b")?, N(-1));
+    let keys = vm.alloc("[Ljava/lang/CharSequence;")?;
+    vm.edit(&keys)?.items = vec![S("a".into()), S("b".into())];
+    invoke(&mut vm, LIST, "setEntryValues", &[list.clone(), keys])?;
+    assert_eq!(find(&mut vm, "b")?, N(1));
+    assert_eq!(find(&mut vm, "c")?, N(-1));
+    let plain = vm.alloc(ROW)?;
+    invoke(&mut vm, ROW, "setTitle", &[plain.clone(), S("t".into())])?;
+    invoke(
+        &mut vm,
+        ROW,
+        "setOnPreferenceClickListener",
+        &[plain.clone(), N(0)],
+    )?;
+    assert!(invoke(&mut vm, ROW, "setIcon", &[plain.clone(), N(0)]).is_err());
+    Ok(())
+}

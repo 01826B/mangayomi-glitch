@@ -46,12 +46,18 @@ impl Vm<'_> {
                 self.pin();
                 self.cache
                     .insert("androidx.preference.changing".into(), queue.clone());
+                self.edit(&item)?.fields.remove("setText");
                 let accepted = self.call(
                     &listener,
                     "onPreferenceChange",
                     &[item.clone(), S(value.into())],
                 )?;
-                anyhow::ensure!(accepted.num()? != 0, "preference rejected");
+                // A listener may store the text itself with setText and then decline: Android has kept it.
+                let own = self.get(&item)?.fields.get("setText");
+                anyhow::ensure!(
+                    accepted.num()? != 0 || own.and_then(|text| text.text().ok()) == Some(value),
+                    "preference rejected"
+                );
                 // Android persists accepted edits before posted callbacks run; the new text stays local to this request.
                 self.cache.remove("androidx.preference.changing");
                 self.set(&item, "setText", S(value.into()))?;
@@ -71,7 +77,10 @@ impl Vm<'_> {
         let mut out = vec![];
         for item in &self.get(&screen)?.items {
             let object = self.get(item)?;
-            if object.fields.get("setVisible") == Some(&N(0)) {
+            // A plain row holds no value, and the app has no row without one.
+            if object.fields.get("setVisible") == Some(&N(0))
+                || &*object.class == "Landroidx/preference/Preference;"
+            {
                 continue;
             }
             let field = |key: &str| {
