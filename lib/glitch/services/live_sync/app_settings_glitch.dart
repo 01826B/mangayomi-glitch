@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/live_sync/client_settings_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/repositories_glitch.dart';
 import 'package:mangayomi/glitch/providers/browse_layout_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/title_settings_glitch.dart';
@@ -74,6 +75,8 @@ String liveSyncSettingGroupGlitch(String key) => switch (key) {
   'client.novel_paragraph_spacing' => 'novel_reader_settings',
   'client.page_translate_translator' ||
   'client.page_translate_options' => 'page_translate',
+  _ when liveSyncClientSettingsGlitch.containsKey(key) =>
+    liveSyncClientSettingsGlitch[key]!.group,
   _ when key.startsWith('library.') => 'library_settings',
   _ when key.startsWith('download.') => 'download_settings',
   'client.video_enhance' => 'video_enhance',
@@ -115,6 +118,9 @@ Map<String, dynamic> liveSyncAppSettingsGlitch(
 
 bool validLiveSyncSettingGlitch(String key, dynamic value) {
   if (repoSettingGlitch(key)) return validRepoSettingGlitch(key, value);
+  if (liveSyncClientSettingsGlitch[key] case final setting?) {
+    return setting.valid(value);
+  }
   if (key.startsWith('title_ocr.') ||
       key.startsWith('title_upscale.') ||
       key.startsWith('client.title_translate.')) {

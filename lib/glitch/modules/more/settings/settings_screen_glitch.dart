@@ -16,6 +16,7 @@ import 'package:mangayomi/glitch/modules/more/settings/detail_visibility_glitch.
 import 'package:mangayomi/glitch/modules/manga/reader/fit_resize_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/unfolded_margin_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/page_curl_tile_glitch.dart';
+import 'package:mangayomi/glitch/modules/reader_common/back_dead_zone_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/skip_chapter_page_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/main_view/menu_always_glitch.dart';
 import 'package:mangayomi/glitch/providers/chrome_options_glitch.dart';
@@ -142,6 +143,7 @@ class GlitchSectionGlitch {
         const UnfoldedMarginTileGlitch(),
         const SkipChapterPageTileGlitch(),
         const PageCurlTileGlitch(),
+        const BackDeadZoneTileGlitch(),
         if (Platform.isAndroid) const ReaderKeysTilesGlitch(),
         if (Platform.isAndroid) const SystemBarsTileGlitch(),
       ],

@@ -8,6 +8,7 @@ import 'package:mangayomi/glitch/providers/neural_engine_glitch.dart';
 import 'package:mangayomi/glitch/providers/ocr_preload_setting_glitch.dart';
 import 'package:mangayomi/glitch/providers/player_input_glitch.dart';
 import 'package:mangayomi/glitch/providers/seek_hide_glitch.dart';
+import 'package:mangayomi/glitch/providers/back_dead_zone_glitch.dart';
 import 'package:mangayomi/glitch/providers/skip_chapter_page_glitch.dart';
 import 'package:mangayomi/glitch/services/custom_fonts_glitch.dart';
 import 'package:mangayomi/glitch/services/desktop_update_glitch.dart';
@@ -27,6 +28,7 @@ void postLaunchGlitch() {
     unawaited(UpscaleLimitGlitch.load());
     unawaited(FitResizeGlitch.load());
     unawaited(SkipChapterPageGlitch.load());
+    unawaited(BackDeadZoneGlitch.load());
     unawaited(SeekHideGlitch.load());
     unawaited(PlayerInputGlitch.load());
     unawaited(CustomFontsGlitch.load());

@@ -2,35 +2,14 @@ import 'dart:ui' show DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mangayomi/glitch/services/file_setting_glitch.dart';
+import 'package:mangayomi/glitch/providers/unfolded_margin_glitch.dart';
 import 'package:mangayomi/glitch/utils/duo_glitch.dart';
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 import 'package:mangayomi/glitch/utils/toast_glitch.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:shiori/shiori.dart';
 
-final unfoldedMarginProviderGlitch =
-    AsyncNotifierProvider<UnfoldedMarginNotifierGlitch, int>(
-      UnfoldedMarginNotifierGlitch.new,
-    );
-
-class UnfoldedMarginNotifierGlitch extends AsyncNotifier<int>
-    with SerialWritesGlitch<int> {
-  static const max = 50;
-  final _store = FileSettingGlitch<int>(
-    'glitch_unfolded_reader_margin',
-    0,
-    (text) => int.parse(text).clamp(0, max),
-  );
-
-  @override
-  Future<int> build() => _store.read();
-
-  Future<void> set(int value) {
-    RangeError.checkValueInInterval(value, 0, max, 'value');
-    return writeGlitch(() => _store.save(value));
-  }
-}
+export 'package:mangayomi/glitch/providers/unfolded_margin_glitch.dart';
 
 class UnfoldedMarginTileGlitch extends ConsumerStatefulWidget {
   const UnfoldedMarginTileGlitch({super.key});

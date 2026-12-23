@@ -17,6 +17,9 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
     ref.listen(hideDetailDiscoveryGlitchProvider, (_, _) => _settingsChanged());
     ref.listen(libraryUpdateConfigGlitchProvider, (_, _) => _settingsChanged());
     ref.listen(readerKeysConfigGlitchProvider, (_, _) => _settingsChanged());
+    for (final setting in liveSyncClientSettingsGlitch.values) {
+      ref.listen(setting.provider, (_, _) => _settingsChanged());
+    }
     ref.listen(pageTranslateProviderGlitch, (_, _) => _settingsChanged());
     ref.listen(aiApiProviderGlitch, (_, _) => _settingsChanged());
     ref.listen(liveSyncSettingsProviderGlitch, (_, _) => _settingsChanged());
@@ -55,6 +58,10 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
               .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
           ref.read(libraryUpdateConfigGlitchProvider.notifier).ready,
           ref.read(readerKeysConfigGlitchProvider.notifier).ready,
+          for (final setting in liveSyncClientSettingsGlitch.values)
+            setting
+                .ready(ref)
+                .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
           for (final required in [
             ref.read(pageTranslateProviderGlitch.future),
             ref.read(aiApiProviderGlitch.future),
@@ -91,6 +98,13 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
     final before = account.supportsSettingEntries
         ? settingEntriesBeforeGlitch(journal)
         : const <String, dynamic>{};
+    final known = liveSyncMapGlitch(switch (journal?.getSync(
+      'local',
+      'settings/glitch',
+    )) {
+      final row? => jsonDecode(row.data)['value'],
+      null => null,
+    });
     final values = <String, dynamic>{
       if (account.supportsBrowsePins &&
           journal != null &&
@@ -122,6 +136,15 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       'client.library_update_refresh_on_open': ref
           .read(libraryUpdateConfigGlitchProvider)
           .refreshOnOpen,
+      for (final entry in liveSyncClientSettingsGlitch.entries)
+        if (entry.value.read(ref) case final value?
+            when !liveSyncClientSettingNewGlitch(
+              entry.key,
+              value,
+              known,
+              liveSyncSettingGroupGlitch,
+            ))
+          entry.key: value,
       'client.novel_tts_auto_next': ref
           .read(novelDefaultsGlitchProvider)
           .ttsAutoNext,
@@ -644,6 +667,12 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
           await ref
               .read(aiApiProviderGlitch.notifier)
               .set(incoming, expectedUrl: existing.compatibleUrl);
+        }
+      }
+      for (final entry in liveSyncClientSettingsGlitch.entries) {
+        final incoming = value(entry.key);
+        if (incoming != null && entry.value.read(ref) != incoming) {
+          await entry.value.write(ref, incoming as Object);
         }
       }
       final readerKeys = value('reader_keys');

@@ -15,6 +15,7 @@ import 'package:mangayomi/glitch/modules/more/settings/assistant_screen_glitch.d
 import 'package:mangayomi/glitch/modules/more/settings/ai_api_screen_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/more/settings/live_sync_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/novel/novel_route_glitch.dart'; // GLITCH
+import 'package:mangayomi/glitch/modules/reader_common/back_dead_zone_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/more/settings/downloaded_works_glitch.dart'; // GLITCH
 import 'package:mangayomi/modules/more/settings/keyboard_shortcuts/keyboard_shortcuts_screen.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
@@ -257,7 +258,7 @@ class RouterNotifier extends ChangeNotifier {
       path: "/manga-reader/detail",
       builder: (id) => MangaReaderDetail(mangaId: id),
     ),
-    _genericRoute<int>(
+    readerRouteGlitch<int>( // GLITCH
       name: "mangaReaderView",
       // Keyed by chapter id so a chapter-to-chapter pushReplacement fully
       // remounts instead of reusing the Element and going stale.

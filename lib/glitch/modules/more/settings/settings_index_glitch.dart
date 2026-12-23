@@ -66,6 +66,7 @@ final settingsIndexGlitch = <SettingsEntry>[
       'Webtoon and vertical side margins when unfolded',
       'reader',
     ),
+    ('뒤로가기 데드존', 'Back gesture dead zone', 'reader'),
     ('볼륨키로 조작', 'Volume key navigation', 'reader'),
     ('볼륨키 조작 반전', 'Invert volume keys', 'reader'),
     ('스크롤 이동 픽셀', 'Scroll step (px)', 'reader'),
