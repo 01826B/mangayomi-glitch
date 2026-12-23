@@ -6,6 +6,7 @@ fn fixture<'a>(dex: &'a Program, cancel: &'a AtomicBool) -> Vm<'a> {
         pace: None,
         refused: None,
         reached: None,
+        picture: None,
         held: false,
         cache: Default::default(),
         pages: Default::default(),
@@ -4352,6 +4353,21 @@ fn bytes_are_read_and_written_as_okio_and_java_streams_do() -> Result<()> {
     assert_eq!(spans, [N(8192), N(1805), N(-1)]);
     let changed = long[3..].iter().map(|byte| byte ^ 1).collect::<Vec<_>>();
     assert_eq!(vm.read_all(&seen, 0)?, changed);
+
+    vm.bytes = 8 << 20;
+    let long = (0..3 << 20).map(|n| n as u8).collect::<Vec<_>>();
+    let from = vm.stream(BUFFER, long.clone())?;
+    let body = vm.object("Lokhttp3/ResponseBody;", "source", from.clone())?;
+    let into = vm.stream(BUFFER, vec![])?;
+    while vm.pull(&from, &into, 8192, 0)? > 0 {
+        let held = match vm.get(&from)?.fields.get(":data") {
+            Some(B(held)) => held.len(),
+            _ => 0,
+        };
+        assert!(vm.body_held(&body)?.is_none());
+        assert!(held <= vm.unread(&from)?.len() + (1 << 20) + 8192);
+    }
+    assert!(vm.read_all(&into, 0)? == long);
 
     let held = vm.stream(BUFFER, vec![0xff, 0])?;
     let body = vm.object("Lokhttp3/ResponseBody;", "source", held)?;

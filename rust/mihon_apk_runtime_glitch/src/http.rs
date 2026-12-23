@@ -16,8 +16,9 @@ mod urls;
 
 pub type Headers = BTreeMap<String, String>;
 pub const FINAL_URL: &str = ":url";
-/// The body of an answer made up to see what the interceptors do with one.
-pub(crate) const MADE: &[u8] = b"\x89made answer\r\n";
+/// The body of a picture's answer made up to see what the interceptors do with one; plain text, so one that
+/// reads it as text and writes it back leaves it as it was.
+pub(crate) const MADE: &[u8] = b"made answer";
 pub struct Response {
     pub status: u16,
     pub headers: Headers,
@@ -255,8 +256,13 @@ impl Vm<'_> {
                 bail!(GuestException::Raised("Ljava/io/IOException;", "refused"));
             }
             let headers = self.alloc("Lokhttp3/Headers;")?;
-            let body = if status == 200 { MADE.to_vec() } else { vec![] };
-            return self.response(status, request.clone(), headers, body);
+            if status != 200 {
+                return self.response(status, request.clone(), headers, vec![]);
+            }
+            self.set(&headers, "content-type", S("image/jpeg".into()))?;
+            let made = self.response(status, request.clone(), headers, MADE.to_vec())?;
+            self.reached = Some(made.clone());
+            return Ok(made);
         }
         if self.pace.is_some() {
             self.reached = Some(request.clone());

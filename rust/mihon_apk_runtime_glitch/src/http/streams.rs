@@ -8,6 +8,8 @@ const DATA: &str = ":data";
 const AT: &str = ":at";
 const FROM: &str = ":from";
 const WINDOW: &str = ":window";
+/// How much a stream may keep of what was already read from it.
+const READ_ROOM: usize = 1 << 20;
 const CURSOR: &str = "Lokio/Buffer$UnsafeCursor;";
 /// A cursor's fields, as a package reads them.
 const SEEN: &str = "Lokio/Buffer$UnsafeCursor;:data";
@@ -57,6 +59,17 @@ impl Vm<'_> {
             self.edit(stream)?.fields.remove(DATA);
             return self.set(stream, AT, N(0));
         }
+        // A long stream lets go of what was read as it goes, so moving it into another does not hold it twice.
+        // One read byte stays, so it never looks unread.
+        if at > READ_ROOM {
+            if let Some(B(data)) = self.edit(stream)?.fields.get_mut(DATA) {
+                if let Some(data) = Arc::get_mut(data) {
+                    data.drain(..at - 1);
+                    data.shrink_to_fit();
+                    return self.set(stream, AT, N(1));
+                }
+            }
+        }
         self.set(stream, AT, N(at as i64))
     }
     /// Asks where the stream's bytes come from until it holds this many unread, and says whether it does.
@@ -89,6 +102,14 @@ impl Vm<'_> {
         self.advance(from, moved.len())?;
         self.append(sink, &moved)?;
         Ok(moved.len() as i64)
+    }
+    /// Makes room at once for what a stream is about to draw from its source, so it does not grow by doubling.
+    pub(crate) fn expect(&mut self, stream: &V, size: usize) -> Result<()> {
+        let fields = &mut self.edit(stream)?.fields;
+        if fields.contains_key(FROM) && !fields.contains_key(DATA) {
+            fields.insert(DATA.into(), B(Arc::new(Vec::with_capacity(size))));
+        }
+        Ok(())
     }
     /// Takes all that is left, without a copy when nothing else holds the bytes.
     pub(crate) fn read_all(&mut self, stream: &V, depth: usize) -> Result<Vec<u8>> {
@@ -224,9 +245,8 @@ impl Vm<'_> {
                 ensure!(self.is_stream(from), "cipher source");
                 let held = self.read_all(from, depth)?;
                 let made = self.cipher_run(cipher, held)?;
-                let out = self.stream("Lokio/CipherSource;", vec![])?;
-                self.append(&out, &made)?;
-                out
+                self.spend(made.len(), "buffer budget")?;
+                self.stream("Lokio/CipherSource;", made)?
             }
             (CURSOR, "<init>", [r]) => {
                 self.set(r, OFFSET, N(-1))?;
@@ -278,7 +298,8 @@ impl Vm<'_> {
                 .map_err(|_| {
                     GuestException::Raised("Ljava/io/IOException;", "bad compressed data")
                 })?;
-                self.append(r, &bytes)?;
+                self.spend(bytes.len(), "buffer budget")?;
+                self.set(r, DATA, B(Arc::new(bytes)))?;
                 self.set(r, AT, N(0))?;
                 N(0)
             }

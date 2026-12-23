@@ -98,6 +98,8 @@ pub struct Vm<'a> {
     pub(crate) refused: Option<(i64, Vec<V>)>,
     /// The request that came to the network while the clock was a made-up one.
     pub(crate) reached: Option<V>,
+    /// A picture as the package's interceptors left it, kept out of the answer so it is never text.
+    pub(crate) picture: Option<Vec<u8>>,
     /// Leaves each answer unasked until the package reads it, so the one it hands back unread is never fetched here.
     pub(crate) held: bool,
     pub store: crate::store::Store,

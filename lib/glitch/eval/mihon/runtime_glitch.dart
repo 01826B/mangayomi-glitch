@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
@@ -46,6 +47,11 @@ final _sameSite = _lib
       Bool Function(Pointer<Utf8>, Pointer<Utf8>),
       bool Function(Pointer<Utf8>, Pointer<Utf8>)
     >('glitch_same_site');
+final _picture = _lib
+    .lookupFunction<
+      Pointer<Uint8> Function(Uint64, Pointer<Size>),
+      Pointer<Uint8> Function(int, Pointer<Size>)
+    >('glitch_mihon_picture');
 final _free = _lib
     .lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>(
       'glitch_mihon_free',
@@ -71,6 +77,18 @@ String mihonRootCertificatesGlitch() {
     return roots.toDartString();
   } finally {
     _free(roots);
+  }
+}
+
+Uint8List? _pictureOf(int token) {
+  final size = malloc<Size>();
+  try {
+    final held = _picture(token, size);
+    return held == nullptr
+        ? null
+        : Uint8List.fromList(held.asTypedList(size.value));
+  } finally {
+    malloc.free(size);
   }
 }
 
@@ -229,6 +247,9 @@ class MihonRuntimeGlitch {
             cookies,
           ),
         );
+      }
+      if (result is Map && result['body'] == true) {
+        result['body'] = _pictureOf(token);
       }
       if (savedTitle != null &&
           result is Map &&

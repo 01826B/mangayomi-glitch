@@ -319,6 +319,7 @@ impl Installed {
 type Slot = Arc<Mutex<Option<Installed>>>;
 static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Slot)>>> = LazyLock::new(Default::default);
 static JOBS: LazyLock<Mutex<HashMap<u64, Arc<AtomicBool>>>> = LazyLock::new(Default::default);
+static PICTURES: LazyLock<Mutex<HashMap<u64, Vec<u8>>>> = LazyLock::new(Default::default);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 fn panicked(cause: &(dyn std::any::Any + Send)) -> String {
@@ -327,7 +328,12 @@ fn panicked(cause: &(dyn std::any::Any + Send)) -> String {
     format!("interpreter failed: {}", text.unwrap_or("unknown panic"))
 }
 
-fn run(req: Value, apk: Option<&[u8]>, cancel: &AtomicBool) -> Result<Value> {
+fn run(
+    req: Value,
+    apk: Option<&[u8]>,
+    cancel: &AtomicBool,
+    picture: &mut Option<Vec<u8>>,
+) -> Result<Value> {
     let key = req["digest"].as_str().context("missing APK digest")?;
     ensure!(
         key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -385,6 +391,7 @@ fn run(req: Value, apk: Option<&[u8]>, cancel: &AtomicBool) -> Result<Value> {
             .stack_size(8 << 20)
             .spawn_scoped(scope, || {
                 let result = interpret(session, req, apk, cancel)?;
+                *picture = session.as_mut().and_then(|s| s.session.take_picture());
                 if let Some(installed) = session {
                     if let Err(e) = installed.persist() {
                         *session = None;
@@ -533,9 +540,11 @@ pub extern "C" fn glitch_mihon_begin() -> u64 {
 }
 #[no_mangle]
 pub extern "C" fn glitch_mihon_end(token: u64) {
-    if let Some(cancel) = JOBS.lock().remove(&token) {
+    let mut jobs = JOBS.lock();
+    if let Some(cancel) = jobs.remove(&token) {
         cancel.store(true, Ordering::Relaxed)
     }
+    PICTURES.lock().remove(&token);
 }
 #[no_mangle]
 pub unsafe extern "C" fn glitch_mihon_request(
@@ -548,11 +557,18 @@ pub unsafe extern "C" fn glitch_mihon_request(
         let cancel = JOBS.lock().get(&token).cloned().context("cancelled")?;
         let bytes = CStr::from_ptr(request).to_bytes();
         ensure!(bytes.len() <= 1 << 20, "request too large");
-        run(
+        let mut picture = None;
+        let value = run(
             serde_json::from_slice(bytes)?,
             (!apk.is_null()).then(|| CStr::from_ptr(apk).to_bytes()),
             &cancel,
-        )
+            &mut picture,
+        )?;
+        let jobs = JOBS.lock();
+        if let (Some(picture), true) = (picture, jobs.contains_key(&token)) {
+            PICTURES.lock().insert(token, picture);
+        }
+        Ok(value)
     });
     let reply = match result {
         Ok(Ok(value)) => value,
@@ -562,6 +578,16 @@ pub unsafe extern "C" fn glitch_mihon_request(
     CString::new(reply.to_string())
         .map(CString::into_raw)
         .unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub unsafe extern "C" fn glitch_mihon_picture(token: u64, size: *mut usize) -> *const u8 {
+    match PICTURES.lock().get(&token) {
+        Some(picture) if !size.is_null() => {
+            *size = picture.len();
+            picture.as_ptr()
+        }
+        _ => std::ptr::null(),
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn glitch_mihon_free(data: *mut c_char) {
@@ -1362,6 +1388,17 @@ impl Host for PublicWeb<'_> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_picture_waits_for_its_call_and_goes_with_it() {
+        let token = glitch_mihon_begin();
+        PICTURES.lock().insert(token, vec![7, 8]);
+        let mut size = 0;
+        let held = unsafe { glitch_mihon_picture(token, &mut size) };
+        assert_eq!(unsafe { std::slice::from_raw_parts(held, size) }, [7, 8]);
+        glitch_mihon_end(token);
+        assert!(unsafe { glitch_mihon_picture(token, &mut size) }.is_null());
+    }
+
     fn approved_jellyfin() -> Value {
         let digest = "be6028c529b767a6bbcf3ec063dad9aeecb1497f237529fe6b3ae61d75d10910";
         json!({"digest":digest,"sourceId":"fixture","baseUrl":"",
@@ -1380,7 +1417,7 @@ mod tests {
         }
         let ask = std::thread::spawn(|| {
             let req = json!({"digest":"a".repeat(64),"supportDirectory":"busy"});
-            run(req, Some(b""), &AtomicBool::new(false))
+            run(req, Some(b""), &AtomicBool::new(false), &mut None)
         });
         std::thread::sleep(Duration::from_millis(150));
         let waited = !ask.is_finished();

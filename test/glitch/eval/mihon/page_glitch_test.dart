@@ -39,7 +39,7 @@ void main() {
       mihonImageBytesGlitch({
         'url': 'https://node.example/1',
         'headers': {},
-        'body': '/9g=',
+        'body': [0xff, 0xd8],
       })?.$3,
       [0xff, 0xd8],
     );

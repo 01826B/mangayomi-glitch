@@ -175,6 +175,7 @@ pub struct Session {
     files: store::Files,
     dex: Program,
     thumbnail: Option<Vec<u8>>,
+    picture: Option<Vec<u8>>,
     heap: Vec<Object>,
     class_tokens: std::collections::HashMap<std::sync::Arc<str>, V>,
     statics: std::collections::HashMap<std::sync::Arc<str>, V>,
@@ -248,6 +249,7 @@ impl Session {
             pace: None,
             refused: None,
             reached: None,
+            picture: None,
             held: false,
             cache: Default::default(),
             pages: Default::default(),
@@ -331,6 +333,7 @@ impl Session {
             class_tokens,
             dex,
             thumbnail,
+            picture: None,
             heap,
             sources,
             recent: Default::default(),
@@ -340,6 +343,10 @@ impl Session {
             responses: Default::default(),
             statics,
         })
+    }
+    /// The picture the last `getImageSent` answered with `body`, handed over once.
+    pub fn take_picture(&mut self) -> Option<Vec<u8>> {
+        self.picture.take()
     }
     pub fn thumbnail_png(&self) -> Option<&[u8]> {
         self.thumbnail.as_deref()
@@ -444,6 +451,7 @@ impl Session {
             pace: None,
             refused: None,
             reached: None,
+            picture: None,
             held: false,
             cache: Default::default(),
             pages: Default::default(),
@@ -513,6 +521,7 @@ impl Session {
             .and_then(|url| self.chapters.get(&(id, url.to_owned())));
         let cached = cached.or(chapter);
         let mut response = vm.request(source, meta, request, cached)?;
+        self.picture = vm.picture.take();
         // Measuring and painting replay the same interceptor: neither may commit guest edits or leave a half-run request cached.
         if request["method"] == "renderPage"
             || request["method"] == "requestPace"

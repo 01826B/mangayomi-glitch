@@ -81,10 +81,12 @@ impl Vm<'_> {
             self.refused = Some((200, vec![]));
             let answer = self.exchange(&call, false);
             self.refused = None;
-            moved = match answer.and_then(|answer| Ok(self.field(&answer, "body", "body")?.clone()))
-            {
-                Ok(body) => self.body_held(&body)? != Some(crate::http::MADE),
-                Err(_) => true,
+            let made = self.reached.take();
+            moved = match answer {
+                Err(e) if e.is::<Paced>() => true,
+                // Interceptors that fail count only when they had opened the answer by then.
+                Err(_) => made.is_some_and(|made| !self.made_kept(&made, false).unwrap_or(false)),
+                Ok(answer) => !self.made_kept(&answer, true).unwrap_or(false),
             };
         }
         // The first wait is what earlier requests left over, not a limit.
@@ -93,9 +95,19 @@ impl Vm<'_> {
         Ok(json!({"limits": limits(&waits), "moved": moved}))
     }
 
+    /// Whether an answer still holds the made-up body: untouched, or when `read`, the same bytes once read to the end.
+    fn made_kept(&mut self, answer: &V, read: bool) -> Result<bool> {
+        let body = self.field(answer, "body", "body")?.clone();
+        if self.body_held(&body)? == Some(crate::http::MADE) {
+            return Ok(true);
+        }
+        let source = self.body_source(&body)?;
+        Ok(read && self.read_all(&source, 0)? == crate::http::MADE)
+    }
+
     /// The request the package's client hands back for a picture, as the app's own cover and page fetches make it:
     /// what the interceptors read on the way is fetched here, the picture is left to the app. When they open the
-    /// picture too it is fetched here and comes back as `body`, the bytes their code made of it.
+    /// picture too it is fetched here; `body` then says the bytes their code made of it wait in `Session::take_picture`.
     pub(crate) fn image_sent(&mut self, source: &V, req: &Value) -> Result<Value> {
         let image = req["pageData"]["imageUrl"].as_str().context("image")?;
         ensure!(image.len() <= 65536, "image size");
@@ -115,14 +127,15 @@ impl Vm<'_> {
         let answer = answer?;
         let mut asked = self.asked_image(self.field(&answer, "request", "missing request")?)?;
         if !self.get(&answer)?.fields.contains_key("held") {
-            use base64::{engine::general_purpose::STANDARD, Engine};
             ensure!(
                 self.field(&answer, "code", "status")? == &N(200),
                 "image HTTP status"
             );
             let body = self.field(&answer, "body", "image body")?.clone();
             let source = self.body_source(&body)?;
-            asked["body"] = json!(STANDARD.encode(self.read_all(&source, 0)?));
+            self.expect(&source, self.gc.received.min(crate::BODY_LIMIT))?;
+            self.picture = Some(self.read_all(&source, 0)?);
+            asked["body"] = json!(true);
         }
         Ok(asked)
     }

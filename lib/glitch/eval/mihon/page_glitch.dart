@@ -167,7 +167,7 @@ Future<(Uri, Map<String, String>, List<int>?)?> mihonImageSentGlitch(
   if (asked == null) return null;
   final (url, headers) = mihonImageRequestGlitch(asked);
   final body = asked['body'];
-  return (url, headers, body is String ? base64Decode(body) : null);
+  return (url, headers, body is List<int> ? body : null);
 }
 
 (Uri, Map<String, String>) mihonImageRequestGlitch(dynamic asked) {
