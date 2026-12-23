@@ -1,11 +1,31 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/glitch/eval/mihon/runtime_glitch.dart';
+import 'package:mangayomi/models/source.dart';
 
 void main() {
+  test('an extension read again keeps its digest and a changed APK gets a '
+      'new one', () {
+    String apk(int fill) => base64Encode([80, 75, 3, 4, fill, fill]);
+    Source source(String code, [String version = '1']) => Source()
+      ..id = 7
+      ..version = version
+      ..sourceCode = code;
+    final first = mihonDigestGlitch(source(apk(1)));
+    expect(mihonDigestGlitch(source(apk(1))), first);
+    expect(mihonDigestGlitch(source(apk(2))), isNot(first));
+    expect(mihonDigestGlitch(source(apk(1), '2')), first);
+    expect(
+      () => mihonDigestGlitch(source(base64Encode([1, 2, 3, 4]))),
+      throwsFormatException,
+    );
+    expect(() => mihonDigestGlitch(source('')), throwsStateError);
+  });
+
   test('only chapter and episode list calls get the long limit', () {
     for (final method in ['getChapterList', 'getEpisodeList']) {
       expect(mihonCallLimitGlitch(method), const Duration(seconds: 120));

@@ -8,6 +8,7 @@ import 'package:mangayomi/models/history.dart';
 import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
+import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/codec_glitch.dart';
@@ -52,7 +53,7 @@ void liveSyncReaderPageIndexesGlitch(
         ChapterPageIndex(chapterId: entry.key, index: entry.value),
   ];
   if (markUpdated) settings.updatedAt = DateTime.now().millisecondsSinceEpoch;
-  db.settings.putSync(settings);
+  settingsRepository.putSyncIn(db, settings);
 }
 
 class LiveSyncApplyGlitch {
@@ -684,6 +685,7 @@ class LiveSyncApplyGlitch {
           }
           settings.updatedAt = now;
           _put(db.settings, settings);
+          settingsRepository.invalidate();
           remember(settings);
         }
     }

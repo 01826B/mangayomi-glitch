@@ -172,7 +172,7 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
   void scrollToTtsParagraph(int index) => _sequenceGlitch.paragraph(index); // GLITCH
 
   void onScroll() {
-    if (_sequenceGlitch.initialized) { _sequenceGlitch.positionChanged(); return; } // GLITCH
+    if (_sequenceGlitch.initialized) return; // GLITCH
     if (scrollController.hasClients) {
       offset = scrollController.offset;
       maxOffset = scrollController.position.maxScrollExtent;

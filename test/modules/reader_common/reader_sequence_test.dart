@@ -24,6 +24,10 @@ class _Sequence extends ReaderSequence<_Entry> {
   final prepared = <int>[];
   double progress = 0;
   int? missing;
+  int built = 0; // GLITCH
+  final let = <int>[]; // GLITCH
+  @override
+  void released(_Entry entry) => let.add(entry.chapter.id!); // GLITCH
 
   /// Heights of pages at the width the tests open with; a page keeps its shape when the view is resized.
   final heights = <String, double>{};
@@ -68,6 +72,7 @@ class _Sequence extends ReaderSequence<_Entry> {
   Object layoutKey(BuildContext context) => 0;
   @override
   Widget page(BuildContext context, _Entry entry, int part) {
+    built++; // GLITCH
     final name = '${entry.chapter.name} p$part';
     return AspectRatio(
       aspectRatio: 400 / (heights[name] ?? 500),
@@ -150,6 +155,7 @@ void main() {
   }
 
   _singlePageGlitch((tester) => open(tester, paged: true, skip: true)); // GLITCH
+  _settledGlitch((tester) => open(tester, paged: false, pages: 12)); // GLITCH
 
   Offset where(WidgetTester tester, String text) =>
       tester.getTopLeft(find.text(text));

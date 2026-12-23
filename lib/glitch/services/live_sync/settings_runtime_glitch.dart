@@ -740,7 +740,7 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
             );
             if (changed.isNotEmpty) {
               settings.updatedAt = DateTime.now().millisecondsSinceEpoch;
-              j.db.settings.putSync(settings);
+              settingsRepository.putSyncIn(j.db, settings);
             }
             if (account.supportsSettings2 &&
                 _hasCollection(SourceSchema.name)) {

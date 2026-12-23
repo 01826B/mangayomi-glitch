@@ -123,7 +123,7 @@ void main() {
       });
     });
 
-    test('a burst only compares the final cover bytes', () {
+    test('a burst reads no cover bytes to compare', () {
       stabilized((async, source, emissions) {
         source.add([manga(1, bytes: List.filled(10000, 1))]);
         async.flushMicrotasks();
@@ -133,8 +133,7 @@ void main() {
         }
         source.close();
         async.flushMicrotasks();
-        expect(covers.take(19).every((cover) => cover.reads == 0), isTrue);
-        expect(covers.last.reads, 10000);
+        expect(covers.every((cover) => cover.reads == 0), isTrue);
         expect(emissions, hasLength(1));
       });
     });
@@ -262,12 +261,15 @@ void main() {
     expect(values.last.single.id, 1);
   });
 
-  test('custom cover bytes are compared by full content', () {
+  test('a custom cover counts as changed by its length or its stamp', () {
     final bytes = List<int>.generate(50000, (i) => i % 251);
     final a = manga(1, bytes: bytes);
     expect(sameMangaGlitch(a, manga(1, bytes: List.of(bytes))), isTrue);
     final changed = List.of(bytes)..[1] = 7;
-    expect(sameMangaGlitch(a, manga(1, bytes: changed)), isFalse);
+    expect(
+      sameMangaGlitch(a, manga(1, bytes: changed)..updatedAt = 1),
+      isFalse,
+    );
     expect(sameMangaGlitch(a, manga(1, bytes: bytes.sublist(1))), isFalse);
     expect(sameMangaGlitch(a, manga(1)), isFalse);
     expect(sameMangaGlitch(manga(1), manga(1, name: 'other')), isFalse);

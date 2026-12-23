@@ -16,6 +16,7 @@ import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
 import 'package:mangayomi/glitch/services/isar_size_glitch.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
+import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/glitch/models/sync_chapter_alias_glitch.dart';
 import 'package:mangayomi/models/sync_preference.dart';
@@ -393,6 +394,7 @@ class LiveSyncWorkerGlitch {
                 command['progress'] as Map<String, dynamic>,
               );
             case 'close':
+              settingsRepository.forget();
               await db.close();
               commands.close();
           }

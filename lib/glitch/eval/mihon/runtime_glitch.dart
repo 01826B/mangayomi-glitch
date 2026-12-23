@@ -120,7 +120,35 @@ dynamic _invoke(int token, String payload, String apk, String? method) {
   }
 }
 
-final _digests = Expando<(String, String)>();
+final _digests = <int?, (int, int, String?, String)>{};
+
+String mihonDigestGlitch(Source source) {
+  final apk = source.sourceCode;
+  if (apk == null || apk.isEmpty) throw StateError('Missing Mihon APK');
+  var digest = _digests[source.id];
+  if (digest == null ||
+      digest.$1 != apk.length ||
+      digest.$2 != apk.hashCode ||
+      digest.$3 != source.version) {
+    if (apk.length > 22369624) throw const FormatException('APK size limit');
+    final bytes = base64Decode(apk);
+    if (bytes.length < 4 ||
+        bytes[0] != 80 ||
+        bytes[1] != 75 ||
+        bytes[2] != 3 ||
+        bytes[3] != 4) {
+      throw const FormatException('Invalid Mihon APK');
+    }
+    digest = (
+      apk.length,
+      apk.hashCode,
+      source.version,
+      sha256.convert(bytes).toString(),
+    );
+    _digests[source.id] = digest;
+  }
+  return digest.$4;
+}
 
 Duration mihonCallLimitGlitch(Object? method) => Duration(
   seconds: method == 'getChapterList' || method == 'getEpisodeList' ? 120 : 40,
@@ -176,22 +204,8 @@ class MihonRuntimeGlitch {
     Map<String, dynamic> body, [
     Future<void>? gone,
   ]) async {
-    final apk = source.sourceCode;
-    if (apk == null || apk.isEmpty) throw StateError('Missing Mihon APK');
-    var digest = _digests[source];
-    if (digest == null || digest.$1 != apk) {
-      if (apk.length > 22369624) throw const FormatException('APK size limit');
-      final bytes = base64Decode(apk);
-      if (bytes.length < 4 ||
-          bytes[0] != 80 ||
-          bytes[1] != 75 ||
-          bytes[2] != 3 ||
-          bytes[3] != 4) {
-        throw const FormatException('Invalid Mihon APK');
-      }
-      digest = (apk, sha256.convert(bytes).toString());
-      _digests[source] = digest;
-    }
+    final digest = mihonDigestGlitch(source);
+    final apk = source.sourceCode!;
     final work = body['mangaData'];
     String? stored({required bool favorite}) => work is Map
         ? storedMihonTitleGlitch(
@@ -203,11 +217,7 @@ class MihonRuntimeGlitch {
     final saved = stored(favorite: true);
     final savedTitle = body['method'] == 'getDetailsManga' ? saved : null;
     final title = saved ?? stored(favorite: false);
-    final approval = await jellyfinRequestApprovalGlitch(
-      source,
-      digest.$2,
-      body,
-    );
+    final approval = await jellyfinRequestApprovalGlitch(source, digest, body);
     if (approval == null) await E2eeCookiesGlitch.fresh(source.baseUrl ?? '');
     final settings = settingsRepository.currentOrNull;
     await webviewAgentGlitch.load();
@@ -215,7 +225,7 @@ class MihonRuntimeGlitch {
       ...body,
       if (title != null) 'mangaData': {...work as Map, 'title': title},
       if (savedTitle != null) 'allowPartialDetails': true,
-      'digest': digest.$2,
+      'digest': digest,
       'supportDirectory': await mihonSupportGlitch(
         getApplicationSupportDirectory,
       ),
@@ -245,7 +255,7 @@ class MihonRuntimeGlitch {
     );
     try {
       final (result, cookies) = await mihonTurnGlitch(
-        (digest.$2, mihonIdGlitch(source), source.lang, source.name),
+        (digest, mihonIdGlitch(source), source.lang, source.name),
         mihonCallLimitGlitch(body['method']),
         () => _tokens.contains(token)
             ? _execute(token, payload, apk, body['method'] as String?)

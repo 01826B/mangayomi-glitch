@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:isar_community/isar.dart';
+import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/repositories/db.dart';
 import 'package:mangayomi/models/sync_preference.dart';
 import 'package:mangayomi/providers/sync_providers.dart';
@@ -180,6 +181,7 @@ class GlitchSyncWorker {
             );
             boot.sendPort.send({'id': id, 'ok': true, 'data': changed});
           case 'stop':
+            settingsRepository.forget();
             await isar.close();
             boot.sendPort.send({'id': id, 'ok': true, 'data': null});
             port.close();

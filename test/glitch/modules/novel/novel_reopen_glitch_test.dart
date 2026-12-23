@@ -411,6 +411,45 @@ void main() {
           );
           scroll.jumpTo(scroll.offset - 900);
           await settle();
+          final banner = find.byType(NovelScrollProgressBanner);
+          final labels = <String>{};
+          var bannerBuilds = 0;
+          final finger = await tester.startGesture(const Offset(195, 400));
+          labels.add('${(reader.offset * 100).clamp(0, 100).toInt()} %');
+          debugOnRebuildDirtyWidget = (element, builtOnce) {
+            previousRebuild?.call(element, builtOnce);
+            if (element.widget is Consumer &&
+                element
+                        .findAncestorWidgetOfExactType<
+                          NovelScrollProgressBanner
+                        >() !=
+                    null) {
+              bannerBuilds++;
+            }
+          };
+          try {
+            for (var i = 0; i < 40; i++) {
+              await finger.moveBy(const Offset(0, 6));
+              await tester.pump(const Duration(milliseconds: 16));
+              final label = '${(reader.offset * 100).clamp(0, 100).toInt()} %';
+              labels.add(label);
+              expect(
+                find.descendant(of: banner, matching: find.text(label)),
+                findsWidgets,
+                reason: 'the banner follows the held pointer',
+              );
+            }
+          } finally {
+            debugOnRebuildDirtyWidget = previousRebuild;
+            await finger.up();
+          }
+          expect(labels.length, greaterThan(1));
+          expect(
+            bannerBuilds,
+            lessThanOrEqualTo(labels.length * banner.evaluate().length),
+            reason: 'the banner is drawn again only when its label changes',
+          );
+          await settle();
           await close();
           await tester.pumpWidget(const SizedBox());
           await settle();

@@ -68,7 +68,7 @@ class _PageTranslateOverlayGlitchState
   bool _cacheDeleted = false;
   int _cacheVersion = 0;
   ScrollPosition? _scroll;
-  bool _onScreen = false, _visibilityScheduled = false;
+  bool _onScreen = false, _visibilityScheduled = false, _enabled = false;
 
   @override
   void didChangeDependencies() {
@@ -85,7 +85,7 @@ class _PageTranslateOverlayGlitchState
   }
 
   void _checkVisibility() {
-    if (_scroll == null || _visibilityScheduled) return;
+    if (_scroll == null || !_enabled || _visibilityScheduled) return;
     _visibilityScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _visibilityScheduled = false;
@@ -387,14 +387,15 @@ class _PageTranslateOverlayGlitchState
   }
 
   Widget _overlay(BuildContext context, bool spread) {
-    _checkVisibility();
-    if (_cacheDeleted) return const SizedBox.shrink();
     final setting = ref
         .watch(
           effectivePageTranslateProviderGlitch(widget.data.chapter?.mangaId),
         )
         .asData
         ?.value;
+    _enabled = setting?.enabled ?? false;
+    _checkVisibility();
+    if (_cacheDeleted) return const SizedBox.shrink();
     if (setting == null || !setting.enabled) {
       _cancel();
       return const SizedBox.shrink();
@@ -463,7 +464,9 @@ class _PageTranslateOverlayGlitchState
             _paintedCrop = _crop;
             _paintedSize = controller.imageSize;
             _paintedToggle = _toggle;
-            _painted = _paint(blocks, Offset.zero & controller.imageSize);
+            _painted = RepaintBoundary(
+              child: _paint(blocks, Offset.zero & controller.imageSize),
+            );
           }
           final translation = controller.translation;
           return Transform(

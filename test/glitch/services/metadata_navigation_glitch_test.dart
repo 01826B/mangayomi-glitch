@@ -35,7 +35,6 @@ import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/modules/reader_common/mixins/chapter_controller_mixin.dart';
 import 'package:mangayomi/utils/chapter_recognition.dart';
-import 'package:mangayomi/glitch/utils/chapter_recognition_glitch.dart';
 import 'package:mangayomi/utils/extensions/manga_extensions.dart';
 import 'package:mangayomi/utils/headers.dart';
 
@@ -305,7 +304,7 @@ void main() {
     for (final title in ['Example', 'Other Title']) {
       for (final chapter in chapters) {
         expect(
-          chapterNumberGlitch(title, chapter.name!),
+          ChapterRecognition.remembered(title, chapter.name!),
           legacy.rawSeasonAndNumber(title, chapter.name!),
         );
       }

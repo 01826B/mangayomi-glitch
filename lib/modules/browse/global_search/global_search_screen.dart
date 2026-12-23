@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/library/widgets/custom_cover_image_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/services/isolate_service_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/widgets/cover_image_glitch.dart'; // GLITCH
 import 'dart:async';
@@ -602,8 +603,8 @@ class _MangaGlobalImageCardState extends ConsumerState<MangaGlobalImageCard>
                           Builder(
                             builder: (context) {
                               if (hasData && matched.customCoverImage != null) {
-                                return Image.memory(
-                                  matched.customCoverImage as Uint8List,
+                                return Image(
+                                  image: glitchCustomCoverProvider(matched), // GLITCH
                                 );
                               }
                               return ClipRRect(

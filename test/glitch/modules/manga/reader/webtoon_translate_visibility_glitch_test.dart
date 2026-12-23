@@ -231,12 +231,13 @@ void main() {
         final setting = container
             .read(pageTranslateProviderGlitch)
             .requireValue;
+        Future<void> turn(bool enabled) => tester.runAsync(
+          () => container
+              .read(pageTranslateProviderGlitch.notifier)
+              .set(setting.copyWith(enabled: enabled)),
+        );
         for (final enabled in [false, true]) {
-          await tester.runAsync(
-            () => container
-                .read(pageTranslateProviderGlitch.notifier)
-                .set(setting.copyWith(enabled: enabled)),
-          );
+          await turn(enabled);
           await settle(() => !enabled || translateForegroundGlitch.value == 0);
           expect(
             find.text('translated page 0'),
@@ -244,6 +245,19 @@ void main() {
           );
           expect(recognized, [0, 1, 2, 1]);
         }
+        await turn(false);
+        await settle();
+        scroll.jumpTo(1800);
+        await settle();
+        expect(find.text('translated page 2'), findsNothing);
+        await turn(true);
+        await settle(
+          () => find.text('translated page 2').evaluate().isNotEmpty,
+        );
+        expect(find.text('translated page 2'), findsOneWidget);
+        expect(recognized, [0, 1, 2, 1]);
+        scroll.jumpTo(0);
+        await settle();
         if (margin > 0) {
           final overlay = find.byType(PageTranslateOverlayGlitch).first;
           final image = find.byType(RawImage).first;

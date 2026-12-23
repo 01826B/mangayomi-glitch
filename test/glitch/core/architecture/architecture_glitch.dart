@@ -176,6 +176,18 @@ const architectureImportsGlitch = <(String, String)>{
     'package:mangayomi/repositories/db.dart',
   ),
   ('lib/utils/headers.dart', 'package:mangayomi/repositories/db.dart'),
+  (
+    'lib/glitch/modules/updates/providers/update_data_glitch.dart',
+    'package:mangayomi/main.dart',
+  ),
+  (
+    'lib/modules/more/data_and_storage/providers/backup.dart',
+    'package:mangayomi/repositories/db.dart',
+  ),
+  (
+    'lib/modules/widgets/global_search_result_card.dart',
+    'package:mangayomi/glitch/modules/library/widgets/custom_cover_image_glitch.dart',
+  ),
 };
 
 bool architectureImportGlitch(String path, String uri) =>

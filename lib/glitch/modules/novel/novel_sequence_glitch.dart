@@ -70,6 +70,8 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
   Widget Function(Chapter, EpubNovel?, String, bool)? render;
   Widget Function(ReaderItem?, Widget)? frame;
   late int foreground = active;
+  @override
+  bool get followsScroll => true;
 
   @override
   BuildContext get context => reader.context;
@@ -223,7 +225,11 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
           if (!valid() || !context.mounted) return;
           measure = NovelHtmlMeasureGlitch(context, width);
           final heights = <double>[];
+          final waits = initialized && entry.chapter.id != active;
           for (final part in parts) {
+            await (waits && WidgetsBinding.instance.framesEnabled
+                ? WidgetsBinding.instance.endOfFrame
+                : Future<void>.delayed(Duration.zero));
             if (!valid()) return;
             heights.add(
               RegExp(r'<(?:img|source)\b', caseSensitive: false).hasMatch(part)
@@ -235,7 +241,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
                       ),
                     ),
             );
-            await Future<void>.delayed(Duration.zero);
           }
           complete(parts, null, heights);
         } catch (error) {

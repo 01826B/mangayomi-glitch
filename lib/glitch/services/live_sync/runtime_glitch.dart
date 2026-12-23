@@ -46,6 +46,7 @@ import 'package:mangayomi/models/source.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/glitch/services/live_sync/repositories_glitch.dart';
 import 'package:mangayomi/repositories/db_write_queue.dart';
+import 'package:mangayomi/repositories/settings_repository.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
@@ -356,7 +357,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       final row? => Map<String, bool>.from(jsonDecode(row.data) as Map),
       null => const {},
     };
-    _settingsWatch = j.db.settings.watchObjectLazy(227).listen((_) {
+    _settingsWatch = settingsRepository.watchLazy(j.db).listen((_) {
       if (!_pumping && identical(journal, j)) {
         _resumeExtensionInstalls(j, _epoch);
       }

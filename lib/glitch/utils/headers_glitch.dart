@@ -29,7 +29,8 @@ Object headersKeyGlitch(Source source) {
           ..sort((a, b) => (a.key ?? '').compareTo(b.key ?? ''));
   } catch (_) {}
   return (
-    source.sourceCode,
+    source.sourceCode?.length,
+    source.sourceCode.hashCode,
     jsonEncode([
       exitForSourceGlitch(source),
       properties,

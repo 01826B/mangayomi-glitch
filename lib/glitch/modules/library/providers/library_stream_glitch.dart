@@ -168,10 +168,8 @@ bool sameMangaGlitch(Manga a, Manga b) {
       a.smartUpdateDays == b.smartUpdateDays &&
       a.updatedAt == b.updatedAt &&
       a.sourceId == b.sourceId &&
-      _sameBytes(a.customCoverImage, b.customCoverImage);
+      a.customCoverImage?.length == b.customCoverImage?.length;
 }
-
-bool _sameBytes(List<int>? a, List<int>? b) => listEquals(a, b);
 
 const librarySettingsChurnKeysGlitch = <String>{
   'updatedAt',
