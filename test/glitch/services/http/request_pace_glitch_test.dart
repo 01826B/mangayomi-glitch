@@ -23,13 +23,22 @@ void main() {
     expect(starts.map((d) => d.inSeconds), [0, 1, 2, 10]);
   });
 
+  test('a rule for no requests holds nothing back', () {
+    final pace = RequestPaceGlitch([(0, second * 10), (-1, second)]);
+    expect(pace.reserve(Duration.zero), Duration.zero);
+    expect(pace.reserve(Duration.zero), Duration.zero);
+  });
+
   test('hosts are asked once and share one limiter', () {
     fakeAsync((time) {
       final asked = <String>[];
       final headers = imageHeadersGlitch(
         SourcePaceGlitch.tie({'Referer': 'a'}, Object(), (url) async {
           asked.add(url.host);
-          return url.host == 'free' ? [] : [(1, second)];
+          return (
+            url.host == 'free' ? <(int, Duration)>[] : [(1, second)],
+            false,
+          );
         }),
         {'X': '1'},
       );
@@ -51,9 +60,12 @@ void main() {
     final asked = <String>[];
     final pace = SourcePaceGlitch((url) async {
       asked.add(url.path);
-      return url.path.startsWith('/covers/')
-          ? []
-          : [(1, const Duration(milliseconds: 200))];
+      return (
+        url.path.startsWith('/covers/')
+            ? <(int, Duration)>[]
+            : [(1, const Duration(milliseconds: 200))],
+        false,
+      );
     });
     await pace.wait(Uri.https('a', '/covers/1.png'));
     await pace.wait(Uri.https('a', '/covers/2.png'));
@@ -66,11 +78,11 @@ void main() {
 
   test('sources are asked one after another', () async {
     var active = 0, most = 0;
-    Future<List<(int, Duration)>> ask(Uri url) async {
+    Future<(List<(int, Duration)>, bool)> ask(Uri url) async {
       most = max(most, ++active);
       await Future<void>.delayed(const Duration(milliseconds: 5));
       active--;
-      return [];
+      return (<(int, Duration)>[], false);
     }
 
     await Future.wait([
@@ -93,12 +105,15 @@ void main() {
 
   test('a failed picture is asked again where its source points', () async {
     final asked = <Uri>[];
-    final pace = SourcePaceGlitch((_) async => [], (url) async {
-      asked.add(url);
-      return url.path == '/alone'
-          ? null
-          : (Uri.https('backup', url.path), {'Referer': 'b'});
-    });
+    final pace = SourcePaceGlitch(
+      (_) async => (const <(int, Duration)>[], false),
+      (url) async {
+        asked.add(url);
+        return url.path == '/alone'
+            ? null
+            : (Uri.https('backup', url.path), {'Referer': 'b'});
+      },
+    );
     Future<StreamedResponse> send(Uri url, Map<String, String>? own) async {
       if (url.path == '/ok' || own?['Referer'] == 'b') {
         return StreamedResponse(Stream.value([1]), 200, reasonPhrase: url.host);
@@ -124,5 +139,40 @@ void main() {
       SourcePaceGlitch.send(null, Uri.https('first', '/refused'), send),
       throwsA(isA<HttpException>()),
     );
+  });
+
+  test('a picture goes where the client of its source sends it', () async {
+    final asked = <String>[];
+    final pace = SourcePaceGlitch(
+      (url) async => (const <(int, Duration)>[], url.host == 'moved'),
+      null,
+      (url) async {
+        asked.add(url.path);
+        if (url.path == '/a/broken') throw StateError('no picture');
+        return url.path == '/a/own'
+            ? null
+            : (Uri.https('cdn', url.path), {'Referer': 'r'});
+      },
+    );
+    Future<String> from(String host, String path) async {
+      final response = await SourcePaceGlitch.send(
+        pace,
+        Uri.https(host, path),
+        (url, own) async => StreamedResponse(
+          const Stream.empty(),
+          200,
+          reasonPhrase: '$url $own',
+        ),
+      );
+      return response.reasonPhrase!;
+    }
+
+    expect(await from('plain', '/a/1'), 'https://plain/a/1 null');
+    expect(await from('moved', '/a/1'), 'https://cdn/a/1 {Referer: r}');
+    expect(await from('moved', '/a/broken'), 'https://moved/a/broken null');
+    expect(await from('moved', '/a/2'), 'https://cdn/a/2 {Referer: r}');
+    expect(await from('moved', '/a/own'), 'https://moved/a/own null');
+    expect(await from('moved', '/a/3'), 'https://moved/a/3 null');
+    expect(asked, ['/a/1', '/a/broken', '/a/2', '/a/own']);
   });
 }

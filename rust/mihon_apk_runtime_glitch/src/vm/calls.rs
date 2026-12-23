@@ -61,7 +61,10 @@ impl Vm<'_> {
             c if c.starts_with("Lkotlinx/coroutines/") => self.coroutines(m, args, depth),
             c if c.starts_with("Lkotlin/coroutines/") => self.coroutines(m, args, depth),
             c if c.starts_with("Ljava/util/concurrent/locks/") => self.coroutines(m, args, depth),
-            "Ljava/util/concurrent/CountDownLatch;" => self.coroutines(m, args, depth),
+            "Ljava/util/concurrent/CountDownLatch;"
+            | "Ljava/util/concurrent/Executors;"
+            | "Ljava/util/concurrent/ExecutorService;"
+            | "Ljava/util/concurrent/Future;" => self.coroutines(m, args, depth),
             "Ljava/lang/Thread;" | "Landroid/os/Handler;" | "Landroid/os/Looper;" => {
                 self.coroutines(m, args, depth)
             }

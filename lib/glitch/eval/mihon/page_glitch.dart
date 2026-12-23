@@ -125,24 +125,31 @@ class MihonPageGlitch extends PageUrl {
   }
 }
 
-Future<List<(int, Duration)>> mihonPaceGlitch(Source source, Uri url) async {
-  final rules = await MihonRuntimeGlitch().call(source, {
+Future<(List<(int, Duration)>, bool)> mihonPaceGlitch(
+  Source source,
+  Uri url,
+) async {
+  final pace = await MihonRuntimeGlitch().call(source, {
     'method': 'requestPace',
     'pageData': {'index': 0, 'url': '', 'imageUrl': '$url'},
     'preferences': MihonExtensionService(source).getSourcePreferences(),
   });
-  return [
-    for (final [int count, int ms] in rules as List)
-      (count, Duration(milliseconds: ms)),
-  ];
+  return (
+    [
+      for (final [int count, int ms] in pace['limits'] as List)
+        (count, Duration(milliseconds: ms)),
+    ],
+    pace['moved'] == true,
+  );
 }
 
 Future<(Uri, Map<String, String>)?> mihonImageFallbackGlitch(
   Source source,
-  Uri url,
-) async {
+  Uri url, [
+  String method = 'getImageFallback',
+]) async {
   final asked = await MihonRuntimeGlitch().call(source, {
-    'method': 'getImageFallback',
+    'method': method,
     'pageData': {'index': 0, 'url': '', 'imageUrl': '$url'},
     'preferences': MihonExtensionService(source).getSourcePreferences(),
   });

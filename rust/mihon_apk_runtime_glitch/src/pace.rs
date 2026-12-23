@@ -21,20 +21,22 @@ fn limits(waits: &[i64]) -> Vec<(usize, i64)> {
 }
 
 impl Vm<'_> {
-    /// Runs on a clock only the interceptors' waits move and stops short of the network; answers `[requests, milliseconds]` limits.
+    /// Runs on a clock only the interceptors' waits move and stops short of the network; answers the
+    /// `[requests, milliseconds]` limits, and whether the interceptors ask the network for another address than the picture's.
     pub(crate) fn request_pace(&mut self, source: &V, req: &Value) -> Result<Value> {
         let image = req["pageData"]["imageUrl"].as_str().context("image")?;
         ensure!(image.len() <= 65536, "image size");
         let class = &self.get(source)?.class;
         if self.dex.find(class, "getClient")?.is_none() {
-            return Ok(json!([]));
+            return Ok(json!({"limits": [], "moved": false}));
         }
         self.host = None;
         let page = self.image_page(&req["pageData"], S(image.into()))?;
         let client = self.call(source, "getClient", &[])?;
-        let start = 1_000_000 * MILLI;
+        let start = monotonic();
         self.pace = Some(start);
         let mut waits = vec![];
+        let mut moved = false;
         while waits.len() < PROBES {
             let before = self.steps;
             let request =
@@ -49,12 +51,58 @@ impl Vm<'_> {
                 Err(e) => return Err(e),
                 Ok(_) => break,
             }
+            if waits.is_empty() {
+                // A fragment never leaves the device, so one taken off is not another address.
+                let place = |vm: &Self, request: &V| -> Option<url::Url> {
+                    let text = vm.get(request).ok()?.fields.get("url")?.text().ok()?;
+                    let mut url = url::Url::parse(text).ok()?;
+                    url.set_fragment(None);
+                    Some(url)
+                };
+                let reached = self.reached.take().context("reached")?;
+                moved = place(self, &reached)
+                    != url::Url::parse(image).ok().map(|mut url| {
+                        url.set_fragment(None);
+                        url
+                    });
+            }
             waits.push((self.pace.context("pace")? - start) / MILLI);
             if self.steps < (before - self.steps) * 2 {
                 break;
             }
         }
-        Ok(json!(limits(&waits)))
+        // The first wait is what earlier requests left over, not a limit.
+        let left = waits.first().copied().unwrap_or(0);
+        waits.iter_mut().for_each(|wait| *wait -= left);
+        Ok(json!({"limits": limits(&waits), "moved": moved}))
+    }
+
+    /// The request the package's client hands back for a picture, as the app's own cover and page fetches make it:
+    /// what the interceptors read on the way is fetched here, the picture is left to the app. Null when they read the picture too.
+    pub(crate) fn image_sent(&mut self, source: &V, req: &Value) -> Result<Value> {
+        let image = req["pageData"]["imageUrl"].as_str().context("image")?;
+        ensure!(image.len() <= 65536, "image size");
+        let class = &self.get(source)?.class;
+        if self.dex.find(class, "getClient")?.is_none() {
+            return Ok(Value::Null);
+        }
+        let page = self.image_page(&req["pageData"], S(image.into()))?;
+        let client = self.call(source, "getClient", &[])?;
+        let request = self.http_builtin(HTTP, "imageRequest", &[source.clone(), page])?;
+        let call = self.http_builtin("Lokhttp3/OkHttpClient;", "newCall", &[client, request])?;
+        self.held = true;
+        let answer = self.exchange(&call, false);
+        self.held = false;
+        let answer = match answer {
+            Ok(answer) => answer,
+            // The host reads text only: a picture the interceptors opened is theirs to change, which the drawing path does.
+            Err(e) if e.is::<std::string::FromUtf8Error>() => return Ok(Value::Null),
+            Err(e) => return Err(e),
+        };
+        if !self.get(&answer)?.fields.contains_key("held") {
+            return Ok(Value::Null);
+        }
+        self.asked_image(self.field(&answer, "request", "missing request")?)
     }
 
     /// Where the interceptors turn when the picture's own server fails: refuses the first address and answers the next one asked.
@@ -66,7 +114,7 @@ impl Vm<'_> {
             return Ok(Value::Null);
         }
         self.host = None;
-        self.pace = Some(1_000_000 * MILLI);
+        self.pace = Some(monotonic());
         let page = self.image_page(&req["pageData"], S(image.into()))?;
         let client = self.call(source, "getClient", &[])?;
         // The package's own request carries what its interceptors read; one that cannot be built leaves the plain one.
@@ -86,11 +134,17 @@ impl Vm<'_> {
         Ok(Value::Null)
     }
 
+    /// The made-up clock starts at the real one and only waits move it, so a time the package kept from a real request still compares.
     pub(crate) fn clock(&self) -> i64 {
-        static START: std::sync::LazyLock<std::time::Instant> =
-            std::sync::LazyLock::new(std::time::Instant::now);
-        self.pace
-            .unwrap_or_else(|| START.elapsed().as_nanos() as i64)
+        self.pace.unwrap_or_else(monotonic)
+    }
+    /// The time of day in milliseconds, which the made-up clock carries along while it runs.
+    pub(crate) fn wall(&self) -> i64 {
+        let real = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        match self.pace {
+            Some(pace) => (began().1 + pace) / MILLI,
+            None => real().map_or(0, |now| now.as_millis() as i64),
+        }
     }
 
     pub(crate) fn pause(&mut self, nanos: i64) -> Result<()> {
@@ -110,6 +164,21 @@ impl Vm<'_> {
             std::thread::sleep(left.min(Duration::from_millis(20)));
         }
     }
+}
+
+/// When the clock began, and the time of day it was then.
+fn began() -> &'static (std::time::Instant, i64) {
+    static BEGAN: std::sync::LazyLock<(std::time::Instant, i64)> = std::sync::LazyLock::new(|| {
+        let day = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        (
+            std::time::Instant::now(),
+            day.map_or(0, |day| day.as_nanos() as i64),
+        )
+    });
+    &BEGAN
+}
+fn monotonic() -> i64 {
+    began().0.elapsed().as_nanos() as i64
 }
 
 #[derive(Debug)]

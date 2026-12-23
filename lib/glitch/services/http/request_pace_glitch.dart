@@ -11,7 +11,7 @@ class RequestPaceGlitch {
   Duration reserve(Duration now) {
     var start = now;
     for (final (count, period) in rules) {
-      if (_starts.length < count) continue;
+      if (count <= 0 || _starts.length < count) continue;
       final free = _starts[_starts.length - count] + period;
       if (free > start) start = free;
     }
@@ -21,12 +21,12 @@ class RequestPaceGlitch {
   }
 }
 
-typedef PaceAskGlitch = Future<List<(int, Duration)>> Function(Uri url);
+typedef PaceAskGlitch = Future<(List<(int, Duration)>, bool)> Function(Uri url);
 typedef BackupAskGlitch = Future<(Uri, Map<String, String>)?> Function(Uri url);
 
 /// Read once for each host and first folder: extensions leave out covers or pages by their path.
 class SourcePaceGlitch {
-  SourcePaceGlitch(this._ask, [this._backup]);
+  SourcePaceGlitch(this._ask, [this._backup, this._sent]);
 
   static final _clock = Stopwatch()..start();
   static final _sources = <Object, SourcePaceGlitch>{};
@@ -35,7 +35,9 @@ class SourcePaceGlitch {
 
   final PaceAskGlitch _ask;
   final BackupAskGlitch? _backup;
+  final BackupAskGlitch? _sent;
   final _places = <(String, String), Future<RequestPaceGlitch?>>{};
+  final _moved = <(String, String)>{};
   final _paces = <String, RequestPaceGlitch>{};
 
   /// Tied to the header map itself, so nothing about the limits can reach a site.
@@ -44,10 +46,11 @@ class SourcePaceGlitch {
     Object key,
     PaceAskGlitch ask, [
     BackupAskGlitch? backup,
+    BackupAskGlitch? sent,
   ]) {
     _owners[headers] = _sources.putIfAbsent(
       key,
-      () => SourcePaceGlitch(ask, backup),
+      () => SourcePaceGlitch(ask, backup, sent),
     );
     while (_sources.length > 32) {
       _sources.remove(_sources.keys.first);
@@ -82,7 +85,8 @@ class SourcePaceGlitch {
 
   Future<RequestPaceGlitch?> _readNow(Uri url) async {
     try {
-      final rules = await _ask(url);
+      final (rules, moved) = await _ask(url);
+      if (moved) _moved.add(_place(url));
       // One limiter often covers several hosts, so equal limits share a count.
       return rules.isEmpty
           ? null
@@ -92,11 +96,28 @@ class SourcePaceGlitch {
     }
   }
 
+  static (String, String) _place(Uri url) =>
+      (url.host, url.pathSegments.length > 1 ? url.pathSegments.first : '');
+
+  Future<RequestPaceGlitch?> _known(Uri url) => (_places[_place(url)] ??= _read(
+    url,
+  )).timeout(const Duration(seconds: 5), onTimeout: () => null);
+
+  Future<(Uri, Map<String, String>)?> _where(Uri url) async {
+    if (_sent == null) return null;
+    await _known(url);
+    if (!_moved.contains(_place(url))) return null;
+    try {
+      final sent = await _sent(url);
+      if (sent == null) _moved.remove(_place(url));
+      return sent;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> wait(Uri url) async {
-    final folder = url.pathSegments.length > 1 ? url.pathSegments.first : '';
-    final pace = await (_places[(url.host, folder)] ??= _read(
-      url,
-    )).timeout(const Duration(seconds: 5), onTimeout: () => null);
+    final pace = await _known(url);
     final delay = pace?.reserve(_clock.elapsed) ?? Duration.zero;
     if (delay > Duration.zero) await Future<void>.delayed(delay);
   }
@@ -116,9 +137,10 @@ class SourcePaceGlitch {
       }
     }
 
+    final sent = await source?._where(url);
     final StreamedResponse first;
     try {
-      first = await send(url, null);
+      first = await send(sent?.$1 ?? url, sent?.$2);
     } catch (_) {
       final next = await backup();
       if (next == null) rethrow;

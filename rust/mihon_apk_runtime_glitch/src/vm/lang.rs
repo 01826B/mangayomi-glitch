@@ -180,12 +180,7 @@ impl Vm<'_> {
                 })
             }
             ("Ljava/lang/System;", "currentTimeMillis", []) => {
-                if self.pace.is_some() {
-                    return Ok(N(self.clock() / 1_000_000));
-                }
-                return Ok(N(std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)?
-                    .as_millis() as i64));
+                return Ok(N(self.wall()));
             }
 
             ("Lkotlin/jvm/internal/Reflection;", "typeOf" | "nullableTypeOf", [token])
@@ -428,6 +423,9 @@ impl Vm<'_> {
                 self.set(r, "arity", N(*arity))?;
                 if let [receiver] = receiver {
                     self.set(r, &format!("{class}:receiver"), receiver.clone())?;
+                    // A package built without shrinking reads the field under its own class's name.
+                    let own = self.get(r)?.class.clone();
+                    self.set(r, &format!("{own}:receiver"), receiver.clone())?;
                 }
                 self.set(r, "owner", owner.clone())?;
                 self.set(r, "name", S(name.clone()))?;

@@ -5,6 +5,8 @@ fn fixture<'a>(dex: &'a Program, cancel: &'a AtomicBool) -> Vm<'a> {
         graphics: None,
         pace: None,
         refused: None,
+        reached: None,
+        held: false,
         cache: Default::default(),
         pages: Default::default(),
         patterns: Default::default(),
@@ -1213,7 +1215,7 @@ fn a_chapter_list_turns_pages_apart_from_the_request_budget() -> Result<()> {
     let call = vm.alloc("Lokhttp3/Call;")?;
     let request = vm.alloc("Lokhttp3/Request;")?;
     vm.set(&call, "request", request.clone())?;
-    let mut ask = |vm: &mut Vm<'_>, link: String| {
+    let ask = |vm: &mut Vm<'_>, link: String| {
         vm.set(&request, "url", S(link.into()))?;
         vm.exchange(&call, true)
     };
@@ -1224,33 +1226,32 @@ fn a_chapter_list_turns_pages_apart_from_the_request_budget() -> Result<()> {
     }
     assert!(ask(&mut vm, "https://example.org/list?page=9".into()).is_err());
 
-    // Inside one, the first request counts and each new page of it is a turn.
+    // Inside one, the first request counts and every later one is a turn, whatever its address:
+    // the next page of the list, or each post a list of links names.
+    web.0.set(1 << 10);
     (vm.calls, vm.page_turns) = (0, Some((0, None)));
-    for page in 1..=65 {
-        ask(&mut vm, format!("https://example.org/list?page={page}"))?;
+    ask(&mut vm, "https://example.org/list".into())?;
+    ask(&mut vm, "https://example.org/list?page=2".into())?;
+    ask(&mut vm, "https://example.com/elsewhere".into())?;
+    for post in 3..=256 {
+        ask(&mut vm, format!("https://example.org/post/{post}"))?;
     }
-    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (1, 64));
+    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (1, 256));
     // A list that never ends stops, and keeps stopping.
-    for page in 66..=67 {
-        let over = ask(&mut vm, format!("https://example.org/list?page={page}"));
+    for post in 257..=258 {
+        let over = ask(&mut vm, format!("https://example.org/post/{post}"));
         assert_eq!(over.unwrap_err().to_string(), "HTTP limit");
     }
 
-    // The same page again, another path and another site are ordinary requests.
-    web.0.set(0);
-    (vm.calls, vm.page_turns) = (0, Some((0, None)));
-    for link in ["/list?page=1", "/list?page=1", "/other?page=2"] {
-        ask(&mut vm, format!("https://example.org{link}"))?;
-    }
-    ask(&mut vm, "https://example.com/other?page=3".into())?;
-    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (4, 0));
-    ask(&mut vm, "https://example.com/other?page=3#top".into())?;
-    assert_eq!((vm.calls, vm.page_turns.as_ref().unwrap().0), (4, 1));
-    for page in 0..8 {
-        ask(&mut vm, format!("https://example.org/{page}"))?;
-    }
-    let over = ask(&mut vm, "https://example.org/8".into());
-    assert_eq!(over.unwrap_err().to_string(), "HTTP limit");
+    // Large posts stop sooner, at what one call may receive in all.
+    web.0.set(400 << 10);
+    (vm.calls, vm.page_turns, vm.gc.received) = (0, Some((0, None)), 0);
+    let stopped = (1..=256).find_map(|post| {
+        let over = ask(&mut vm, format!("https://example.org/post/{post}")).err()?;
+        Some((post, over.to_string()))
+    });
+    assert_eq!(stopped, Some((103, "response limit".into())));
+    vm.gc.received = 0;
 
     // A video list may bring large answers until its thirteenth request.
     web.0.set(200 << 10);
@@ -1260,9 +1261,13 @@ fn a_chapter_list_turns_pages_apart_from_the_request_budget() -> Result<()> {
     assert_eq!(over.unwrap_err().to_string(), "listing response limit");
     vm.gathers = false;
 
-    // A turn has its own, larger page size, and nothing beyond it.
+    // The first turns may be as large as the first requests of any call: the whole list
+    // can come second. Later ones have their own page size, and nothing beyond it.
     (vm.calls, vm.page_turns) = (0, Some((0, None)));
     ask(&mut vm, "https://example.org/list".into())?;
+    web.0.set((512 << 10) + 1);
+    ask(&mut vm, "https://example.org/chapters".into())?;
+    vm.page_turns = Some((7, url::Url::parse("https://example.org/list").ok()));
     web.0.set(512 << 10);
     ask(&mut vm, "https://example.org/list?page=2".into())?;
     web.0.set((512 << 10) + 1);
@@ -1295,6 +1300,39 @@ fn waits_take_time_except_while_probing() -> Result<()> {
     assert!(invoke(&mut vm, THREAD, "sleep", &[N(1000), N(0)]).is_err());
     Ok(())
 }
+#[test]
+fn the_time_of_day_follows_the_made_up_clock() -> Result<()> {
+    let mut vm = blank();
+    let day = |vm: &mut Vm| invoke(vm, "Ljava/lang/System;", "currentTimeMillis", &[])?.num();
+    // A time kept from a real request is at most now when the made-up clock starts.
+    let kept = day(&mut vm)?;
+    vm.pace = Some(vm.clock());
+    let now = day(&mut vm)?;
+    assert!((0..1000).contains(&(now - kept)));
+    vm.pause(500_000_000)?;
+    assert_eq!(day(&mut vm)? - now, 500);
+    Ok(())
+}
+
+#[test]
+fn a_pool_keeps_what_its_work_gave() -> Result<()> {
+    let mut vm = blank();
+    let pool = invoke(
+        &mut vm,
+        "Ljava/util/concurrent/Executors;",
+        "newFixedThreadPool",
+        &[N(4)],
+    )?;
+    let service = "Ljava/util/concurrent/ExecutorService;";
+    assert_eq!(&*vm.get(&pool)?.class, service);
+    let done = vm.object("Ljava/util/concurrent/Future;", "result", S("post".into()))?;
+    let got = invoke(&mut vm, "Ljava/util/concurrent/Future;", "get", &[done])?;
+    assert_eq!(got.text()?, "post");
+    let left = invoke(&mut vm, service, "shutdownNow", &[pool])?;
+    assert!(vm.get(&left)?.items.is_empty());
+    Ok(())
+}
+
 #[test]
 fn image_request_asks_for_the_page_image() -> Result<()> {
     let mut vm = blank();
@@ -2559,8 +2597,114 @@ fn elements_give_raw_data_full_addresses_and_neighbours() -> Result<()> {
         &[all, S(".a".into())],
     )?;
     assert_eq!(vm.get(&left)?.items.len(), 1);
+    let all = invoke(&mut vm, page, "select", &[doc.clone(), S("p".into())])?;
+    let list = "Lorg/jsoup/select/Elements;";
+    let outer = invoke(&mut vm, list, "outerHtml", std::slice::from_ref(&all))?;
+    let each = r#"<p class="a" data-link="/one">1</p>
+<p class="b">2<br>3</p>"#;
+    assert_eq!(outer.text()?, each);
+    for (at, found) in [(1, 1), (2, 0), (-1, 0)] {
+        let one = invoke(&mut vm, list, "eq", &[all.clone(), N(at)])?;
+        assert_eq!(vm.get(&one)?.items.len(), found);
+    }
+    for (query, any) in [(".b", 1), (".c", 0)] {
+        let is = invoke(&mut vm, list, "is", &[all.clone(), S(query.into())])?;
+        assert_eq!(is.num()?, any);
+    }
     let whole = invoke(&mut vm, page, "wholeText", &[doc.clone()])?;
-    assert_eq!(whole.text()?, "12\n3a\n b");
+    assert_eq!(whole.text()?, "12\n3");
+    Ok(())
+}
+
+#[test]
+fn text_leaves_out_what_scripts_and_styles_hold() -> Result<()> {
+    let mut vm = blank();
+    vm.bytes = 262144;
+    vm.steps = 4096;
+    let html = "<div id=x>1<p class=a>2</p><script>var a = 1;</script><style>p{}</style><p>z<script>k</script></p></div>";
+    let args = [S(html.into()), S("https://site.test/".into())];
+    let page = "Lorg/jsoup/nodes/Document;";
+    let element = "Lorg/jsoup/nodes/Element;";
+    let doc = invoke(&mut vm, "Lorg/jsoup/Jsoup;", "parse", &args)?;
+    let pick =
+        |vm: &mut Vm, query: &str| invoke(vm, page, "select", &[doc.clone(), S(query.into())]);
+    let found = pick(&mut vm, "#x")?;
+    let block = vm.get(&found)?.items[0].clone();
+    assert_eq!(
+        invoke(&mut vm, element, "text", &[block.clone()])?.text()?,
+        "1 2 z"
+    );
+    assert_eq!(invoke(&mut vm, element, "ownText", &[block])?.text()?, "1");
+    let found = pick(&mut vm, "script")?;
+    let script = vm.get(&found)?.items[0].clone();
+    assert_eq!(
+        invoke(&mut vm, element, "text", &[script.clone()])?.text()?,
+        ""
+    );
+    assert_eq!(
+        invoke(&mut vm, element, "ownText", &[script.clone()])?.text()?,
+        ""
+    );
+    assert_eq!(
+        invoke(&mut vm, element, "data", &[script])?.text()?,
+        "var a = 1;"
+    );
+    for (query, count) in [
+        ("p:contains(k)", 0),
+        ("script:containsData(k)", 1),
+        ("p:contains(z)", 1),
+    ] {
+        let found = pick(&mut vm, query)?;
+        assert_eq!(vm.get(&found)?.items.len(), count, "{query}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_answer_nobody_reads_is_never_fetched() -> Result<()> {
+    struct Web(std::cell::Cell<usize>);
+    impl crate::Host for Web {
+        fn get(&self, _: &url::Url, _: &crate::Headers, _: &AtomicBool) -> Result<crate::Response> {
+            self.0.set(self.0.get() + 1);
+            Ok(crate::Response {
+                status: 200,
+                headers: Default::default(),
+                body: "page".into(),
+            })
+        }
+    }
+    let web = Web(Default::default());
+    let mut vm = blank();
+    vm.host = Some(&web);
+    vm.held = true;
+    let call = vm.alloc("Lokhttp3/Call;")?;
+    let ask = |vm: &mut Vm, url: &str| {
+        let request = vm.object("Lokhttp3/Request;", "url", S(url.into()))?;
+        vm.set(&call, "request", request)?;
+        vm.exchange(&call, false)
+    };
+    let read = ask(&mut vm, "https://a.test/post")?;
+    let picture = ask(&mut vm, "https://b.test/1.png")?;
+    assert_eq!(web.0.get(), 0);
+    let body = invoke(&mut vm, "Lokhttp3/Response;", "body", &[read.clone()])?;
+    assert_eq!(
+        invoke(&mut vm, "Lokhttp3/ResponseBody;", "string", &[body])?.text()?,
+        "page"
+    );
+    assert_eq!(web.0.get(), 1);
+    assert!(!vm.get(&read)?.fields.contains_key("held"));
+    invoke(&mut vm, "Lokhttp3/Response;", "close", &[picture.clone()])?;
+    let asked = invoke(&mut vm, "Lokhttp3/Response;", "request", &[picture.clone()])?;
+    assert_eq!(
+        vm.field(&asked, "url", "url")?.text()?,
+        "https://b.test/1.png"
+    );
+    assert!(vm.get(&picture)?.fields.contains_key("held"));
+    assert_eq!(web.0.get(), 1);
+    // A caller that needs the status asks after all.
+    ask(&mut vm, "https://b.test/2.png")?;
+    vm.exchange(&call, true)?;
+    assert_eq!(web.0.get(), 2);
     Ok(())
 }
 

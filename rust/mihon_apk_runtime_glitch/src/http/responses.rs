@@ -2,6 +2,11 @@ use super::*;
 
 impl Vm<'_> {
     pub(super) fn responses(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {
+        if &*m.class == "Lokhttp3/Response;" && !matches!(&*m.name, "request" | "close") {
+            if let Some(response @ R(_)) = args.first() {
+                self.settle(response)?;
+            }
+        }
         let out = match (&*m.class, &*m.name, args) {
             ("Lokhttp3/Response;", "header$default", [r, S(key), fallback, N(mask), _]) => {
                 let h = self.field(r, "headers", "response headers")?;
@@ -172,7 +177,13 @@ impl Vm<'_> {
                 self.edit(&out)?.fields = self.get(r)?.fields.clone();
                 out
             }
-            ("Lokhttp3/Response$Builder;", "body" | "request", [r, value]) => {
+            ("Lokhttp3/Response$Builder;", "<init>", [r]) => {
+                let headers = self.alloc("Lokhttp3/Headers;")?;
+                self.set(r, "headers", headers)?;
+                N(0)
+            }
+            ("Lokhttp3/Response$Builder;", "protocol" | "message", [r, _]) => r.clone(),
+            ("Lokhttp3/Response$Builder;", "body" | "request" | "code", [r, value]) => {
                 self.set(r, &m.name, value.clone())?;
                 r.clone()
             }

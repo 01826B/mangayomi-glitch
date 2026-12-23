@@ -335,7 +335,7 @@ void main() {
       onCancel: (_) => () {},
       pace: SourcePaceGlitch((url) async {
         asked.add(url.host);
-        return [(1, const Duration(milliseconds: 300))];
+        return ([(1, const Duration(milliseconds: 300))], false);
       }),
     );
     final clock = Stopwatch()..start();

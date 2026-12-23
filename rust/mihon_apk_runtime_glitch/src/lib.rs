@@ -230,6 +230,8 @@ impl Session {
             graphics: None,
             pace: None,
             refused: None,
+            reached: None,
+            held: false,
             cache: Default::default(),
             pages: Default::default(),
             patterns: Default::default(),
@@ -425,6 +427,8 @@ impl Session {
             graphics: None,
             pace: None,
             refused: None,
+            reached: None,
+            held: false,
             cache: Default::default(),
             pages: Default::default(),
             patterns: Default::default(),
@@ -724,6 +728,7 @@ impl Vm<'_> {
             }
             "requestPace" => self.request_pace(r, req),
             "getImageFallback" => self.image_fallback(r, req),
+            "getImageSent" => self.image_sent(r, req),
             "getImageRequest" => {
                 let data = &req["pageData"];
                 let image = data["imageUrl"].as_str().context("missing image")?;

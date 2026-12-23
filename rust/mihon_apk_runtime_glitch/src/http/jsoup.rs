@@ -9,15 +9,25 @@ fn words<'a>(parts: impl Iterator<Item = &'a str>) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+/// What a script or style holds is data to jsoup, never text.
+fn data_holder(node: ego_tree::NodeRef<'_, scraper::Node>) -> bool {
+    let element = node.value().as_element();
+    element.is_some_and(|e| matches!(e.name(), "script" | "style"))
+}
+fn shown(node: ego_tree::NodeRef<'_, scraper::Node>) -> Option<&str> {
+    let text = node.value().as_text()?;
+    (!node.parent().is_some_and(data_holder)).then_some(&**text)
+}
+fn text_of(element: scraper::ElementRef<'_>) -> impl Iterator<Item = &str> {
+    element.descendants().filter_map(shown)
+}
 fn own_text(element: scraper::ElementRef<'_>) -> impl Iterator<Item = &str> {
-    element
-        .children()
-        .filter_map(|n| n.value().as_text().map(|t| &**t))
+    element.children().filter_map(shown)
 }
 fn whole_text(root: scraper::ElementRef<'_>) -> String {
     let mut text = String::new();
     for node in root.descendants() {
-        if let Some(part) = node.value().as_text() {
+        if let Some(part) = shown(node) {
             text.push_str(part)
         } else if node.value().as_element().is_some_and(|e| e.name() == "br") {
             text.push('\n')
@@ -217,7 +227,7 @@ impl Vm<'_> {
             "tagName",
             S(element.value().name().into()),
         )?;
-        let contents = words(element.text());
+        let contents = words(text_of(element));
         self.spend(contents.len(), "text limit")?;
         self.set(&item, "text", S(contents.into()))?;
         if element.has_children() {
@@ -375,7 +385,7 @@ impl Vm<'_> {
                 let text = match &*name {
                     ":containsData(" => inner_source(element),
                     _ if own => words(own_text(element)),
-                    _ => words(element.text()),
+                    _ => words(text_of(element)),
                 };
                 self.spend(text.len(), "text limit")?;
                 self.tick(1, "selector limit")?;
@@ -463,7 +473,7 @@ impl Vm<'_> {
                     .child_elements()
                     .filter(|e| matches!(e.value().name(), "head" | "body"));
                 let parts = parts.map(|e| e.inner_html()).collect::<String>();
-                self.set(&doc, "text", S(words(root.text()).into()))?;
+                self.set(&doc, "text", S(words(text_of(root)).into()))?;
                 if parts.is_empty() {
                     root.inner_html()
                 } else {
@@ -543,7 +553,7 @@ impl Vm<'_> {
             }
             ("Lorg/jsoup/nodes/Document;", "text", [doc]) => {
                 let source = self.field(doc, "source", "document")?.text()?;
-                let contents = words(Html::parse_fragment(source).root_element().text());
+                let contents = words(text_of(Html::parse_fragment(source).root_element()));
                 self.spend(source.len() + contents.len(), "text limit")?;
                 S(contents.into())
             }
@@ -647,6 +657,33 @@ impl Vm<'_> {
                     }
                 }
                 out
+            }
+            ("Lorg/jsoup/select/Elements;", "eq", [r, N(at)]) => {
+                let found = usize::try_from(*at).ok();
+                let found = found.and_then(|at| self.get(r).ok()?.items.get(at).cloned());
+                let out = self.alloc("Lorg/jsoup/select/Elements;")?;
+                self.edit(&out)?.items.extend(found);
+                out
+            }
+            ("Lorg/jsoup/select/Elements;", "is", [nodes, S(query)]) => {
+                let left = self.http_builtin(
+                    "Lorg/jsoup/select/Elements;",
+                    "not",
+                    &[nodes.clone(), S(query.clone())],
+                )?;
+                N((self.get(&left)?.items.len() < self.get(nodes)?.items.len()) as i64)
+            }
+            ("Lorg/jsoup/select/Elements;", "outerHtml", [r]) => {
+                let mut output = String::new();
+                for item in self.copy_items(r)? {
+                    let html =
+                        self.http_builtin("Lorg/jsoup/nodes/Element;", "outerHtml", &[item])?;
+                    if !output.is_empty() {
+                        output.push('\n')
+                    }
+                    output.push_str(html.text()?)
+                }
+                S(output.into())
             }
             ("Lorg/jsoup/select/Elements;", "html", [r]) => {
                 let mut output = String::new();
@@ -1002,7 +1039,7 @@ impl Vm<'_> {
                         let text = if match_own {
                             words(own_text(element))
                         } else {
-                            words(element.text())
+                            words(text_of(element))
                         };
                         self.spend(text.len(), "text limit")?;
                         if !re.is_match(&text) {
@@ -1018,7 +1055,7 @@ impl Vm<'_> {
                                 let text = if own {
                                     words(own_text(node))
                                 } else {
-                                    words(node.text())
+                                    words(text_of(node))
                                 };
                                 self.bytes =
                                     self.bytes.checked_sub(text.len()).context("text limit")?;

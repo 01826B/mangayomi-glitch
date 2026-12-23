@@ -1,6 +1,13 @@
 use super::*;
 
 impl Vm<'_> {
+    /// Work handed to a pool, done on the spot: its requests go out one after another under the limits of the call.
+    fn worked(&mut self, work: &V) -> Result<V> {
+        let callable = self.dex.find(&self.get(work)?.class, "call")?.is_some();
+        let done = self.call(work, if callable { "call" } else { "run" }, &[])?;
+        let result = if callable { done } else { N(0) };
+        self.object("Ljava/util/concurrent/Future;", "result", result)
+    }
     pub(super) fn coroutines(&mut self, m: &Member, args: &[V], depth: usize) -> Result<V> {
         let class = &*m.class;
         match (class, &*m.name, args) {
@@ -97,6 +104,37 @@ impl Vm<'_> {
             ("Ljava/util/concurrent/locks/Condition;", "awaitNanos", [_, N(nanos), _]) => {
                 self.pause((*nanos).max(0))?;
                 return Ok(N(0));
+            }
+            // One thread runs everything, so work handed to a pool is done on the spot and its result kept for whoever asks.
+            ("Ljava/util/concurrent/Executors;", name, _) if name.starts_with("new") => {
+                return self.alloc("Ljava/util/concurrent/ExecutorService;");
+            }
+            ("Ljava/util/concurrent/ExecutorService;", "submit" | "execute", [_, work]) => {
+                return self.worked(work);
+            }
+            ("Ljava/util/concurrent/ExecutorService;", "invokeAll", [_, tasks]) => {
+                let done = self.alloc("Ljava/util/ArrayList;")?;
+                for work in self.copy_items(tasks)? {
+                    let future = self.worked(&work)?;
+                    self.edit(&done)?.items.push(future);
+                }
+                return Ok(done);
+            }
+            ("Ljava/util/concurrent/Future;", "get", [r] | [r, _, _]) => {
+                return self.field(r, "result", "future").cloned();
+            }
+            ("Ljava/util/concurrent/Future;", "isDone", [_])
+            | (
+                "Ljava/util/concurrent/ExecutorService;",
+                "awaitTermination" | "isShutdown" | "isTerminated",
+                [_, ..],
+            ) => return Ok(N(1)),
+            ("Ljava/util/concurrent/Future;", "cancel" | "isCancelled", [_, ..]) => {
+                return Ok(N(0))
+            }
+            ("Ljava/util/concurrent/ExecutorService;", "shutdown", [_]) => return Ok(N(0)),
+            ("Ljava/util/concurrent/ExecutorService;", "shutdownNow", [_]) => {
+                return self.alloc("Ljava/util/ArrayList;");
             }
             ("Ljava/lang/Thread;", "currentThread", []) => {
                 return self.alloc("Ljava/lang/Thread;");

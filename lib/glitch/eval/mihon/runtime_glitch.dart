@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -6,6 +7,7 @@ import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:mangayomi/glitch/services/backup_exclusion_glitch.dart';
 import 'package:mangayomi/glitch/services/http/cloudflare_headers_glitch.dart';
 import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart';
 import 'package:mangayomi/glitch/services/http/webview_fetch_glitch.dart';
@@ -115,6 +117,40 @@ Future<(dynamic, dynamic)> _execute(
   () => _invoke(token, payload, apk, method) as (dynamic, dynamic),
 );
 
+final _turns = <Object, Future<void>>{};
+
+Future<T> mihonTurnGlitch<T>(
+  Object key,
+  Duration limit,
+  Future<T> Function() run,
+) async {
+  final before = _turns[key];
+  final done = Completer<void>();
+  _turns[key] = done.future;
+  try {
+    await before;
+    return await run().timeout(limit);
+  } finally {
+    if (_turns[key] == done.future) _turns.remove(key);
+    done.complete();
+  }
+}
+
+Future<String>? _support;
+
+Future<String> mihonSupportGlitch(Future<Directory> Function() root) =>
+    _support ??=
+        () async {
+          final path = (await root()).path;
+          excludeFromBackupGlitch(
+            await Directory('$path/mihon-local').create(recursive: true),
+          );
+          return path;
+        }().catchError((Object error, StackTrace stack) {
+          _support = null;
+          Error.throwWithStackTrace(error, stack);
+        });
+
 class MihonRuntimeGlitch {
   final _tokens = <int>{};
   Future<dynamic> call(Source source, Map<String, dynamic> body) async {
@@ -158,7 +194,9 @@ class MihonRuntimeGlitch {
       if (title != null) 'mangaData': {...work as Map, 'title': title},
       if (savedTitle != null) 'allowPartialDetails': true,
       'digest': digest.$2,
-      'supportDirectory': (await getApplicationSupportDirectory()).path,
+      'supportDirectory': await mihonSupportGlitch(
+        getApplicationSupportDirectory,
+      ),
       'directNetwork': ExitRouteGlitch.current == null,
       'managedSni': GlitchSniProxy.managedForRequest,
       'sourceId': mihonIdGlitch(source),
@@ -179,12 +217,11 @@ class MihonRuntimeGlitch {
     final token = _begin();
     _tokens.add(token);
     try {
-      final (result, cookies) = await _execute(
-        token,
-        payload,
-        apk,
-        body['method'] as String?,
-      ).timeout(mihonCallLimitGlitch(body['method']));
+      final (result, cookies) = await mihonTurnGlitch(
+        (digest.$2, mihonIdGlitch(source), source.lang, source.name),
+        mihonCallLimitGlitch(body['method']),
+        () => _execute(token, payload, apk, body['method'] as String?),
+      );
       if (cookies is List && cookies.isNotEmpty) {
         await settingsRepository.update(
           (s) => s.cookiesList = mergeMihonCookiesGlitch(

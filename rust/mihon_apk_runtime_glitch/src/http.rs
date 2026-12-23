@@ -71,12 +71,14 @@ pub trait Host {
     fn get(&self, url: &Url, headers: &Headers, cancel: &AtomicBool) -> Result<Response>;
 }
 
-/// Page turns one chapter list may take. Measured 2026-12-23 on the lists that stopped
-/// at twelve requests: the longest took 52 turns (13 pages of about 255 KiB, each asked
-/// for under four fragments, 13 MiB in all); another site's longest took 31 (624
-/// chapters at 20 a page, about 27 KiB each), and 21 of its 60 listed works took more
-/// than twelve.
-const PAGE_TURNS: usize = 64;
+/// Requests one chapter list may make after its first. A chapter list has no page
+/// argument, so a package reads all of it in one call: the pages of a long list, or
+/// every post a list of links names. Measured 2026-12-23: the longest paged list took
+/// 52 (13 pages of about 255 KiB, each asked for under four fragments), another site's
+/// 31, and a post linking its series took one request for each of 24 posts of about
+/// 280 KiB. The call itself ends after 120 seconds, which holds 240 requests half a
+/// second apart; what a call may receive in all stops larger pages sooner.
+const PAGE_TURNS: usize = 256;
 /// The largest page a turn may bring: twice the heaviest page measured.
 const PAGE_TURN_BODY: usize = 512 << 10;
 
@@ -183,11 +185,14 @@ impl Vm<'_> {
                 "call timeout"
             )
         }
-        let code = self.field(&response, "code", "bad HTTP status")?.num()?;
-        if success && !(200..300).contains(&code) {
-            let error = self.object(HTTP_EXCEPTION, "code", N(code))?;
-            *self.edit(&error)?.buffer = format!("HTTP {code}");
-            return Err(self.thrown(&error)?.into());
+        if success {
+            self.settle(&response)?;
+            let code = self.field(&response, "code", "bad HTTP status")?.num()?;
+            if !(200..300).contains(&code) {
+                let error = self.object(HTTP_EXCEPTION, "code", N(code))?;
+                *self.edit(&error)?.buffer = format!("HTTP {code}");
+                return Err(self.thrown(&error)?.into());
+            }
         }
         Ok(response)
     }
@@ -261,8 +266,27 @@ impl Vm<'_> {
             return self.response(status, request.clone(), headers, String::new());
         }
         if self.pace.is_some() {
+            self.reached = Some(request.clone());
             return Err(crate::pace::Paced.into());
         }
+        if self.held {
+            let waiting = self.object("Lokhttp3/Response;", "request", request.clone())?;
+            self.set(&waiting, "held", call.clone())?;
+            return Ok(waiting);
+        }
+        self.send(call, request, depth)
+    }
+    /// Asks for an answer left waiting, now that the package reads it.
+    pub(crate) fn settle(&mut self, response: &V) -> Result<()> {
+        let Some(call) = self.get(response)?.fields.get("held").cloned() else {
+            return Ok(());
+        };
+        let request = self.field(response, "request", "missing request")?.clone();
+        let answer = self.send(&call, &request, 0)?;
+        self.edit(response)?.fields = self.get(&answer)?.fields.clone();
+        Ok(())
+    }
+    fn send(&mut self, call: &V, request: &V, depth: usize) -> Result<V> {
         self.calls += 1;
         let url = Url::parse(self.field(request, "url", "missing URL")?.text()?)?;
         ensure!(
@@ -280,17 +304,15 @@ impl Vm<'_> {
         {
             self.listing_origin = None;
         }
-        // A chapter list has no page argument, so the package reads every page of it in
-        // one call: the same address again with another query or fragment. Those turns
-        // are counted apart from the twelve requests a call may make.
+        // What a chapter list reads after its first page is counted apart from the
+        // twelve requests a call may make.
         let get = !self.get(request)?.fields.contains_key("post");
         let mut turn = false;
         if let Some((turns, last)) = &mut self.page_turns {
-            turn = get
-                && last.as_ref().is_some_and(|last| {
-                    last.origin() == url.origin() && last.path() == url.path() && *last != url
-                });
-            *last = get.then(|| url.clone());
+            turn = get && last.is_some();
+            if get {
+                *last = Some(url.clone());
+            }
             if turn {
                 self.calls -= 1;
                 *turns += 1;
@@ -361,9 +383,12 @@ impl Vm<'_> {
         // Large answers are for the first requests: eight, or the twelve a video list
         // may spend before its last hosts (one came ninth with a 117 KiB page once
         // another host had the device attested).
+        // A chapter list's turns are among them: its second request may be the whole list.
         let room = if turn { PAGE_TURN_BODY } else { 64 << 10 };
         let early = if self.gathers { 12 } else { 8 };
-        if (turn || self.calls > early) && response.body.len() > room {
+        let turns = self.page_turns.as_ref().map_or(0, |turns| turns.0);
+        let sent = self.calls + if turn { turns } else { 0 };
+        if sent > early && response.body.len() > room {
             return Err(self.over("listing response limit"));
         }
         self.receive(response.body.len())?;
@@ -528,6 +553,7 @@ impl Vm<'_> {
                 "asJsoup$default",
                 [res, base, N(mask), _],
             ) => {
+                self.settle(res)?;
                 let fields = &self.get(res)?.fields;
                 let body = self
                     .field(

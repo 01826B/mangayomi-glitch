@@ -94,6 +94,10 @@ pub struct Vm<'a> {
     pub(crate) pace: Option<i64>,
     /// The status a refused request answers with, zero for no answer, and what was asked so far.
     pub(crate) refused: Option<(i64, Vec<V>)>,
+    /// The request that came to the network while the clock was a made-up one.
+    pub(crate) reached: Option<V>,
+    /// Leaves each answer unasked until the package reads it, so the one it hands back unread is never fetched here.
+    pub(crate) held: bool,
     pub store: crate::store::Store,
     pub cache: HashMap<String, V>,
     pub(crate) pages: Vec<Page>,
