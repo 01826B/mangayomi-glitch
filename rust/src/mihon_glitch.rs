@@ -321,6 +321,9 @@ static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Slot)>>> = LazyLock::new(
 static JOBS: LazyLock<Mutex<HashMap<u64, Arc<AtomicBool>>>> = LazyLock::new(Default::default);
 static PICTURES: LazyLock<Mutex<HashMap<u64, Vec<u8>>>> = LazyLock::new(Default::default);
 static NEXT: AtomicU64 = AtomicU64::new(1);
+static LIMITED: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Default::default);
+const LIMITED_PAUSE: u64 = 60;
+const LIMITED_PAUSE_LIMIT: u64 = 600;
 
 fn panicked(cause: &(dyn std::any::Any + Send)) -> String {
     let text = cause.downcast_ref::<String>().map(String::as_str);
@@ -604,6 +607,7 @@ struct PublicWeb<'a> {
     sni: bool,
     media_only: bool,
     jellyfin: bool,
+    pictures: bool,
     failure: std::cell::RefCell<Option<String>>,
     cookies: std::cell::RefCell<Vec<Cookie>>,
     changed: std::cell::RefCell<std::collections::BTreeSet<String>>,
@@ -654,6 +658,7 @@ impl<'a> PublicWeb<'a> {
         };
         Self {
             jellyfin: approved.is_some(),
+            pictures: req["method"] == "getImageSent",
             failure: Default::default(),
             cookies: std::cell::RefCell::new(
                 req["cookies"]
@@ -1214,6 +1219,15 @@ impl PublicWeb<'_> {
                 }
             }
             let status = res.status().as_u16();
+            if status == 429 {
+                let asked = res.headers().get("retry-after");
+                let asked = asked.and_then(|v| v.to_str().ok()?.trim().parse().ok());
+                let pause = asked.unwrap_or(LIMITED_PAUSE).min(LIMITED_PAUSE_LIMIT);
+                let mut limited = LIMITED.lock();
+                limited.retain(|_, until| *until > Instant::now());
+                let host = url.host_str().unwrap_or_default().to_owned();
+                limited.insert(host, Instant::now() + Duration::from_secs(pause));
+            }
             ensure!(status != 451, "HTTP 451");
             ensure!(
                 self.jellyfin || !challenged(&url, &res),
@@ -1297,6 +1311,15 @@ impl PublicWeb<'_> {
         post: Option<(&str, &str, &[u8])>,
     ) -> Result<Response> {
         ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
+        let name = url.host_str().unwrap_or_default();
+        ensure!(
+            !self.pictures
+                || LIMITED
+                    .lock()
+                    .get(name)
+                    .is_none_or(|until| *until <= Instant::now()),
+            "HTTP 429"
+        );
         if self.runtime.0.get().is_none() {
             let mut runtime = tokio::runtime::Builder::new_current_thread();
             let _ = self.runtime.0.set(runtime.enable_all().build()?);
@@ -1993,6 +2016,66 @@ mod tests {
             "{head}"
         );
         assert!(posted.ends_with(&sent));
+    }
+
+    #[test]
+    fn a_host_that_answered_429_is_not_asked_for_pictures_for_a_while() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let server = std::thread::spawn(move || {
+            let mut served = 0;
+            listener.set_nonblocking(true).unwrap();
+            let end = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < end {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                };
+                stream.set_nonblocking(false).unwrap();
+                let mut data = vec![];
+                let mut chunk = [0; 4096];
+                while !data.ends_with(b"\r\n\r\n") {
+                    let n = stream.read(&mut chunk).unwrap();
+                    data.extend_from_slice(&chunk[..n]);
+                }
+                served += 1;
+                stream
+                    .write_all(if served == 3 {
+                        b"HTTP/1.1 429 Too Many Requests\r\nretry-after: 1\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+                    } else {
+                        b"HTTP/1.1 429 Too Many Requests\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+                    })
+                    .unwrap();
+            }
+            served
+        });
+        let mut req = approved_jellyfin();
+        req["preferences"][0]["editTextPreference"]["value"] = json!(address);
+        req["jellyfinApproval"]["address"] = json!(address);
+        req["jellyfinApproval"]["origin"] = json!(address);
+        let cancel = AtomicBool::new(false);
+        let url = link(&format!("{address}/post"));
+        let ask = |method: &str| {
+            let mut req = req.clone();
+            req["method"] = json!(method);
+            let web = PublicWeb::for_request(&req);
+            Host::get(&web, &url, &Headers::new(), &cancel).map(|answer| answer.status)
+        };
+        assert_eq!(ask("getImageSent").unwrap(), 429);
+        for _ in 0..30 {
+            assert_eq!(ask("getImageSent").unwrap_err().to_string(), "HTTP 429");
+        }
+        assert_eq!(ask("getChapterList").unwrap(), 429);
+        cancel.store(true, Ordering::Relaxed);
+        assert_eq!(ask("getChapterList").unwrap_err().to_string(), "cancelled");
+        cancel.store(false, Ordering::Relaxed);
+        LIMITED.lock().clear();
+        assert_eq!(ask("getImageSent").unwrap(), 429);
+        assert!(ask("getImageSent").is_err());
+        std::thread::sleep(Duration::from_millis(1100));
+        assert_eq!(ask("getImageSent").unwrap(), 429);
+        LIMITED.lock().clear();
+        assert_eq!(server.join().unwrap(), 4);
     }
 
     #[test]

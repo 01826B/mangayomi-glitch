@@ -171,7 +171,11 @@ Future<String> mihonSupportGlitch(Future<Directory> Function() root) =>
 
 class MihonRuntimeGlitch {
   final _tokens = <int>{};
-  Future<dynamic> call(Source source, Map<String, dynamic> body) async {
+  Future<dynamic> call(
+    Source source,
+    Map<String, dynamic> body, [
+    Future<void>? gone,
+  ]) async {
     final apk = source.sourceCode;
     if (apk == null || apk.isEmpty) throw StateError('Missing Mihon APK');
     var digest = _digests[source];
@@ -234,11 +238,18 @@ class MihonRuntimeGlitch {
     });
     final token = _begin();
     _tokens.add(token);
+    unawaited(
+      gone?.then((_) {
+        if (_tokens.remove(token)) _end(token);
+      }),
+    );
     try {
       final (result, cookies) = await mihonTurnGlitch(
         (digest.$2, mihonIdGlitch(source), source.lang, source.name),
         mihonCallLimitGlitch(body['method']),
-        () => _execute(token, payload, apk, body['method'] as String?),
+        () => _tokens.contains(token)
+            ? _execute(token, payload, apk, body['method'] as String?)
+            : throw StateError('cancelled'),
       );
       if (cookies is List && cookies.isNotEmpty) {
         await settingsRepository.update(

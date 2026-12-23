@@ -286,7 +286,7 @@ class CustomExtendedNetworkImageProvider
     final StreamController<ImageChunkEvent> chunkEvents =
         StreamController<ImageChunkEvent>();
 
-    return MultiFrameImageStreamCompleter(
+    return _WatchedGlitch(chunkEvents, // GLITCH
       codec: _loadAsync(
         key as CustomExtendedNetworkImageProvider,
         chunkEvents,
@@ -419,7 +419,7 @@ class CustomExtendedNetworkImageProvider
 
     //Failed to load
     if (result == null) {
-      if (timeLimit != null) {
+      if (timeLimit != null && _leftGlitch[chunkEvents]?.isCompleted != true) { // GLITCH
         _failedUntil[md5Key] = DateTime.now().add(_failureMemo);
       }
       //result = await ui.instantiateImageCodec(kTransparentImage);
@@ -532,7 +532,7 @@ class CustomExtendedNetworkImageProvider
     try {
       final (resolved, own) = await key.pageResolverGlitch?.call() ?? (Uri.base.resolve(key.url), null); // GLITCH
       if (resolved.scheme == 'mihon-drawing') return await mihonTextPageGlitch(resolved.toString()); // GLITCH
-      final StreamedResponse? response = await _tryGetResponse(resolved, own); // GLITCH
+      final StreamedResponse? response = await _tryGetResponse(resolved, own, chunkEvents); // GLITCH
 
       if (response == null || response.statusCode != HttpStatus.ok) {
         return null;
@@ -554,6 +554,7 @@ class CustomExtendedNetworkImageProvider
       }
 
       final Uint8List bytes = bytesBuilder.takeBytes();
+      if (_markupGlitch(bytes)) return null; // GLITCH
       if (bytes.isEmpty) {
         return await Future<Uint8List>.error(
           StateError('NetworkImage is an empty file: $resolved'),
@@ -615,7 +616,7 @@ class CustomExtendedNetworkImageProvider
   }
 
   // Http get with cancel, exponential backoff retry
-  Future<StreamedResponse?> _tryGetResponse(Uri resolved, Map<String, String>? own) async { // GLITCH
+  Future<StreamedResponse?> _tryGetResponse(Uri resolved, Map<String, String>? own, [Object? events]) async { // GLITCH
     cancelToken?.throwIfCancellationRequested();
 
     int attempt = 0;
@@ -625,7 +626,7 @@ class CustomExtendedNetworkImageProvider
         // holds the image in its loading state for as long as the system's
         // own connection timeout, once per attempt.
         await SourcePaceGlitch.of(headers)?.wait(resolved); // GLITCH
-        final response = SourcePaceGlitch.send(SourcePaceGlitch.of(headers), resolved, (url, next) => _getResponse(url, next ?? own)); // GLITCH
+        final response = SourcePaceGlitch.send(SourcePaceGlitch.of(headers), resolved, (url, next) => _getResponse(url, next ?? own), timeLimit == null || events == null ? null : _leftGlitch[events]?.future); // GLITCH
         return await CancellationTokenSource.register(
           cancelToken,
           timeLimit == null ? response : response.timeout(timeLimit!),

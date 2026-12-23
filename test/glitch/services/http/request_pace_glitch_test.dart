@@ -146,7 +146,7 @@ void main() {
     final pace = SourcePaceGlitch(
       (url) async => (const <(int, Duration)>[], url.host == 'moved'),
       null,
-      (url) async {
+      (url, _) async {
         asked.add(url.path);
         if (url.path == '/a/broken') throw StateError('no picture');
         if (url.path == '/a/made') return (url, <String, String>{}, [7, 8]);
@@ -170,8 +170,20 @@ void main() {
 
     expect(await from('plain', '/a/1'), 'https://plain/a/1 null');
     expect(await from('moved', '/a/1'), 'https://cdn/a/1 {Referer: r}');
-    expect(await from('moved', '/a/broken'), 'https://moved/a/broken null');
-    expect(await from('moved', '/a/2'), 'https://cdn/a/2 {Referer: r}');
+    var sends = 0;
+    final broken = await SourcePaceGlitch.send(
+      pace,
+      Uri.https('moved', '/a/broken'),
+      (url, own) async {
+        sends++;
+        return StreamedResponse(const Stream.empty(), 200);
+      },
+    );
+    expect((broken.statusCode, sends), (502, 0));
+    expect(await Future.wait([from('moved', '/a/2'), from('moved', '/a/2')]), [
+      'https://cdn/a/2 {Referer: r}',
+      'https://cdn/a/2 {Referer: r}',
+    ]);
     final made = await SourcePaceGlitch.send(
       pace,
       Uri.https('moved', '/a/made'),

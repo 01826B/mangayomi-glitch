@@ -24,7 +24,10 @@ class RequestPaceGlitch {
 typedef PaceAskGlitch = Future<(List<(int, Duration)>, bool)> Function(Uri url);
 typedef BackupAskGlitch = Future<(Uri, Map<String, String>)?> Function(Uri url);
 typedef SentAskGlitch =
-    Future<(Uri, Map<String, String>, List<int>?)?> Function(Uri url);
+    Future<(Uri, Map<String, String>, List<int>?)?> Function(
+      Uri url,
+      Future<void>? gone,
+    );
 
 /// Read once for each host and first folder: extensions leave out covers or pages by their path.
 class SourcePaceGlitch {
@@ -40,6 +43,7 @@ class SourcePaceGlitch {
   final SentAskGlitch? _sent;
   final _places = <(String, String), Future<RequestPaceGlitch?>>{};
   final _moved = <(String, String)>{};
+  final _asking = <Uri, Future<(Uri, Map<String, String>, List<int>?)?>>{};
   final _paces = <String, RequestPaceGlitch>{};
 
   /// Tied to the header map itself, so nothing about the limits can reach a site.
@@ -105,17 +109,18 @@ class SourcePaceGlitch {
     url,
   )).timeout(const Duration(seconds: 5), onTimeout: () => null);
 
-  Future<(Uri, Map<String, String>, List<int>?)?> _where(Uri url) async {
+  Future<(Uri, Map<String, String>, List<int>?)?> _where(
+    Uri url,
+    Future<void>? gone,
+  ) async {
     if (_sent == null) return null;
     await _known(url);
     if (!_moved.contains(_place(url))) return null;
-    try {
-      final sent = await _sent(url);
-      if (sent == null) _moved.remove(_place(url));
-      return sent;
-    } catch (_) {
-      return null;
-    }
+    final sent = await (_asking[url] ??= _sent(url, gone).whenComplete(() {
+      _asking.remove(url);
+    }));
+    if (sent == null) _moved.remove(_place(url));
+    return sent;
   }
 
   Future<void> wait(Uri url) async {
@@ -127,8 +132,9 @@ class SourcePaceGlitch {
   static Future<StreamedResponse> send(
     SourcePaceGlitch? source,
     Uri url,
-    Future<StreamedResponse> Function(Uri url, Map<String, String>? own) send,
-  ) async {
+    Future<StreamedResponse> Function(Uri url, Map<String, String>? own) send, [
+    Future<void>? gone,
+  ]) async {
     Future<(Uri, Map<String, String>)?> backup() async {
       try {
         return await source?._backup
@@ -139,7 +145,12 @@ class SourcePaceGlitch {
       }
     }
 
-    final sent = await source?._where(url);
+    final (Uri, Map<String, String>, List<int>?)? sent;
+    try {
+      sent = await source?._where(url, gone);
+    } catch (_) {
+      return StreamedResponse(const Stream.empty(), 502);
+    }
     if (sent?.$3 case final bytes?) {
       return StreamedResponse(
         Stream.value(bytes),
