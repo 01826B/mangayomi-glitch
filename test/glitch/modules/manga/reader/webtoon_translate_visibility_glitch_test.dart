@@ -167,7 +167,6 @@ void main() {
                             spread: false,
                             horizontal: false,
                             gap: false,
-                            backgroundColor: BackgroundColor.black,
                             onLongPressData: (_) {},
                             onFailedToLoadImage: (_, _) {},
                             onImageLoaded: (_, _, _) {},

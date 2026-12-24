@@ -13,7 +13,6 @@ import 'package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitc
 import 'package:mangayomi/modules/manga/reader/widgets/chapter_transition_page.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_page_states.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
-import 'package:mangayomi/glitch/modules/manga/reader/upscale_interaction_glitch.dart';
 import 'package:mangayomi/providers/reader_state_provider.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:shiori/shiori.dart';
@@ -21,6 +20,7 @@ import 'package:isar_community/isar.dart';
 import 'package:mangayomi/glitch/modules/reader_common/page_curl_glitch.dart';
 import 'package:mangayomi/glitch/modules/manga/reader/upscale_glitch.dart';
 import 'package:mangayomi/glitch/providers/page_curl_glitch.dart';
+import 'package:mangayomi/glitch/providers/chrome_options_glitch.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/l10n/l10n_delegates.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -65,7 +65,7 @@ void main() {
       : (Directory(_pagesDir!).listSync().whereType<File>().toList()
           ..sort((a, b) => a.path.compareTo(b.path)));
 
-  GetChapterPagesModel pages() => GetChapterPagesModel(
+  GetChapterPagesModel pages([List<Uint8List>? images]) => GetChapterPagesModel(
     path: null,
     pageUrls: List.generate(8, (i) => PageUrl('https://example.test/$i')),
     isLocaleList: [],
@@ -78,7 +78,11 @@ void main() {
         directory,
         null,
         true,
-        files.isEmpty ? blank : files[i % files.length].readAsBytesSync(),
+        images != null
+            ? images[i % images.length]
+            : files.isEmpty
+            ? blank
+            : files[i % files.length].readAsBytesSync(),
         i,
         null,
         i,
@@ -173,6 +177,7 @@ void main() {
     await isar.close(deleteFromDisk: true);
     PathProviderPlatform.instance = oldPaths;
     PageCurlSettingGlitch.store.current = false;
+    ChromeOptionGlitch.adaptiveGround.store.current = false;
     ReaderChapterNavigation.reset();
     await directory.delete(recursive: true);
   });
@@ -226,6 +231,128 @@ void main() {
       image.dispose();
       return color;
     }))!;
+  }
+
+  for (final (mode, spread, curl) in [
+    (ReaderMode.ltr, false, false),
+    (ReaderMode.ltr, false, true),
+    (ReaderMode.ltr, true, false),
+    (ReaderMode.webtoon, false, false),
+  ]) {
+    testWidgets(
+      'adaptive ground follows the page edge in ${mode.name} ${spread ? "double" : "single"} ${curl ? "curl" : "slide"}',
+      closing((tester) async {
+        await tester.binding.setSurfaceSize(const Size(1100, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.runAsync(() => start(mode, spread: spread, curl: curl));
+        if (mode.isContinuous) DuoGlitch.current = true;
+        if (curl) await tester.runAsync(PageCurlGlitch.load);
+        Future<Uint8List> sheet(Color paper, Color ink, bool bleed) async =>
+            (await tester.runAsync(() async {
+              final recorder = ui.PictureRecorder();
+              final canvas = Canvas(recorder)..drawColor(paper, BlendMode.src);
+              canvas.drawRect(
+                bleed
+                    ? const Rect.fromLTWH(0, 0, 240, 200)
+                    : const Rect.fromLTWH(30, 40, 180, 400),
+                Paint()..color = ink,
+              );
+              final picture = recorder.endRecording();
+              final image = await picture.toImage(240, 480);
+              final bytes = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              image.dispose();
+              picture.dispose();
+              return bytes!.buffer.asUint8List();
+            }))!;
+        final white = await sheet(Colors.white, Colors.grey, false);
+        final black = await sheet(Colors.black, Colors.grey, false);
+        final art = await sheet(Colors.white, Colors.grey, true);
+        final order = spread
+            ? [white, white, black, black, white, black, art, art]
+            : [white, black, art];
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: const ValueKey('capture'),
+            child: UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: ThemeData(brightness: Brightness.dark),
+                localizationsDelegates: appLocalizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: MangaChapterPageGallery(
+                  chapter: chapter,
+                  chapterUrlModel: pages(order),
+                ),
+              ),
+            ),
+          ),
+        );
+        container
+            .read(backgroundColorStateProvider.notifier)
+            .set(BackgroundColor.grey);
+        await wait(tester);
+        expect(find.byType(ReaderPageError), findsNothing);
+        final name =
+            '${mode.name}_${spread ? "double" : "single"}${curl ? "_curl" : ""}';
+        Future<void> shows(int index, String label, Color off, Color on) async {
+          if (mode.isContinuous) {
+            final scroll = tester
+                .state<ScrollableState>(find.byType(Scrollable).first)
+                .position;
+            final page = tester.getRect(find.byType(ImageViewVertical).first);
+            scroll.jumpTo(index * page.height + 1);
+          } else {
+            (tester.widget<PageView>(find.byType(PageView)).controller
+                    as ReaderPageController)
+                .jumpToPage(index);
+          }
+          for (final (enabled, expected) in [(false, off), (true, on)]) {
+            ChromeOptionGlitch.adaptiveGround.store.current = enabled;
+            ChromeOptionGlitch.changes.value++;
+            await wait(tester, 40);
+            expect(
+              (await pixel(tester, const Offset(1, 400))).toARGB32(),
+              expected.toARGB32(),
+              reason: '$label ${enabled ? "on" : "off"}',
+            );
+            await capture(
+              tester,
+              'adaptive_${name}_${label}_${enabled ? "on" : "off"}',
+            );
+            if (!curl) continue;
+            final controller =
+                tester.widget<PageView>(find.byType(PageView)).controller
+                    as ReaderPageController;
+            controller.jumpTo(
+              (index + 0.4) * controller.position.viewportDimension,
+            );
+            await tester.pump();
+            await tester.pump();
+            await tester.pump();
+            expect(
+              (await pixel(tester, const Offset(1, 400))).toARGB32(),
+              expected.toARGB32(),
+              reason: '$label turning ${enabled ? "on" : "off"}',
+            );
+            await capture(
+              tester,
+              'adaptive_${name}_${label}_${enabled ? "on" : "off"}_turning',
+            );
+            controller.jumpToPage(index);
+            await wait(tester, 10);
+          }
+        }
+
+        await shows(0, 'white', Colors.grey, Colors.white);
+        await shows(1, 'black', Colors.grey, Colors.black);
+        await shows(2, spread ? 'mixed' : 'art', Colors.grey, Colors.grey);
+        if (spread) await shows(3, 'art', Colors.grey, Colors.grey);
+        container.read(invertColorsStateProvider.notifier).set(true);
+        await shows(0, 'filtered', Colors.grey, Colors.grey);
+      }),
+    );
   }
 
   testWidgets('unfolded webtoon margins keep the same page and fraction', (
@@ -486,10 +613,6 @@ void main() {
             for (final scale in ScaleType.values) {
               container.read(scaleTypeStateProvider.notifier).set(scale);
               await wait(tester, 10);
-              final surface = tester.widget<UpscaleReaderSurfaceGlitch>(
-                find.byType(UpscaleReaderSurfaceGlitch),
-              );
-              expect(surface.backgroundColor, theme.colorScheme.surface);
               final actual = (await pixel(
                 tester,
                 const Offset(1, 400),

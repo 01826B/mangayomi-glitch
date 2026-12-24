@@ -143,6 +143,7 @@ class GlitchSectionGlitch {
         const UnfoldedMarginTileGlitch(),
         const SkipChapterPageTileGlitch(),
         const PageCurlTileGlitch(),
+        const ChromeOptionTileGlitch(ChromeOptionGlitch.adaptiveGround),
         const BackDeadZoneTileGlitch(),
         if (Platform.isAndroid) const ReaderKeysTilesGlitch(),
         if (Platform.isAndroid) const SystemBarsTileGlitch(),
