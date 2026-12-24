@@ -13,6 +13,7 @@ import 'package:mangayomi/services/sync/sync_change_collector.dart';
 import 'package:mangayomi/glitch/services/sync/sync_entity_applier_glitch.dart';
 import 'package:mangayomi/glitch/services/sync/sync_chapters_glitch.dart';
 import 'package:mangayomi/utils/log/logger.dart';
+import 'package:mangayomi/glitch/services/engine_workers_glitch.dart';
 
 class _Boot {
   final SendPort sendPort;
@@ -84,10 +85,8 @@ class GlitchSyncWorker {
         }
       }
     });
-    _isolate = await Isolate.spawn(
-      _entry,
-      boot,
-      debugName: 'glitch-sync-worker',
+    _isolate = engineWorkerGlitch(
+      await Isolate.spawn(_entry, boot, debugName: 'glitch-sync-worker'),
     );
     _commands = await ready.future.timeout(const Duration(seconds: 30));
   }

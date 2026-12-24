@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/engine_workers_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/utils/native_memory_glitch.dart'; // GLITCH
 import 'dart:async';
 import 'dart:ffi';
@@ -130,6 +131,7 @@ class FfiImageDecoder {
       _cIsolateEntryPoint,
       _receivePort!.sendPort,
     );
+    engineWorkerGlitch(_cIsolate!); // GLITCH
 
     final completer = Completer<SendPort>();
     _receivePort!.listen((message) {

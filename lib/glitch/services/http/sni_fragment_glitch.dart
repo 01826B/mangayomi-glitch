@@ -20,6 +20,7 @@ import 'package:mangayomi/services/http/doh/doh_providers.dart';
 import 'package:mangayomi/services/http/doh/doh_resolver.dart';
 import 'package:mangayomi/services/http/rhttp/src/model/settings.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:mangayomi/glitch/services/engine_workers_glitch.dart';
 
 const int glitchSniProxyPort = 48799;
 
@@ -396,7 +397,7 @@ class GlitchSniProxy {
     try {
       final first = await ready.first.timeout(const Duration(seconds: 5));
       if (first is List && first.length == 2 && first[0] is int) {
-        _isolate = isolate;
+        _isolate = engineWorkerGlitch(isolate);
         _port = first[0] as int;
         _control = first[1] as SendPort;
         _dns = dns;

@@ -32,6 +32,7 @@ import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/outbox_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/diagnostics_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
+import 'package:mangayomi/glitch/services/engine_workers_glitch.dart';
 
 class LiveSyncWorkerGlitch {
   LiveSyncWorkerGlitch(LiveSyncJournalGlitch journal) {
@@ -88,12 +89,14 @@ class LiveSyncWorkerGlitch {
 
   Future<SendPort> _spawn(List<Object?> boot) async {
     try {
-      await Isolate.spawn(
-        _entry,
-        boot,
-        debugName: 'glitch-live-sync',
-        onError: _events.sendPort,
-        onExit: _events.sendPort,
+      engineWorkerGlitch(
+        await Isolate.spawn(
+          _entry,
+          boot,
+          debugName: 'glitch-live-sync',
+          onError: _events.sendPort,
+          onExit: _events.sendPort,
+        ),
       );
       return await _boot.future;
     } catch (error) {

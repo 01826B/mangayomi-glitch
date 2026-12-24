@@ -153,7 +153,7 @@ class _WorkerGlitch {
         ),
         onExit: events!.sendPort,
         onError: events!.sendPort,
-      ).then((value) => isolate = value);
+      ).then((value) => isolate = engineWorkerGlitch(value));
       final values = await Future.wait<dynamic>([started, handshake]);
       if (stopped != null) throw stopped!;
       port = values[1] as SendPort;
