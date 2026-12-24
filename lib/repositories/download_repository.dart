@@ -21,9 +21,6 @@ class DownloadRepository {
 
   Download? getById(int id) => isar.downloads.getSync(id);
 
-  Stream<List<Download>> watchByChapterId(int? chapterId) =>
-      isar.downloads.filter().idEqualTo(chapterId).watch(fireImmediately: true);
-
   List<int> getDownloadedIdsAmong(List<int> chapterIds) => isar.downloads
       .where()
       .anyOf(chapterIds, (q, id) => q.idEqualTo(id))

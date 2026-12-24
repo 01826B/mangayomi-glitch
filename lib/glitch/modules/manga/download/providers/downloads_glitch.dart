@@ -183,10 +183,8 @@ class DownloadsGlitch with WidgetsBindingObserver {
     await engine.close();
   }
 
-  static Future<void> start(WidgetRef ref) async {
-    final downloads = await of(ProviderScope.containerOf(ref.context));
-    downloads.engine.wake();
-  }
+  static Future<void> start(WidgetRef ref) =>
+      wake(ProviderScope.containerOf(ref.context));
 
   static Future<void> request(
     ProviderContainer container,
@@ -208,13 +206,6 @@ class DownloadsGlitch with WidgetsBindingObserver {
 
   static Future<void> wake(ProviderContainer container) async =>
       (await of(container)).engine.wake();
-
-  static bool get upstreamPool => false;
-
-  static void pauseNow() => unawaited(pause());
-
-  static void resumeNow(WidgetRef ref) =>
-      unawaited(resume(ProviderScope.containerOf(ref.context)));
 
   static Future<void> pause() async {
     final downloads = _instance ?? await _starting;
@@ -298,7 +289,7 @@ class DownloadsGlitch with WidgetsBindingObserver {
       );
     }
     _container.read(_lifetime);
-    DownloadServiceGlitch.instance.attach(engine, onStop: pauseNow);
+    DownloadServiceGlitch.instance.attach(engine, onStop: pause);
     DownloadControlGlitch.engine = engine;
     assistant.attach(engine);
     _instance = this;

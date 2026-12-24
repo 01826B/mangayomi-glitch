@@ -33,7 +33,7 @@ import 'dart:math';
 import 'package:mangayomi/modules/reader_common/missing_chapters_warning.dart';
 import 'package:mangayomi/modules/reader_common/key_bindings.dart';
 import 'package:mangayomi/services/download_manager/delete_after_reading.dart';
-import 'package:mangayomi/modules/manga/reader/utils/download_ahead.dart';
+import 'package:mangayomi/glitch/modules/more/download_queue/download_ahead_glitch.dart'; // GLITCH
 import 'package:mangayomi/modules/widgets/error_state.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:mangayomi/modules/manga/reader/subsampling_scale_image_view/subsampling_scale_image_view.dart'

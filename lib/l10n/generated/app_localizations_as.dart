@@ -2661,9 +2661,6 @@ class AppLocalizationsAs extends AppLocalizations {
   String get background_work_in_progress => 'কাম চলি আছে…';
 
   @override
-  String get background_downloading => 'ডাউনলোড কৰি আছে';
-
-  @override
   String get background_updating_library => 'পুথিভঁৰাল আপডেট কৰি আছে';
 
   @override
@@ -2671,9 +2668,6 @@ class AppLocalizationsAs extends AppLocalizations {
 
   @override
   String get background_syncing => 'সিংক কৰি আছে';
-
-  @override
-  String get background_cancel_downloads => 'ডাউনলোড বাতিল কৰক';
 
   @override
   String get background_stop_update => 'আপডেট বন্ধ কৰক';

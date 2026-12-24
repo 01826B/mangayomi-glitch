@@ -2669,9 +2669,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get background_work_in_progress => 'جارٍ العمل…';
 
   @override
-  String get background_downloading => 'جارٍ التنزيل';
-
-  @override
   String get background_updating_library => 'جارٍ تحديث المكتبة';
 
   @override
@@ -2679,9 +2676,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get background_syncing => 'جارٍ المزامنة';
-
-  @override
-  String get background_cancel_downloads => 'إلغاء التنزيلات';
 
   @override
   String get background_stop_update => 'إيقاف التحديث';

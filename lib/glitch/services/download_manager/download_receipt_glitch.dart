@@ -90,10 +90,3 @@ File? _verified(String? base, File? file, {String? url}) {
   } catch (_) {}
   return null;
 }
-
-class DownloadUrlExpired implements Exception {
-  const DownloadUrlExpired(this.status);
-  final int status;
-  @override
-  String toString() => 'Download URL rejected (HTTP $status)';
-}

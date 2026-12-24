@@ -2674,9 +2674,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get background_work_in_progress => 'در حال کار…';
 
   @override
-  String get background_downloading => 'در حال دانلود';
-
-  @override
   String get background_updating_library => 'در حال به‌روزرسانی کتابخانه';
 
   @override
@@ -2684,9 +2681,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get background_syncing => 'در حال همگام‌سازی';
-
-  @override
-  String get background_cancel_downloads => 'لغو دانلودها';
 
   @override
   String get background_stop_update => 'توقف به‌روزرسانی';

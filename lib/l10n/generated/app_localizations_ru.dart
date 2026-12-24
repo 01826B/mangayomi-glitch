@@ -2699,9 +2699,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get background_work_in_progress => 'Выполняется…';
 
   @override
-  String get background_downloading => 'Загрузка';
-
-  @override
   String get background_updating_library => 'Обновление библиотеки';
 
   @override
@@ -2709,9 +2706,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get background_syncing => 'Синхронизация';
-
-  @override
-  String get background_cancel_downloads => 'Отменить загрузки';
 
   @override
   String get background_stop_update => 'Остановить обновление';

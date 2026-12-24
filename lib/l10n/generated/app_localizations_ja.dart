@@ -2608,9 +2608,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get background_work_in_progress => '処理中…';
 
   @override
-  String get background_downloading => 'ダウンロード中';
-
-  @override
   String get background_updating_library => 'ライブラリを更新中';
 
   @override
@@ -2618,9 +2615,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get background_syncing => '同期中';
-
-  @override
-  String get background_cancel_downloads => 'ダウンロードをキャンセル';
 
   @override
   String get background_stop_update => '更新を停止';

@@ -88,7 +88,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
       Future.delayed(const Duration(milliseconds: 1800), () {
         if (mounted) setState(() => _showModeHint = false);
       });
-      downloadAhead(ref, chapter);
+      downloadAheadGlitch(context, chapter.id);
     });
 
     preloadManager.initialize(_chapterUrlModel.uChapDataPreload);

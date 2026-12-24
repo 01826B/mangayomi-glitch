@@ -2,6 +2,7 @@ import 'package:isar_community/isar.dart';
 import 'package:mangayomi/models/download.dart';
 import 'package:mangayomi/repositories/db.dart';
 import 'package:mangayomi/repositories/db_write_queue.dart';
+import 'package:mangayomi/repositories/download_repository.dart';
 
 import 'package:mangayomi/glitch/models/download_job_glitch.dart';
 
@@ -9,12 +10,7 @@ class DownloadStoreGlitch {
   const DownloadStoreGlitch();
 
   Future<List<Download>> pending() async {
-    final rows = await isar.downloads
-        .filter()
-        .idIsNotNull()
-        .isDownloadEqualTo(false)
-        .isStartDownloadEqualTo(true)
-        .findAll();
+    final rows = await downloadRepository.getPendingStarted();
     for (final row in rows) {
       if (!row.chapter.isLoaded) row.chapter.loadSync();
       final chapter = row.chapter.value;

@@ -2606,9 +2606,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get background_work_in_progress => '작업 중…';
 
   @override
-  String get background_downloading => '다운로드 중';
-
-  @override
   String get background_updating_library => '보관함 업데이트 중';
 
   @override
@@ -2616,9 +2613,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get background_syncing => '동기화 중';
-
-  @override
-  String get background_cancel_downloads => '다운로드 취소';
 
   @override
   String get background_stop_update => '업데이트 중지';

@@ -2695,9 +2695,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get background_work_in_progress => 'Trabajando…';
 
   @override
-  String get background_downloading => 'Descargando';
-
-  @override
   String get background_updating_library => 'Actualizando biblioteca';
 
   @override
@@ -2705,9 +2702,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get background_syncing => 'Sincronizando';
-
-  @override
-  String get background_cancel_downloads => 'Cancelar descargas';
 
   @override
   String get background_stop_update => 'Detener actualización';
@@ -7509,9 +7503,6 @@ class AppLocalizationsEs419 extends AppLocalizationsEs {
   String get background_work_in_progress => 'Trabajando…';
 
   @override
-  String get background_downloading => 'Descargando';
-
-  @override
   String get background_updating_library => 'Actualizando biblioteca';
 
   @override
@@ -7519,9 +7510,6 @@ class AppLocalizationsEs419 extends AppLocalizationsEs {
 
   @override
   String get background_syncing => 'Sincronizando';
-
-  @override
-  String get background_cancel_downloads => 'Cancelar descargas';
 
   @override
   String get background_stop_update => 'Detener actualización';

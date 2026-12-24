@@ -2667,9 +2667,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get background_work_in_progress => 'Sedang berjalan…';
 
   @override
-  String get background_downloading => 'Mengunduh';
-
-  @override
   String get background_updating_library => 'Memperbarui perpustakaan';
 
   @override
@@ -2677,9 +2674,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get background_syncing => 'Menyinkronkan';
-
-  @override
-  String get background_cancel_downloads => 'Batalkan unduhan';
 
   @override
   String get background_stop_update => 'Hentikan pembaruan';

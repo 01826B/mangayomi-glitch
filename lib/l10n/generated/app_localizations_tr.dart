@@ -2670,9 +2670,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get background_work_in_progress => 'Çalışıyor…';
 
   @override
-  String get background_downloading => 'İndiriliyor';
-
-  @override
   String get background_updating_library => 'Kütüphane güncelleniyor';
 
   @override
@@ -2680,9 +2677,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get background_syncing => 'Senkronize ediliyor';
-
-  @override
-  String get background_cancel_downloads => 'İndirmeleri iptal et';
 
   @override
   String get background_stop_update => 'Güncellemeyi durdur';

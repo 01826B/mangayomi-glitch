@@ -2687,9 +2687,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get background_work_in_progress => 'Läuft…';
 
   @override
-  String get background_downloading => 'Wird heruntergeladen';
-
-  @override
   String get background_updating_library => 'Bibliothek wird aktualisiert';
 
   @override
@@ -2697,9 +2694,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get background_syncing => 'Synchronisierung läuft';
-
-  @override
-  String get background_cancel_downloads => 'Downloads abbrechen';
 
   @override
   String get background_stop_update => 'Aktualisierung beenden';

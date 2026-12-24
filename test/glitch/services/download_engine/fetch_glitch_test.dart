@@ -343,4 +343,30 @@ void main() {
     expect(clock.elapsedMilliseconds, greaterThanOrEqualTo(590));
     expect(asked, ['127.0.0.1']);
   });
+
+  test('a 429 is asked again after the wait the server gave', () async {
+    final waits = <Duration?>[];
+    var requests = 0;
+    handler = (request) async {
+      if (++requests == 1) {
+        request.response
+          ..statusCode = 429
+          ..headers.set('retry-after', '7');
+      } else {
+        request.response.add([1, 2, 3]);
+      }
+      await request.response.close();
+    };
+    final bytes = await DownloadFetchGlitch(
+      client,
+      cancelled: () => false,
+      onCancel: (_) => () {},
+      pause: (_, {retryAfter}) {
+        waits.add(retryAfter);
+        return Duration.zero;
+      },
+    ).bytes(url(), null);
+    expect(bytes, [1, 2, 3]);
+    expect(waits, [const Duration(seconds: 7)]);
+  });
 }

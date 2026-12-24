@@ -8,6 +8,7 @@ import 'package:mangayomi/glitch/models/download_job_glitch.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/repositories/download_repository.dart';
+import 'package:mangayomi/services/download_manager/download_queue_order.dart';
 
 import '../../repositories/download_queue_database_glitch.dart';
 import 'wait_glitch.dart';
@@ -113,6 +114,22 @@ void main() {
     gates[3]!.complete();
     await running.idle();
     expect([1, 2, 3].map(stage), everyElement(DownloadStageGlitch.complete));
+  });
+
+  test('queued downloads start in the order the queue screen lists, a '
+      'manual order first', () async {
+    for (final id in [110, 109, 108, 101]) {
+      await add(id);
+    }
+    await DownloadQueueOrder.setOrder([109]);
+    await build(concurrent: 1).start();
+    await engine!.idle();
+    expect(log.where((line) => line.startsWith('start')), [
+      'start 109',
+      'start 101',
+      'start 108',
+      'start 110',
+    ]);
   });
 
   test('novels keep their source serial', () async {

@@ -2654,9 +2654,6 @@ class AppLocalizationsTh extends AppLocalizations {
   String get background_work_in_progress => 'กำลังดำเนินการ…';
 
   @override
-  String get background_downloading => 'กำลังดาวน์โหลด';
-
-  @override
   String get background_updating_library => 'กำลังอัพเดทชั้นหนังสือ';
 
   @override
@@ -2664,9 +2661,6 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get background_syncing => 'กำลังซิงค์';
-
-  @override
-  String get background_cancel_downloads => 'ยกเลิกการดาวน์โหลด';
 
   @override
   String get background_stop_update => 'หยุดการอัพเดท';

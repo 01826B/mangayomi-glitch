@@ -2573,9 +2573,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get background_work_in_progress => '处理中…';
 
   @override
-  String get background_downloading => '下载中';
-
-  @override
   String get background_updating_library => '正在更新图书馆';
 
   @override
@@ -2583,9 +2580,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get background_syncing => '同步中';
-
-  @override
-  String get background_cancel_downloads => '取消下载';
 
   @override
   String get background_stop_update => '停止更新';

@@ -63,7 +63,6 @@ import 'package:mangayomi/services/library_updater.dart';
 import 'package:mangayomi/services/sync_server.dart';
 import 'package:mangayomi/services/http/m_client.dart';
 // GLITCH
-import 'package:mangayomi/services/download_manager/m_downloader.dart';
 import 'package:mangayomi/src/rust/frb_generated.dart';
 import 'package:mangayomi/utils/discord_rpc.dart';
 import 'package:mangayomi/services/crash_native.dart';
@@ -79,10 +78,6 @@ import 'package:mangayomi/services/secure_screen.dart';
 import 'package:mangayomi/modules/manga/download/providers/download_provider.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:mangayomi/services/background_work/background_work.dart';
-import 'package:mangayomi/services/background_work/download_work.dart';
-import 'package:mangayomi/repositories/chapter_repository.dart';
-import 'package:mangayomi/utils/extensions/chapter_extensions.dart';
-import 'package:mangayomi/services/download_manager/download_gate.dart';
 import 'package:mangayomi/modules/more/settings/security/providers/security_state_provider.dart';
 import 'package:mangayomi/modules/more/settings/security/app_lock_screen.dart';
 import 'package:media_kit/media_kit.dart';
@@ -285,7 +280,6 @@ Future<void> _postLaunchInit(StorageProvider storage) async {
   // launch rather than gating on a version check - once caught up it's just
   // six empty indexed lookups, so there's no real cost to checking again.
   unawaited(backfillMissingClientIds());
-  if (DownloadsGlitch.upstreamPool) unawaited(MDownloader.initializeIsolatePool(poolSize: 6)); // GLITCH
   unawaited(_deleteLegacyHiveCache());
   if (isDesktop && !kDebugMode) {
     discordRpc = DiscordRPC(applicationId: "1395040506677039157");
@@ -559,23 +553,17 @@ class _MyAppState extends ConsumerState<MyApp>
   /// The notification shown while the app works in the background, and
   /// what its buttons do.
   void _initBackgroundWork() {
-    DownloadWork.instance.start();
     FlutterForegroundTask.addTaskDataCallback(BackgroundWork.handleAction);
     BackgroundWork.onAction = (action) {
       switch (action) {
         case 'stop_library_update':
           ref.read(libraryUpdateProvider.notifier).requestCancel();
-        case 'cancel_downloads':
-          for (final id in scheduledDownloads.value) {
-            chapterRepository.findByIdSync(id)?.cancelDownloads(id);
-          }
       }
     };
   }
 
   @override
   void dispose() {
-    DownloadWork.instance.dispose();
     FlutterForegroundTask.removeTaskDataCallback(BackgroundWork.handleAction);
     WidgetsBinding.instance.removeObserver(this);
     if (!isMobile) {

@@ -16,7 +16,6 @@ import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/page.dart';
 import 'package:mangayomi/models/video.dart';
-import 'package:mangayomi/services/download_manager/m3u8/m3u8_downloader.dart';
 import 'package:mangayomi/utils/extensions/string_extensions.dart';
 import 'package:mangayomi/utils/reg_exp_matcher.dart';
 import 'package:path/path.dart' as p;
@@ -24,6 +23,7 @@ import 'package:path/path.dart' as p;
 import 'assistant_transport_glitch.dart';
 import 'engine_glitch.dart';
 import 'fetch_glitch.dart';
+import 'hls_glitch.dart';
 
 import 'package:mangayomi/glitch/models/download_job_glitch.dart';
 
@@ -407,9 +407,7 @@ class DownloadRunnerGlitch {
         temp: Directory(
           p.join(
             folders.series.path,
-            m3u8TempDirectoryName(
-              '${chapter.id}:${source.url.split('?').first}',
-            ),
+            hlsTempNameGlitch('${chapter.id}:${source.url.split('?').first}'),
           ),
         ),
       ),

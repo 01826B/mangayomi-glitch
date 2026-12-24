@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-export 'archive_upscale_glitch.dart' show ArchiveUpscaleProgressGlitch;
-
 import 'package:mangayomi/glitch/services/upscale/upscale_engine_glitch.dart';
 import 'package:mangayomi/utils/downloaded_page_file.dart';
 import 'package:mangayomi/utils/reg_exp_matcher.dart';
