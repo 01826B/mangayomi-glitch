@@ -309,6 +309,14 @@ impl Vm<'_> {
                 headers.insert(key.to_string(), v.text()?.to_owned());
             }
         }
+        // Mihon's client names its agent on every request that names none.
+        if !headers
+            .keys()
+            .any(|key| key.eq_ignore_ascii_case("user-agent"))
+        {
+            let agent = host.user_agent().unwrap_or(headers::USER_AGENT);
+            headers.insert("User-Agent".into(), agent.into());
+        }
         // A jar the extension installed chooses the cookies; otherwise the host does.
         if let Some(jar) = self.get(call)?.fields.get("cookieJar").cloned() {
             let class = self.get(&jar)?.class.clone();

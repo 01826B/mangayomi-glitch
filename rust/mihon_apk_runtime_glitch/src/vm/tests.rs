@@ -2643,6 +2643,49 @@ fn an_answer_nobody_reads_is_never_fetched() -> Result<()> {
 }
 
 #[test]
+fn a_request_that_names_no_agent_goes_out_with_the_applications() -> Result<()> {
+    struct Web(std::cell::RefCell<Vec<String>>, Option<&'static str>);
+    impl crate::Host for Web {
+        fn user_agent(&self) -> Option<&str> {
+            self.1
+        }
+        fn get(
+            &self,
+            _: &url::Url,
+            sent: &crate::Headers,
+            _: &AtomicBool,
+        ) -> Result<crate::Response> {
+            let agents = sent
+                .iter()
+                .filter(|(key, _)| key.eq_ignore_ascii_case("user-agent"));
+            let agents: Vec<_> = agents.map(|(_, value)| value.as_str()).collect();
+            self.0.borrow_mut().push(agents.join("|"));
+            Ok(crate::Response {
+                status: 200,
+                headers: Default::default(),
+                body: vec![],
+            })
+        }
+    }
+    for (known, expected) in [(Some("App/1"), "App/1"), (None, "Mozilla/5.0 (Linux")] {
+        let web = Web(Default::default(), known);
+        let mut vm = blank();
+        vm.host = Some(&web);
+        let call = vm.alloc("Lokhttp3/Call;")?;
+        let request = vm.object("Lokhttp3/Request;", "url", S("https://a.test/".into()))?;
+        vm.set(&call, "request", request.clone())?;
+        vm.exchange(&call, true)?;
+        let own = vm.object("Lokhttp3/Headers;", "user-agent", S("Own/2".into()))?;
+        vm.set(&request, "headers", own)?;
+        vm.exchange(&call, true)?;
+        let sent = web.0.borrow();
+        assert!(sent[0].starts_with(expected), "{sent:?}");
+        assert_eq!(sent[1], "Own/2");
+    }
+    Ok(())
+}
+
+#[test]
 fn numbers_text_and_encoded_bytes() -> Result<()> {
     let mut vm = blank();
     vm.bytes = 65536;

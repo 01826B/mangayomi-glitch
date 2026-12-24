@@ -414,6 +414,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   late final _mihonRootsGlitch = mihonPlaybackRootsGlitch(widget.episode.manga.value?.sourceId, isLocal: widget.isLocal); // GLITCH
   late final Player _player = Player(
     configuration: PlayerConfiguration(
+      protocolWhitelist: playerProtocolsGlitch, // GLITCH
       libass: useLibass,
       config: true,
       configDir: useMpvConfig ? widget.mpvDirectory?.path ?? "" : "",

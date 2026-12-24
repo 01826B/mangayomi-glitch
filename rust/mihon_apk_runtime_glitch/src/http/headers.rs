@@ -1,6 +1,6 @@
 use super::*;
 
-const USER_AGENT: &str = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+pub(super) const USER_AGENT: &str = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 
 impl Vm<'_> {
     pub(super) fn headers(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {

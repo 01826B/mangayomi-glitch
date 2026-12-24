@@ -8,7 +8,7 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     ffi::{c_char, CStr, CString},
     fs,
     io::{Read, Write},
@@ -26,18 +26,12 @@ struct Installed {
     saved: Vec<u8>,
     memos: Vec<u8>,
     files: Vec<u8>,
-    named: HashSet<String>,
-    moved: Moved,
 }
-
-type Moved = std::cell::RefCell<HashSet<(String, String)>>;
-const MOVED_LIMIT: usize = 16;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Zone {
     Site,
     Outside,
-    Moved,
 }
 
 struct Outgoing {
@@ -113,10 +107,6 @@ fn within(host: &str, domain: &str) -> bool {
     host.strip_suffix(domain).is_some_and(|s| s.ends_with('.'))
 }
 
-fn known_suffix(name: &str) -> bool {
-    psl::suffix(name.as_bytes()).is_some_and(|suffix| suffix.is_known())
-}
-
 fn header(pairs: &[(String, String)]) -> String {
     let pairs = pairs.iter().map(|(name, value)| format!("{name}={value}"));
     pairs.collect::<Vec<_>>().join("; ")
@@ -125,15 +115,6 @@ fn header(pairs: &[(String, String)]) -> String {
 fn same_site(a: &str, b: &str) -> bool {
     !a.is_empty()
         && (a == b || psl::domain_str(a).is_some_and(|site| Some(site) == psl::domain_str(b)))
-}
-
-fn named_hosts<'a>(strings: impl Iterator<Item = &'a str>) -> HashSet<String> {
-    strings
-        .flat_map(|text| text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-')))
-        .map(|token| token.trim_matches('.'))
-        .filter(|token| token.contains('.') && token.len() <= 253)
-        .map(str::to_ascii_lowercase)
-        .collect()
 }
 
 fn jellyfin_approval(req: &Value) -> Option<&Value> {
@@ -263,8 +244,6 @@ impl Installed {
             }
         }
         Ok(Self {
-            named: named_hosts(session.strings()),
-            moved: Default::default(),
             session,
             file,
             saved,
@@ -427,7 +406,7 @@ fn interpret(
         *session = Some(Installed::open(&bytes, local_preferences(&req)?, cancel)?)
     }
     let installed = session.as_mut().context("no session")?;
-    let (session, named, moved) = (&mut installed.session, &installed.named, &installed.moved);
+    let session = &mut installed.session;
     if req["sourceId"].is_null() {
         let candidates = session.sources();
         let mut sources = candidates.iter().filter(|s| {
@@ -439,9 +418,7 @@ fn interpret(
         ensure!(sources.next().is_none(), "ambiguous installed Mihon source");
         req["sourceId"] = found["id"].clone();
     }
-    let mut web = PublicWeb::for_request(&req);
-    web.named = Some(named);
-    web.moved = Some(moved);
+    let web = PublicWeb::for_request(&req);
     let host = (req["directNetwork"] == true).then_some(&web as &dyn Host);
     let mut result = session.request_with_host(&req, cancel, host)?;
     if req["method"] == "changeTextPreference" && result["jobFailed"] == true {
@@ -612,9 +589,6 @@ struct PublicWeb<'a> {
     cookies: std::cell::RefCell<Vec<Cookie>>,
     changed: std::cell::RefCell<std::collections::BTreeSet<String>>,
     declared: std::cell::RefCell<Option<url::Url>>,
-    named: Option<&'a HashSet<String>>,
-    moved: Option<&'a Moved>,
-    source: String,
     agent: &'a str,
     webview: Option<(u16, &'a str)>,
     runtime: CallRuntime,
@@ -682,9 +656,6 @@ impl<'a> PublicWeb<'a> {
             ),
             changed: Default::default(),
             declared: Default::default(),
-            named: None,
-            moved: None,
-            source: req["sourceId"].to_string(),
             agent: req["userAgent"].as_str().unwrap_or_default().trim(),
             webview: req["webview"][0]
                 .as_u64()
@@ -723,7 +694,7 @@ impl<'a> PublicWeb<'a> {
             && url::Url::parse(self.origin).is_ok_and(|base| base.origin() == url.origin())
     }
 
-    fn redirect(&self, from: &url::Url, location: &str, learning: bool) -> Result<url::Url> {
+    fn redirect(&self, from: &url::Url, location: &str) -> Result<url::Url> {
         let mut to = from.join(location)?;
         if !self.jellyfin
             && to.scheme() == "http"
@@ -733,24 +704,8 @@ impl<'a> PublicWeb<'a> {
             to.set_scheme("https")
                 .map_err(|_| anyhow::anyhow!("invalid HTTPS redirect"))?;
         }
-        let site = to
-            .domain()
-            .filter(|name| known_suffix(name))
-            .and_then(psl::domain_str);
-        if let (true, Some(site), Some(moved)) = (learning, site, self.moved) {
-            if self.authorize(&to).is_err() && moved.borrow().len() < MOVED_LIMIT {
-                let entry = (self.source.clone(), site.to_owned());
-                moved.borrow_mut().insert(entry.clone());
-                if self.authorize(&to).is_err() {
-                    moved.borrow_mut().remove(&entry);
-                }
-            }
-        }
         self.authorize(&to)?;
         Ok(to)
-    }
-    fn learns(&self, start: &url::Url) -> bool {
-        !self.jellyfin && !self.media_only && self.authorize(start).ok() == Some(Zone::Site)
     }
 }
 
@@ -806,14 +761,19 @@ impl PublicWeb<'_> {
             );
             return Ok(Zone::Site);
         }
-        let name = url.domain().context("domain required")?;
         ensure!(
-            url.scheme() == "https"
-                && url.port().is_none()
-                && url.username().is_empty()
-                && url.password().is_none(),
+            url.scheme() == "https" && url.username().is_empty() && url.password().is_none(),
             "Mihon source origin denied"
         );
+        let Some(name) = url.domain() else {
+            let address = match url.host().context("host required")? {
+                url::Host::Ipv4(v) => v.into(),
+                url::Host::Ipv6(v) => v.into(),
+                url::Host::Domain(_) => anyhow::bail!("host required"),
+            };
+            ensure!(public_address(address), "nonpublic Mihon destination");
+            return Ok(Zone::Outside);
+        };
         ensure!(
             name.contains('.')
                 && !name.ends_with('.')
@@ -822,7 +782,8 @@ impl PublicWeb<'_> {
             "local domain denied"
         );
         let own = |base: &url::Url| {
-            base.scheme() == "https"
+            url.port().is_none()
+                && base.scheme() == "https"
                 && base.port().is_none()
                 && base.username().is_empty()
                 && base.password().is_none()
@@ -839,19 +800,7 @@ impl PublicWeb<'_> {
         {
             return Ok(Zone::Site);
         }
-        ensure!(!self.media_only, "Mihon source origin denied");
-        if self.named.is_some_and(|named| named.contains(name)) && known_suffix(name) {
-            return Ok(Zone::Outside);
-        }
-        let moved = psl::domain_str(name)
-            .zip(self.moved)
-            .is_some_and(|(site, moved)| {
-                moved
-                    .borrow()
-                    .contains(&(self.source.clone(), site.to_owned()))
-            });
-        ensure!(moved, "Mihon source origin denied");
-        Ok(Zone::Moved)
+        Ok(Zone::Outside)
     }
     fn outgoing(
         &self,
@@ -903,7 +852,7 @@ impl PublicWeb<'_> {
                 _ if site => (),
                 "origin" | "referer"
                     if url::Url::parse(val).is_ok_and(|url| self.authorize(&url).is_ok()) => {}
-                _ if hop > 0 || zone == Zone::Moved => continue,
+                _ if hop > 0 => continue,
                 _ => (),
             }
             out.push((key.clone(), val.clone()));
@@ -1096,7 +1045,6 @@ impl PublicWeb<'_> {
         follow: bool,
         mut post: Option<(&str, &str, &[u8])>,
     ) -> Result<Response> {
-        let learning = self.learns(&url);
         for hop in 0..4 {
             let out = self.outgoing(&url, headers, hop, post.is_some())?;
             let name = url.host_str().context("host required")?;
@@ -1242,7 +1190,6 @@ impl PublicWeb<'_> {
                         .get("location")
                         .context("redirect without location")?
                         .to_str()?,
-                    learning,
                 )?;
                 if matches!(status, 307 | 308) {
                     ensure!(
@@ -1534,19 +1481,7 @@ mod tests {
     #[test]
     fn one_rule_sorts_every_address_into_site_outside_or_denied() {
         let req = json!({"baseUrl":"https://www.example.org"});
-        let named = named_hosts(
-            [
-                "https://api.partner.net/v1/",
-                "kotlin.jvm.internal",
-                "https://files.partner.internal/",
-                "prefix-cdn.partner.net",
-                "https://blog.github.io",
-                "https://10.0.0.1/x",
-            ]
-            .into_iter(),
-        );
-        let mut web = PublicWeb::for_request(&req);
-        web.named = Some(&named);
+        let web = PublicWeb::for_request(&req);
         web.base_url("https://moved.example.net/app");
         let zone = |text: &str| web.authorize(&link(text)).ok();
         for site in [
@@ -1558,36 +1493,38 @@ mod tests {
         ] {
             assert_eq!(zone(site), Some(Zone::Site), "{site}");
         }
-        for outside in ["https://api.partner.net/x", "https://blog.github.io"] {
+        for outside in [
+            "https://player.partner.net/x",
+            "https://partner.net:8443",
+            "https://example.org:8443",
+            "https://blog.github.io",
+            "https://example.org.evil.test",
+            "https://notexample.org",
+            "https://93.184.216.34/clip.m3u8",
+            "https://[2606:2800:220:1::1]/clip.m3u8",
+        ] {
             assert_eq!(zone(outside), Some(Zone::Outside), "{outside}");
         }
         for denied in [
-            "https://partner.net",
-            "https://files.partner.internal",
-            "https://kotlin.jvm.internal",
-            "https://cdn.partner.net",
-            "https://evil-api.partner.net",
-            "https://api.partner.net.evil.test",
-            "https://other.github.io",
-            "https://example.org.evil.test",
             "http://example.org",
-            "https://example.org:8443",
             "https://user@example.org",
-            "http://api.partner.net",
-            "https://api.partner.net:8443",
+            "http://player.partner.net",
+            "https://user:pass@player.partner.net",
             "https://10.0.0.1/x",
             "https://127.0.0.1",
             "https://[::1]",
             "https://reader.local",
-            "https://notexample.org",
+            "https://intranet",
+            "file:///tmp/clip.mp4",
         ] {
             assert_eq!(zone(denied), None, "{denied}");
         }
         let shared = json!({"baseUrl":"https://reader.github.io"});
         let web = PublicWeb::for_request(&shared);
         assert!(web.authorize(&link("https://reader.github.io/x")).is_ok());
-        assert!(web.authorize(&link("https://other.github.io")).is_err());
-        assert!(web.authorize(&link("https://github.io")).is_err());
+        for other in ["https://other.github.io", "https://github.io"] {
+            assert_eq!(web.authorize(&link(other)).unwrap(), Zone::Outside);
+        }
     }
 
     #[test]
@@ -1596,9 +1533,7 @@ mod tests {
             "cookies":[["=example.org","a=1"],[".example.org","w=2"],
                 ["www.example.org","old=3; w=stale"],
                 ["other.net","o=9"],["=api.partner.net","p=8"],[".partner.net","q=7"]]});
-        let named = named_hosts(["https://api.partner.net/"].into_iter());
-        let mut web = PublicWeb::for_request(&req);
-        web.named = Some(&named);
+        let web = PublicWeb::for_request(&req);
         let sent = |text: &str| Host::cookies(&web, &link(text));
         assert_eq!(
             sent("https://example.org/x").as_deref(),
@@ -1703,39 +1638,27 @@ mod tests {
     }
 
     #[test]
-    fn a_site_that_moved_is_followed_without_the_source_credentials() {
-        let req = json!({"baseUrl":"https://example.org","sourceId":"1","method":"getPopular",
+    fn a_redirect_may_leave_the_site_but_not_for_plaintext_or_a_local_address() {
+        let req = json!({"baseUrl":"https://example.org","method":"getVideoList",
             "cookies":[["example.org","a=1"],["new-home.net","b=2"]]});
-        let moved = Moved::default();
-        let mut web = PublicWeb::for_request(&req);
-        web.moved = Some(&moved);
+        let web = PublicWeb::for_request(&req);
         let site = link("https://www.example.org/list");
-        assert!(web.learns(&site));
-        assert!(web.authorize(&link("https://new-home.net/list")).is_err());
         for bad in [
             "http://plain-home.net/",
-            "https://new-home.net:8443/",
             "https://user@new-home.net/",
             "https://10.0.0.1/",
             "https://[::1]/",
             "https://printer.local/",
             "https://intranet/",
-            "https://kotlin.jvm.internal/",
         ] {
-            assert!(web.redirect(&site, bad, true).is_err(), "{bad}");
+            assert!(web.redirect(&site, bad).is_err(), "{bad}");
         }
-        assert!(moved.borrow().is_empty());
-        assert!(web.authorize(&link("https://plain-home.net/")).is_err());
-
-        assert!(web
-            .redirect(&site, "https://www.new-home.net/list", true)
-            .is_ok());
-        let home = link("https://new-home.net/title/1");
-        assert_eq!(web.authorize(&home).unwrap(), Zone::Moved);
+        let home = web
+            .redirect(&site, "https://www.new-home.net/list")
+            .unwrap();
+        assert_eq!(web.authorize(&home).unwrap(), Zone::Outside);
+        assert!(web.redirect(&home, "https://third.net:8443/").is_ok());
         assert!(check_destinations(&["10.0.0.1:443".parse().unwrap()]).is_err());
-        assert!(!web.learns(&home));
-        assert!(web.redirect(&home, "https://third.net/", false).is_err());
-        assert!(web.authorize(&link("https://third.net/")).is_err());
 
         let own = Headers::from([
             ("Authorization".into(), "Bearer secret".into()),
@@ -1743,7 +1666,7 @@ mod tests {
             ("X-Token".into(), "secret".into()),
             ("User-Agent".into(), "Extension/1".into()),
         ]);
-        let sent = web.outgoing(&home, &own, 0, false).unwrap().headers;
+        let sent = web.outgoing(&home, &own, 1, false).unwrap().headers;
         assert_eq!(sent, [("User-Agent".to_owned(), "Extension/1".to_owned())]);
         assert!(Host::cookies(&web, &home).is_none());
         web.receive(&home, "c=3");
@@ -1753,24 +1676,13 @@ mod tests {
             let form = web.send("POST", &home, &Headers::new(), kind, b"q=a", &cancel);
             assert_eq!(form.err().unwrap().to_string(), "cancelled");
         }
-
-        let other = json!({"baseUrl":"https://example.org","sourceId":"2"});
-        let mut web = PublicWeb::for_request(&other);
-        web.moved = Some(&moved);
-        assert!(web.authorize(&home).is_err());
-        for n in 0..MOVED_LIMIT + 4 {
-            let _ = web.redirect(&site, &format!("https://site{n}.net/"), true);
-        }
-        assert_eq!(moved.borrow().len(), MOVED_LIMIT);
     }
 
     #[test]
     fn outside_and_redirected_requests_carry_no_source_credentials() {
         let req = json!({"baseUrl":"https://example.org","userAgent":"Browser/1",
             "cookies":[["example.org","a=1"]]});
-        let named = named_hosts(["https://api.partner.net/"].into_iter());
-        let mut web = PublicWeb::for_request(&req);
-        web.named = Some(&named);
+        let web = PublicWeb::for_request(&req);
         let own = Headers::from([
             ("Authorization".into(), "Bearer secret".into()),
             ("Cookie".into(), "session=secret".into()),
@@ -1812,7 +1724,7 @@ mod tests {
                 pair("User-Agent", "Extension/1"),
             ]
         );
-        assert!(send("https://unknown.test/a", 1).is_err());
+        assert!(send("http://api.partner.net/a", 0).is_err());
         let site = Headers::from([
             ("Origin".into(), "https://example.org".into()),
             ("Referer".into(), "https://example.org/".into()),
@@ -2228,9 +2140,7 @@ mod tests {
     fn forms_go_wherever_a_request_may_and_carry_no_source_cookie_outside() {
         let req = json!({"baseUrl":"https://example.org", "method":"getChapterList",
             "cookies":[["example.org","a=1"]]});
-        let named = named_hosts(["https://api.partner.net/"].into_iter());
-        let mut web = PublicWeb::for_request(&req);
-        web.named = Some(&named);
+        let web = PublicWeb::for_request(&req);
         web.base_url("https://moved.example.net");
         let cancel = AtomicBool::new(true);
         let deny = |target: &str, body: &str| {
@@ -2252,6 +2162,7 @@ mod tests {
             "https://moved.example.net/search",
             "https://cdn.example.org/search",
             "https://api.partner.net/search",
+            "https://other.test/search",
         ] {
             assert_eq!(deny(target, "action=list&vars[paged]=1"), "cancelled");
         }
@@ -2266,11 +2177,7 @@ mod tests {
         );
         assert!(sent("https://cdn.example.org/search")
             .contains(&("cookie".into(), "session=secret".into())));
-        for target in [
-            "https://other.test/search",
-            "http://example.org/search",
-            "https://127.0.0.1/search",
-        ] {
+        for target in ["http://example.org/search", "https://127.0.0.1/search"] {
             assert_ne!(deny(target, "q=abc"), "cancelled", "{target}");
         }
         assert_eq!(deny("https://example.org/ajax/chapters/", ""), "cancelled");
@@ -2297,20 +2204,23 @@ mod tests {
     }
 
     #[test]
-    fn tracks_are_limited_to_the_source() {
+    fn tracks_keep_only_addresses_a_request_may_reach() {
         let req = json!({"baseUrl":"https://example.org"});
         let web = PublicWeb::for_request(&req);
         let mut result = json!([{
             "subtitleTracks":[{"url":"https://sub.example.org/en.vtt","lang":"en"},
                 {"url":"file:///tmp/sub.vtt"},{"url":"https://127.0.0.1/sub.vtt"}],
-            "audioTracks":[{"url":"https://example.org.invalid/audio"},{"url":"http://example.org/audio"}]
+            "audioTracks":[{"url":"https://cdn.partner.net/audio"},{"url":"http://example.org/audio"}]
         }]);
         web.filter_tracks(&mut result);
         assert_eq!(
             result[0]["subtitleTracks"],
             json!([{"url":"https://sub.example.org/en.vtt","lang":"en"}])
         );
-        assert_eq!(result[0]["audioTracks"], json!([]));
+        assert_eq!(
+            result[0]["audioTracks"],
+            json!([{"url":"https://cdn.partner.net/audio"}])
+        );
     }
 
     #[test]
@@ -2394,15 +2304,20 @@ mod tests {
                 &AtomicBool::new(false)
             )
             .is_err());
+        assert_eq!(web.authorize(&view).unwrap(), Zone::Site);
         for other in [
             "https://cdn.example.org/clip.mp4",
             "https://example.org/other",
-            "http://example.org/clip.mp4",
+            "https://player.partner.net/embed",
         ] {
-            assert!(web.authorize(&url::Url::parse(other).unwrap()).is_err());
+            assert_eq!(web.authorize(&link(other)).unwrap(), Zone::Outside);
         }
+        assert!(web.authorize(&link("http://example.org/clip.mp4")).is_err());
         req["method"] = json!("getPopularAnime");
-        assert!(PublicWeb::for_request(&req).authorize(&view).is_err());
+        assert_eq!(
+            PublicWeb::for_request(&req).authorize(&view).unwrap(),
+            Zone::Outside
+        );
     }
     #[test]
     fn redirects_are_revalidated_and_never_request_plaintext() {
@@ -2410,7 +2325,7 @@ mod tests {
         let web = PublicWeb::for_request(&req);
         let url = url::Url::parse("https://example.org/archive").unwrap();
         assert_eq!(
-            web.redirect(&url, "http://example.org/start", false)
+            web.redirect(&url, "http://example.org/start")
                 .unwrap()
                 .as_str(),
             "https://example.org/start"
@@ -2420,9 +2335,8 @@ mod tests {
             "http://other.test",
             "http://example.org:8080",
             "http://x@example.org",
-            "https://other.test",
         ] {
-            assert!(web.redirect(&url, bad, false).is_err());
+            assert!(web.redirect(&url, bad).is_err());
         }
     }
 }

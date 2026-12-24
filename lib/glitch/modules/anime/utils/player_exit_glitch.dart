@@ -2,6 +2,11 @@ import 'package:mangayomi/glitch/services/http/sni_fragment_glitch.dart';
 import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart';
 import 'package:media_kit/media_kit.dart';
 
+final playerProtocolsGlitch = [
+  ...const PlayerConfiguration().protocolWhitelist,
+  'httpproxy',
+];
+
 String mpvExitProxyGlitch(int? port) =>
     port == null ? '' : 'http://127.0.0.1:$port';
 

@@ -1,7 +1,7 @@
 {
   "crate": "mihon-apk-runtime",
   "version": "0.1.0",
-  "commit": "a97f528d0fce164000487739fb03183648692412",
+  "commit": "788d42b1ee524bfeed6f68b365d8e1324975c8f2",
   "sha256": {
     "Cargo.toml": "03c968a4ce5a6c1a8b02e289095136e2ea6b7571fbb2b5501dcab2a9dcc8edb8",
     "LICENSE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
@@ -12,8 +12,8 @@
     "src/dex.rs": "11e831580d1e3e784f535aab962950700af2bc76ca3876ee326afff44381c236",
     "src/graphics.rs": "002e5035a7a8503e3397fe84284c348dd8d46d1d45e1bf650aa224a85022ca9f",
     "src/heap.rs": "9bc9bd3c2d1ecb3c18d504c281f5e5f284d0bae7b2eb0bebb92a0155f2d5291a",
-    "src/http.rs": "76cc081174b9b389ac0d5ae95b4d7b63fedbc4652b39281739d85aeb70369bbc",
-    "src/http/headers.rs": "c915fb7f876b3d4e252e00aea45094693a09de9ef7cbc80a95fe1601317ce9ae",
+    "src/http.rs": "0c1b1dc61846f0f94f100c2a26d6b4b10c9a5c81ea26d2b30fc950bf4651fa8b",
+    "src/http/headers.rs": "db3656f60c22ee7b961d5127c7b065706bb9460ea6545344e0236d13c05caf22",
     "src/http/jsoup.rs": "789e1662ca4e6b42bfa234a3c9dbe5c497993670c39343032d2376b2a6184211",
     "src/http/requests.rs": "569db8c96368aa6e05868c006ce300fc8703529a49747e629cc4868e813b806d",
     "src/http/responses.rs": "51b6862758b8f1fddc45667d58c915b34d0121d6b845ae8c2a53a17715255b3a",
@@ -45,7 +45,7 @@
     "src/vm/source_filters.rs": "03224fc5be6440cd05df35bfe967c51bbb3624ecc85814412686232d813099aa",
     "src/vm/source_models.rs": "e6d3cd9884e4e2fa193c8cf127b24fa0090f0ced1f0099a740c7aaea0947d19b",
     "src/vm/strings.rs": "0edce06a22ceb4da7a921ef384979fd1b0bcbc4f3cb622bdbcd83b3ca3ad1947",
-    "src/vm/tests.rs": "69275f30b32a0d43fa7a2a2383224564df7aaf42661fd29e29fd148b685a6870",
+    "src/vm/tests.rs": "e33f4262abf6ed4bffe16bef3839382c0ad3a37edc1d004c08c7835d1f63d4e6",
     "src/vm/web.rs": "2543d831a5299b6a03de2996c19a2e5479ee6dfea81c9839d08e1644b4c91a1f",
     "src/xml.rs": "e1ad91046f8adfad1062c56d658caa3fab4c17b7734d8ad0c171231ebcfca16a"
   }
