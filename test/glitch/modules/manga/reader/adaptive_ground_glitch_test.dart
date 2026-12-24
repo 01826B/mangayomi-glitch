@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,30 @@ import 'package:mangayomi/glitch/modules/manga/reader/adaptive_ground_glitch.dar
 const _white = Color.fromARGB(255, 255, 255, 255);
 const _black = Color.fromARGB(255, 0, 0, 0);
 const _grey = Color.fromARGB(255, 128, 128, 128);
+
+const _red = Color.fromARGB(255, 194, 24, 35);
+
+Color? _ground(List<(Color, int)> shares) {
+  final edge = [
+    for (final (color, count) in shares)
+      for (var i = 0; i < count; i++) color,
+  ];
+  final rgba = Uint8List(32 * 32 * 4);
+  var next = 0;
+  for (var y = 0; y < 32; y++) {
+    for (var x = 0; x < 32; x++) {
+      if (x > 0 && x < 31 && y > 0 && y < 31) continue;
+      final color = edge[next++];
+      rgba.setAll((y * 32 + x) * 4, [
+        (color.r * 255).round(),
+        (color.g * 255).round(),
+        (color.b * 255).round(),
+        255,
+      ]);
+    }
+  }
+  return edgeColorGlitch(rgba);
+}
 
 Future<ui.Image> _sheet(
   Color paper, [
@@ -33,19 +58,41 @@ void main() {
     expect(await _edge(await _sheet(_black, inner)), _black);
   });
 
-  test('a page whose art reaches the edge gives none', () async {
+  test('a page with no paper at its edge gives none', () async {
     expect(
-      await _edge(await _sheet(_white, const Rect.fromLTWH(0, 0, 400, 300))),
+      _ground([(_grey, 30), (_black, 30), (_white, 30), (_red, 34)]),
       isNull,
     );
     expect(await _edge(await _sheet(const Color.fromARGB(0, 0, 0, 0))), isNull);
   });
 
-  test('a small bleed keeps the paper colour', () async {
+  test('panels that reach the page end leave the paper colour', () async {
     expect(
-      await _edge(await _sheet(_white, const Rect.fromLTWH(0, 0, 60, 60))),
+      await _edge(await _sheet(_white, const Rect.fromLTWH(0, 0, 400, 250))),
       _white,
     );
+    expect(
+      await _edge(await _sheet(_black, const Rect.fromLTWH(0, 0, 400, 250))),
+      _black,
+    );
+  });
+
+  test('edge shares measured on scanned pages', () {
+    const paper = Color.fromARGB(255, 231, 231, 231);
+    expect(
+      _ground([(_white, 60), (paper, 17), (_grey, 20), (_black, 27)]),
+      _white,
+    );
+    expect(_ground([(_black, 66), (_white, 30), (_grey, 28)]), _black);
+    expect(
+      _ground([(_white, 58), (_red, 22), (_grey, 22), (_black, 22)]),
+      _white,
+    );
+    expect(
+      _ground([(_white, 46), (_red, 26), (_grey, 26), (_black, 26)]),
+      isNull,
+    );
+    expect(_ground([(_red, 64), (_white, 30), (_black, 30)]), _red);
   });
 
   test('tiles and a shown part are read as one page', () async {
@@ -54,10 +101,10 @@ void main() {
     const size = Size(400, 600);
     expect(
       await sampleEdgeColorGlitch([
-        (top, const Rect.fromLTWH(0, 0, 400, 300)),
-        (bottom, const Rect.fromLTWH(0, 300, 400, 300)),
+        (top, const Rect.fromLTWH(0, 0, 400, 200)),
+        (bottom, const Rect.fromLTWH(0, 200, 400, 400)),
       ], size),
-      isNull,
+      _black,
     );
     expect(
       await sampleEdgeColorGlitch([
@@ -86,7 +133,7 @@ void main() {
     final sheets = {
       white: await _sheet(_white),
       black: await _sheet(_black),
-      art: await _sheet(_white, const Rect.fromLTWH(0, 0, 400, 300)),
+      art: await _sheet(const Color.fromARGB(0, 0, 0, 0)),
     };
     var changes = 0;
     void changed() => changes++;

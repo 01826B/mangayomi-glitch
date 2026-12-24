@@ -253,9 +253,17 @@ void main() {
               final canvas = Canvas(recorder)..drawColor(paper, BlendMode.src);
               canvas.drawRect(
                 bleed
-                    ? const Rect.fromLTWH(0, 0, 240, 200)
+                    ? const Rect.fromLTWH(0, 0, 240, 480)
                     : const Rect.fromLTWH(30, 40, 180, 400),
-                Paint()..color = ink,
+                Paint()
+                  ..color = ink
+                  ..shader = bleed
+                      ? ui.Gradient.linear(
+                          Offset.zero,
+                          const Offset(240, 480),
+                          [Colors.blue, Colors.yellow],
+                        )
+                      : null,
               );
               final picture = recorder.endRecording();
               final image = await picture.toImage(240, 480);

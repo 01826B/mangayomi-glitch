@@ -7,6 +7,7 @@ import 'package:mangayomi/glitch/providers/chrome_options_glitch.dart';
 
 const _side = 32;
 const _tolerance = 24;
+const _share = 45;
 
 final _edges = Expando<Object>();
 final readerEdgesGlitch = ValueNotifier<int>(0);
@@ -24,23 +25,36 @@ Color? edgeColorGlitch(Uint8List rgba) {
       if (i > 0 && i < _side - 1) ...[i * _side, i * _side + _side - 1],
     ],
   ];
-  int median(int channel) {
-    final values = [for (final at in samples) rgba[at * 4 + channel]]..sort();
-    return values[values.length ~/ 2];
+  Color at(int sample) => Color.fromARGB(
+    rgba[sample * 4 + 3],
+    rgba[sample * 4],
+    rgba[sample * 4 + 1],
+    rgba[sample * 4 + 2],
+  );
+  final colors = [
+    for (final sample in samples)
+      if (rgba[sample * 4 + 3] >= 250) at(sample),
+  ];
+  var paper = const <Color>[];
+  for (final seed in colors) {
+    final like = [
+      for (final color in colors)
+        if (_near(seed, color)) color,
+    ];
+    if (like.length > paper.length) paper = like;
+  }
+  if (paper.length * 100 < samples.length * _share) return null;
+  int median(double Function(Color color) channel) {
+    final values = [for (final color in paper) channel(color)]..sort();
+    return (values[values.length ~/ 2] * 255).round();
   }
 
-  final color = Color.fromARGB(255, median(0), median(1), median(2));
-  var solid = 0;
-  for (final at in samples) {
-    if (rgba[at * 4 + 3] >= 250 &&
-        _near(
-          color,
-          Color.fromARGB(255, rgba[at * 4], rgba[at * 4 + 1], rgba[at * 4 + 2]),
-        )) {
-      solid++;
-    }
-  }
-  return solid * 10 >= samples.length * 9 ? color : null;
+  return Color.fromARGB(
+    255,
+    median((color) => color.r),
+    median((color) => color.g),
+    median((color) => color.b),
+  );
 }
 
 Future<Color?> sampleEdgeColorGlitch(
