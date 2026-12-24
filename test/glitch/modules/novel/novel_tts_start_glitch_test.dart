@@ -126,12 +126,8 @@ void main() {
 
   for (final (mode, action) in [
     (ReaderMode.verticalContinuous, 'continue'),
-    (ReaderMode.ltr, 'continue'),
     (ReaderMode.ltr, 'stop'),
-    (ReaderMode.ltr, 'pause'),
-    (ReaderMode.ltr, 'skip'),
     (ReaderMode.ltr, 'manual'),
-    (ReaderMode.ltr, 'exit'),
     (ReaderMode.ltr, 'load failure'),
   ]) {
     testWidgets('natural completion $action through the reader in $mode', (

@@ -1,4 +1,3 @@
-
 /// A metadata service that discovery can ask.
 enum DiscoveryService {
   anilist('AniList'),

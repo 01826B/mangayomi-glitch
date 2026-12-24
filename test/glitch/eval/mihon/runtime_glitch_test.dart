@@ -26,6 +26,27 @@ void main() {
     expect(() => mihonDigestGlitch(source('')), throwsStateError);
   });
 
+  test('a call hands over the APK only when the runtime asks for it', () async {
+    final sent = <String?>[];
+    expect(
+      await mihonLoadedGlitch((apk) async {
+        sent.add(apk);
+        return 'loaded';
+      }, 'apk'),
+      'loaded',
+    );
+    expect(sent, [null]);
+    sent.clear();
+    expect(
+      await mihonLoadedGlitch((apk) async {
+        sent.add(apk);
+        return apk == null ? null : 'installed';
+      }, 'apk'),
+      'installed',
+    );
+    expect(sent, [null, 'apk']);
+  });
+
   test('only chapter and episode list calls get the long limit', () {
     for (final method in ['getChapterList', 'getEpisodeList']) {
       expect(mihonCallLimitGlitch(method), const Duration(seconds: 120));

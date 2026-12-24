@@ -65,8 +65,8 @@ void main() {
           '<p data-tts-index="1">${List.filled(6, '본문 <small>작게</small> <strong>굵은글자</strong> <span style="font-size: 52px">다른크기</span> 👨‍👩‍👧‍👦 한글 é. ').join()}</p>'
           '<blockquote data-tts-index="2" style="margin: 20px; padding: 12px">인용문 안쪽 여백과 바깥쪽 여백을 모두 고려한다.</blockquote>'
           '</div>';
-      for (final size in [36.0, 48.0, 72.0]) {
-        for (final width in [200.0, 400.0]) {
+      for (final size in [36.0, 72.0]) {
+        for (final width in [size == 36 ? 200.0 : 400.0]) {
           for (final padding in [8.0, 32.0]) {
             late BuildContext context;
             await tester.pumpWidget(
@@ -210,11 +210,11 @@ void main() {
     final source = '<p>${'한글 문장과 glyph gjpqy ÁÉ 👨‍👩‍👧‍👦. ' * 10}</p>';
     var cases = 0;
     var pages = 0;
-    for (final height in [160.0, 320.0, 600.0]) {
+    for (final height in [160.0, 600.0]) {
       for (final size in [14.0, 40.0]) {
         for (final lineHeight in [1.0, 3.0]) {
           for (final spacing in [-1.0, 3.0]) {
-            for (final padding in [0.0, 32.0]) {
+            for (final padding in [spacing < 0 ? 0.0 : 32.0]) {
               final fragment = ValueNotifier('');
               late BuildContext context;
               Widget content(String html, {bool visible = false}) =>

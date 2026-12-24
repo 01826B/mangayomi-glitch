@@ -44,8 +44,6 @@ class AnimeStreamController extends _$AnimeStreamController
   // Anime-flavoured aliases (preserve the existing public API)
   // ---------------------------------------------------------------------------
 
-  (int, bool) getEpisodeIndex() => getChapterIndex();
-
   Chapter getPrevEpisode() => getPrevChapter();
   Chapter getNextEpisode() => getNextChapter();
 

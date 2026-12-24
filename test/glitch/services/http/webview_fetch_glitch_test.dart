@@ -21,12 +21,10 @@ void main() {
     webviewFetchSupportedGlitch = () => true;
     webviewEvaluateGlitch = (url, arguments) async {
       asked.add(arguments);
-      return WebviewAnswerGlitch(
-        200,
-        finalUrl,
-        const {'content-type': 'image/png', 'server': 'cloudflare'},
-        Uint8List.fromList([0, 255, 1]),
-      );
+      return WebviewAnswerGlitch(200, finalUrl, const {
+        'content-type': 'image/png',
+        'server': 'cloudflare',
+      }, Uint8List.fromList([0, 255, 1]));
     };
   });
   tearDown(() {
@@ -88,14 +86,8 @@ void main() {
     }
     expect(asked, isEmpty);
     finalUrl = 'https://other.example.org/';
-    expect(
-      await webviewFetchGlitch(Uri.parse('https://example.org/')),
-      isNull,
-    );
+    expect(await webviewFetchGlitch(Uri.parse('https://example.org/')), isNull);
     webviewEvaluateGlitch = (_, _) => throw StateError('closed');
-    expect(
-      await webviewFetchGlitch(Uri.parse('https://example.org/')),
-      isNull,
-    );
+    expect(await webviewFetchGlitch(Uri.parse('https://example.org/')), isNull);
   });
 }

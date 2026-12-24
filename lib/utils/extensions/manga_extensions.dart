@@ -413,6 +413,4 @@ extension MangaExtensions on Manga {
   List<ChapterNumberRange> missingChapterRanges() =>
       missingNumberRanges(recognizedChapterNumbers(name ?? '', chapters));
 
-  /// How many chapter numbers [missingChapterRanges] covers.
-  int missingChapterCount() => missingChapterRanges().numberCount;
 }

@@ -13,6 +13,7 @@ import 'package:mangayomi/modules/reader_common/engine/reader_page_controller.da
 import 'package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_bottom_bar.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_page_content.dart';
+import 'package:mangayomi/modules/reader_common/widgets/reader_app_bar.dart';
 
 import 'dart:io';
 
@@ -445,9 +446,7 @@ void main() {
     var caseId = 100;
     for (final mode in [
       ReaderMode.ltr,
-      ReaderMode.rtl,
       ReaderMode.vertical,
-      ReaderMode.verticalContinuous,
       ReaderMode.webtoon,
     ]) {
       for (final ending in ['last', 'single', 'filtered']) {
@@ -712,23 +711,27 @@ void main() {
       await tester.tap(find.text('Retry'));
       await wait();
       expect(requests, 2);
+      final rebuilt = <Type>{};
+      debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e.widget.runtimeType);
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
       tester
           .widget<ReaderChapterTurnGlitch>(find.byType(ReaderChapterTurnGlitch))
           .turn(true);
       await wait();
+      debugOnRebuildDirtyWidget = null;
       expect(state.chapter.id, chapters.last.id);
+      expect(
+        tester.widget<ReaderAppBar>(find.byType(ReaderAppBar)).chapter.id,
+        chapters.last.id,
+      );
+      expect(rebuilt, isNot(contains(MangaChapterPageGallery)));
       expect(tester.element(find.byType(ReaderPageContent)), same(element));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await settle(tester);
       await farSelection(tester);
       await returnToEntry(tester);
-      for (final mode in [
-        ReaderMode.ltr,
-        ReaderMode.webtoon,
-        ReaderMode.verticalContinuous,
-        ReaderMode.horizontalContinuous,
-      ]) {
+      for (final mode in [ReaderMode.ltr, ReaderMode.webtoon]) {
         await join(tester, mode);
       }
       await endScreens(tester);

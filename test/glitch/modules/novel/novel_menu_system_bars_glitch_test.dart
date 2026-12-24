@@ -9,6 +9,7 @@ import 'package:mangayomi/glitch/modules/reader_common/widgets/reader_app_bar_gl
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/l10n/l10n_delegates.dart';
 import 'package:mangayomi/modules/novel/novel_reader_view.dart';
+import 'package:mangayomi/modules/reader_common/widgets/reader_app_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -50,9 +51,15 @@ void main() {
     );
 
     calls.clear();
+    final rebuilt = <Type>{};
+    debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e.widget.runtimeType);
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
     await tester.tapAt(tester.getCenter(find.byType(NovelTapZonesGlitch)));
     await tester.pump();
+    debugOnRebuildDirtyWidget = null;
     expect(calls, ['SystemChrome.setEnabledSystemUIOverlays']);
+    expect(rebuilt, contains(ReaderAppBar));
+    expect(rebuilt, isNot(contains(NovelWebView)));
     tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
     await tester.pump(const Duration(seconds: 1));
     expect(tester.getTopLeft(bar.first).dy, 24);

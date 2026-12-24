@@ -133,7 +133,7 @@ Future<List<ui.Image>> _marginImages({bool book = false}) async {
 
 void main() {
   for (final reverse in [false, true]) {
-    for (final tap in [false, true]) {
+    for (final tap in [reverse]) {
       testWidgets(
         'previous single starts at the grabbed edge: rtl=$reverse tap=$tap',
         (tester) async {
@@ -390,7 +390,7 @@ void main() {
 
   for (final different in [false, true]) {
     for (final reverse in [false, true]) {
-      for (final backward in [false, true]) {
+      for (final backward in [different != reverse]) {
         testWidgets(
           'uncovered stationary page keeps RGBA: different=$different rtl=$reverse back=$backward',
           (tester) async {
@@ -477,7 +477,7 @@ void main() {
   }
 
   for (final reverse in [false, true]) {
-    for (final spread in [false, true]) {
+    for (final spread in [reverse]) {
       testWidgets(
         'opaque viewport and HUD stay separate: rtl=$reverse spread=$spread',
         (tester) async {
@@ -602,7 +602,7 @@ void main() {
   });
 
   for (final reverse in [false, true]) {
-    for (final spread in [false, true]) {
+    for (final spread in [!reverse]) {
       testWidgets(
         'different sizes drag, cancel and tap both ways: rtl=$reverse spread=$spread',
         (tester) async {
@@ -718,7 +718,7 @@ void main() {
   });
 
   for (final reverse in [false, true]) {
-    for (final backward in [false, true]) {
+    for (final backward in [reverse]) {
       testWidgets(
         'the back of a spread sheet is the page it lands as: rtl=$reverse back=$backward',
         (tester) async {

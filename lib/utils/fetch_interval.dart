@@ -13,9 +13,6 @@ class FetchInterval {
   /// Maximum interval in days.
   static const int maxInterval = 28;
 
-  /// Grace period in days for the fetch window.
-  static const int _gracePeriod = 1;
-
   /// Calculates the fetch interval in days from a list of chapters.
   ///
   /// - Takes the last N **distinct** dates (N = 3 if ≤8 chapters, else 10)
@@ -114,15 +111,6 @@ class FetchInterval {
         ? timeSinceLatest ~/ effectiveInterval
         : 0;
     return latestDay.add(Duration(days: (cycle + 1) * interval));
-  }
-
-  /// Returns the fetch window as (lowerBound, upperBound) in epoch millis.
-  /// Today ± [_gracePeriod] day(s).
-  static (int, int) getWindow(DateTime dateTime) {
-    final today = DateTime(dateTime.year, dateTime.month, dateTime.day);
-    final lower = today.subtract(Duration(days: _gracePeriod));
-    final upper = today.add(Duration(days: _gracePeriod));
-    return (lower.millisecondsSinceEpoch, upper.millisecondsSinceEpoch - 1);
   }
 
   // ── Private helpers ──

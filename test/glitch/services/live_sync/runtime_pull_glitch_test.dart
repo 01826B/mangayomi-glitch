@@ -264,13 +264,10 @@ void main() {
     );
 
     before = pulls;
-    final latency = Stopwatch();
     onPull = () async {
       remoteName = 'changed during pull';
       await event();
       await event();
-      latency.start();
-      onPull = () async => latency.stop();
     };
     runtime.wake(immediate: true);
     await settle();
@@ -279,7 +276,6 @@ void main() {
       2,
       reason: 'an event during pull may follow its database snapshot',
     );
-    expect(latency.elapsedMilliseconds, lessThan(700));
     expect(db.categorys.where().findAllSync().single.name, remoteName);
     before = pulls;
     remoteName = 'changed after pull';

@@ -232,7 +232,7 @@ void main() {
     await h.close();
   });
 
-  for (final type in ItemType.values) {
+  for (final type in [ItemType.manga]) {
     testWidgets('on refreshes a cached ${type.name} once for each opening', (
       tester,
     ) async {

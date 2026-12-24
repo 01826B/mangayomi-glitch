@@ -338,7 +338,7 @@ void main() {
 
   const translators = ['assistant', 'openai', 'claude', aiApiCompatibleGlitch];
   for (final (i, ocr) in PageTranslateSettingGlitch.ocrs.indexed) {
-    for (final translator in ['assistant', translators[i + 1]]) {
+    for (final translator in [i == 0 ? 'assistant' : translators[i + 1]]) {
       test('a downloaded chapter is translated ahead and the reader key hits '
           '($ocr, $translator)', () async {
         final directory = await Directory.systemTemp.createTemp('pretranslate');

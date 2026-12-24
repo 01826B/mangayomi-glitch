@@ -150,8 +150,6 @@ class Synching extends _$Synching {
     ref.invalidateSelf();
   }
 
-  List<ChangedPart> getAllChangedParts() => changedPartRepository.getAll();
-
   List<ChangedPart> getChangedParts(List<ActionType> actionTypes) =>
       changedPartRepository.getByActions(actionTypes);
 

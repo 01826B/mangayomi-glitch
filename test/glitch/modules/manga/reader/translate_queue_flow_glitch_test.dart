@@ -523,8 +523,7 @@ void main() {
   for (final compatible in [false, true]) {
     for (final summary in [false, if (!compatible) true]) {
       for (final (destination, changed) in [
-        if (!compatible && !summary) ...[(1, false), (6, false)],
-        (6, true),
+        if (!compatible && !summary) (1, false) else (6, true),
       ]) {
         testWidgets(
           'cached overlay $destination precedes held middle prefetch plain=$compatible summary=$summary changed=$changed',

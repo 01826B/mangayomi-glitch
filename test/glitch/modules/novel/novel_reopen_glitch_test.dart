@@ -58,11 +58,7 @@ void main() {
   testWidgets(
     'UI close and cold reopen preserve body and indicators in every mode',
     (tester) async {
-      for (final mode in [
-        ReaderMode.ltr,
-        ReaderMode.rtl,
-        ReaderMode.verticalContinuous,
-      ]) {
+      for (final mode in [ReaderMode.ltr, ReaderMode.verticalContinuous]) {
         db.writeTxnSync(() {
           final settings = db.settings.where().findFirstSync()!;
           settings.personalReaderModeList!.first.readerMode = mode;

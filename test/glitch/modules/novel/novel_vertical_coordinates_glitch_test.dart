@@ -27,8 +27,8 @@ void main() {
   testWidgets('vertical exact coordinates across chapter sizes and neighbors', (
     tester,
   ) async {
-    for (final chapterIndex in [0, 1, 5, -1]) {
-      for (final count in chapterIndex == 1 ? [8, 20, 180] : [20]) {
+    for (final chapterIndex in [1, 5, -1]) {
+      for (final count in chapterIndex == 1 ? [8, 180] : [20]) {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);

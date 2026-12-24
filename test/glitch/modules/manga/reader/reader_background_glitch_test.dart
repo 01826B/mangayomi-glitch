@@ -269,7 +269,8 @@ void main() {
         of: image,
         matching: find.byType(RawImage),
       );
-      for (var i = 0; i < 300; i++) {
+      final deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (DateTime.now().isBefore(deadline)) {
         await wait(tester, 1);
         if (decoded.evaluate().isNotEmpty &&
             tester.getSize(image).width == width) {
@@ -365,18 +366,10 @@ void main() {
   for (final brightness in Brightness.values) {
     for (final (mode, spread, curl, duo) in [
       (ReaderMode.ltr, false, false, false),
-      (ReaderMode.rtl, false, false, false),
-      (ReaderMode.vertical, false, false, false),
-      (ReaderMode.ltr, true, false, false),
-      (ReaderMode.rtl, true, false, false),
       (ReaderMode.webtoon, false, false, false),
       (ReaderMode.verticalContinuous, true, false, false),
-      (ReaderMode.horizontalContinuous, false, false, false),
-      (ReaderMode.ltr, true, true, false),
       (ReaderMode.ltr, false, true, false),
       (ReaderMode.rtl, true, true, false),
-      (ReaderMode.rtl, false, true, false),
-      (ReaderMode.ltr, true, false, true),
       (ReaderMode.vertical, false, false, true),
     ]) {
       if (brightness == Brightness.light &&

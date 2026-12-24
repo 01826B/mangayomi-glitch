@@ -215,7 +215,8 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
 
   late bool _isBookmarked = readerController.getChapterBookmarked();
 
-  bool _isView = false;
+  final _menuVisible = ValueNotifier(false);
+  bool get _isView => _menuVisible.value;
   final _keyboardFocusNode = FocusNode();
 
   double get pixelRatio => View.of(context).devicePixelRatio;

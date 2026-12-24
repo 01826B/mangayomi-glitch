@@ -75,7 +75,6 @@ class _MobileControllerWidgetState
   // main control rather than the top-bar back button.
   final FocusNode _playPauseFocus = FocusNode(debugLabel: 'playerPlayPause');
   Duration controlsTransitionDuration = ShioriMotion.enter;
-  Color backdropColor = ShioriScrim.shadow;
   Timer? _timer;
   // Read, not watched: a late final is read once, and a double tap can be
   // the first to read it, outside build, where watch is not allowed.

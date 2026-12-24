@@ -408,6 +408,7 @@ class _MangaChapterPageGalleryState
   late bool _isBookmarked = _readerController.getChapterBookmarked();
 
   final _menuVisible = ValueNotifier(false);
+  final _chapterShown = ValueNotifier(0);
   bool get _isView => _menuVisible.value;
   final _keyboardFocusNode = FocusNode();
 
@@ -484,23 +485,22 @@ class _MangaChapterPageGalleryState
     final previousController = _readerController;
     previousController.setPageIndex(_currentPageDisplayIndex.value, true, _chapterUrlModel.pageUrls); // GLITCH
 
-    setState(() {
-      _readerController = ref.read(
-        readerControllerProvider(chapter: newChapter).notifier,
-      );
-      // GLITCH
-      _castControllerGlitch.stopOwner(
-        'manga/${identityHashCode(this)}/${chapter.id}',
-      );
-      chapter = newChapter;
+    _readerController = ref.read(
+      readerControllerProvider(chapter: newChapter).notifier,
+    );
+    // GLITCH
+    _castControllerGlitch.stopOwner(
+      'manga/${identityHashCode(this)}/${chapter.id}',
+    );
+    chapter = newChapter;
 
-      final chapterUrlModel = pages[actualIndex].chapterUrlModel;
-      if (chapterUrlModel != null) {
-        _chapterUrlModel = chapterUrlModel;
-      }
+    final chapterUrlModel = pages[actualIndex].chapterUrlModel;
+    if (chapterUrlModel != null) {
+      _chapterUrlModel = chapterUrlModel;
+    }
 
-      _isBookmarked = _readerController.getChapterBookmarked();
-    });
+    _isBookmarked = _readerController.getChapterBookmarked();
+    _chapterShown.value++;
 
     // dispose() only closes the last controller, so this releases every chapter crossed during continuous scrolling.
     previousController.keepAliveLink?.close();

@@ -665,15 +665,11 @@ class CustomExtendedNetworkImageProvider
         url == other.url &&
         scale == other.scale &&
         cacheRawData == other.cacheRawData &&
-        timeLimit == other.timeLimit &&
         cancelToken == other.cancelToken &&
-        timeRetry == other.timeRetry &&
         cache == other.cache &&
         cacheKey == other.cacheKey &&
         //headers == other.headers &&
-        retries == other.retries &&
-        imageCacheName == other.imageCacheName &&
-        cacheMaxAge == other.cacheMaxAge;
+        imageCacheName == other.imageCacheName;
   }
 
   @override
@@ -681,15 +677,11 @@ class CustomExtendedNetworkImageProvider
     url,
     scale,
     cacheRawData,
-    timeLimit,
     cancelToken,
-    timeRetry,
     cache,
     cacheKey,
     //headers,
-    retries,
     imageCacheName,
-    cacheMaxAge,
   );
 
   @override

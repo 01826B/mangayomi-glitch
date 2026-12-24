@@ -7,13 +7,27 @@ const _alone = <String>{
   'test/glitch/services/download_engine/assistant_probe_glitch_test.dart',
   'test/modules/more/about/licenses_screen_test.dart',
   'test/services/download_manager/download_retry_test.dart',
+  'test/glitch/services/http/certificate_policy_glitch_test.dart',
+  'test/glitch/services/translate/page_translate_cache_glitch_test.dart',
+  'test/glitch/services/wireguard/exit_route_glitch_test.dart',
+  'test/glitch/services/live_sync/runtime_glitch_test.dart',
+  'test/glitch/services/live_sync/e2ee_secrets_glitch_test.dart',
+  'test/glitch/services/live_sync/live_sync_secure_storage_glitch_test.dart',
+  'test/glitch/services/live_sync/settings_runtime_glitch_test.dart',
+  'test/glitch/services/secure_storage_glitch_test.dart',
+  'test/glitch/services/translate/device_ocr_glitch_test.dart',
+  'test/glitch/services/translate/download_translate_queue_glitch_test.dart',
 };
 
-void main(List<String> args) {
-  final size = int.parse(args.firstOrNull ?? '400000');
+const _bundles = {'plain': 3, 'widget': 2, 'bound': 4, 'mixed': 2};
+
+void main() {
   final out = Directory('build/test_bundles_glitch');
   if (out.existsSync()) out.deleteSync(recursive: true);
   out.createSync(recursive: true);
+  File('${out.path}/flutter_test_config.dart').writeAsStringSync(
+    "export '../../test/glitch/services/http/flutter_test_config.dart';\n",
+  );
   final files =
       Directory('test')
           .listSync(recursive: true)
@@ -23,7 +37,7 @@ void main(List<String> args) {
           .toList()
         ..sort();
   final alone = <String>[];
-  final kinds = <String, List<(String, int)>>{'plain': [], 'widget': []};
+  final kinds = {for (final kind in _bundles.keys) kind: <String>[]};
   for (final path in files) {
     final text = File(path).readAsStringSync();
     if (_alone.contains(path) ||
@@ -34,31 +48,28 @@ void main(List<String> args) {
       alone.add(path);
       continue;
     }
-    final widget =
-        text.contains('testWidgets(') ||
-        text.contains('TestWidgetsFlutterBinding');
-    if (widget &&
-        text.contains(RegExp(r'^\s*test\(|runAsync', multiLine: true))) {
+    final widgets = text.contains('testWidgets(');
+    final plain = text.contains(RegExp(r'^\s*test\(', multiLine: true));
+    if (text.contains('runAsync')) {
       alone.add(path);
       continue;
     }
-    kinds[widget ? 'widget' : 'plain']!.add((path, text.length));
+    kinds[widgets
+            ? (plain ? 'mixed' : 'widget')
+            : text.contains('TestWidgetsFlutterBinding')
+            ? (plain ? 'bound' : 'widget')
+            : 'plain']!
+        .add(path);
   }
   final paths = <String>[];
   for (final MapEntry(key: kind, value: list) in kinds.entries) {
-    list.sort((a, b) => b.$2.compareTo(a.$2));
-    final total = list.fold(0, (sum, f) => sum + f.$2);
-    final bundles = List.generate(
-      (total / size).ceil(),
-      (_) => (<String>[], [0]),
-    );
-    for (final (path, bytes) in list) {
-      final least = bundles.reduce((a, b) => a.$2[0] <= b.$2[0] ? a : b);
-      least.$1.add(path);
-      least.$2[0] += bytes;
+    final bundles = List.generate(_bundles[kind]!, (_) => <String>[]);
+    for (final path in list) {
+      bundles[path.codeUnits.fold(0, (a, b) => a + b) % bundles.length].add(
+        path,
+      );
     }
-    for (final (i, bundle) in bundles.indexed) {
-      final members = bundle.$1..sort();
+    for (final (i, members) in bundles.indexed) {
       final file = File('${out.path}/${kind}_$i.dart');
       file.writeAsStringSync(
         [

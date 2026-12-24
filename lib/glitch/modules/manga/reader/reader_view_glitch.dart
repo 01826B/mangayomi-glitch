@@ -28,6 +28,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
     _currentPageViewIndex.dispose();
     _showModeHint.dispose();
     _menuVisible.dispose();
+    _chapterShown.dispose();
     disposeZoomControl();
     disposeAutoScroll();
     _autoScroll.removeListener(onAutoScrollChanged);
@@ -161,7 +162,8 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
       }
     });
 
-    return ReaderKeyboardHandler(
+    final reader =
+        ReaderKeyboardHandler(
           onPreviousPage: () {
             if (isCurrentPageZoomed && currentSpreadController != null) {
               handlePreviousPageZoomed();
@@ -190,8 +192,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
             bindings: ref.read(keyBindingsStateProvider),
           ),
           bindings: ref.watch(keyBindingsStateProvider),
-        )
-        .wrapWithKeyboardListener(
+        ).wrapWithKeyboardListener(
           isReverseHorizontal: isReverseHorizontal,
           focusNode: _keyboardFocusNode,
           child: NotificationListener<ScrollNotification>(
@@ -275,6 +276,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                             _sequence,
                             _currentPageViewIndex,
                             _currentPageDisplayIndex,
+                            _chapterShown,
                           ]),
                           builder: (context, _) {
                             final unit = _spreadGlitch(
@@ -648,17 +650,20 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
               ),
             ), // GLITCH
           ),
-        )
-        .castSurfaceGlitch(
-          'manga/${identityHashCode(this)}/${chapter.id}',
-        ); // GLITCH
+        );
+    return ListenableBuilder(
+      listenable: _chapterShown,
+      child: reader,
+      builder: (context, child) => child!.castSurfaceGlitch(
+        'manga/${identityHashCode(this)}/${chapter.id}',
+      ),
+    );
   }
 
-  Widget _menuGlitch(Widget Function(bool menu) build) =>
-      ValueListenableBuilder(
-        valueListenable: _menuVisible,
-        builder: (context, menu, _) => build(menu),
-      );
+  Widget _menuGlitch(Widget Function(bool menu) build) => ListenableBuilder(
+    listenable: Listenable.merge([_menuVisible, _chapterShown]),
+    builder: (context, _) => build(_isView),
+  );
 
   ReaderRemoteProgress _remoteProgressGlitchOf() => ReaderRemoteProgress(
     ref: ref,

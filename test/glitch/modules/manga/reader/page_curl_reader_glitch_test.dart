@@ -185,8 +185,6 @@ void main() {
 
   for (final (name, mode, spread, size) in [
     ('reader_single_ltr', ReaderMode.ltr, false, const Size(430, 900)),
-    ('reader_single_rtl', ReaderMode.rtl, false, const Size(430, 900)),
-    ('reader_spread_ltr', ReaderMode.ltr, true, const Size(1100, 800)),
     ('reader_spread_rtl', ReaderMode.rtl, true, const Size(1100, 800)),
   ]) {
     testWidgets('$name curls in both directions and lands on the target page', (

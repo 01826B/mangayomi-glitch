@@ -77,9 +77,9 @@ class ConcurrentDownloadsState extends _$ConcurrentDownloadsState {
     return settingsRepository.current.concurrentDownloads ?? 1;
   }
 
-  void set(int value) {
+  void set(int value, {bool end = true}) {
     state = value;
-    settingsRepository.update((s) => s.concurrentDownloads = value);
+    if (end) settingsRepository.update((s) => s.concurrentDownloads = value);
   }
 }
 
@@ -103,9 +103,9 @@ class DownloadDelaySecondsState extends _$DownloadDelaySecondsState {
     return settingsRepository.current.downloadDelaySeconds ?? 0;
   }
 
-  void set(int value) {
+  void set(int value, {bool end = true}) {
     state = value;
-    settingsRepository.update((s) => s.downloadDelaySeconds = value);
+    if (end) settingsRepository.update((s) => s.downloadDelaySeconds = value);
   }
 }
 

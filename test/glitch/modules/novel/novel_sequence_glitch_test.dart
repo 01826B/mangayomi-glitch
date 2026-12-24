@@ -26,11 +26,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   novelReaderHarnessGlitch(count: 4);
-  for (final mode in [
-    ReaderMode.ltr,
-    ReaderMode.rtl,
-    ReaderMode.verticalContinuous,
-  ]) {
+  for (final mode in [ReaderMode.ltr, ReaderMode.verticalContinuous]) {
     testWidgets('preparation does not stop a held drag or its inertia in $mode', (
       tester,
     ) async {

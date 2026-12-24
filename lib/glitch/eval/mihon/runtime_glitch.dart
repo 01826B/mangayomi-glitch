@@ -92,7 +92,12 @@ Uint8List? _pictureOf(int token) {
   }
 }
 
-dynamic _invoke(int token, String payload, String apk, String? method) {
+(dynamic, dynamic)? _invoke(
+  int token,
+  String payload,
+  String? apk,
+  String? method,
+) {
   final request = payload.toNativeUtf8();
   Pointer<Utf8> data = nullptr;
   try {
@@ -102,6 +107,7 @@ dynamic _invoke(int token, String payload, String apk, String? method) {
       try {
         final response = jsonDecode(ptr.toDartString()) as Map;
         if (response['load'] == true && i == 0) {
+          if (apk == null) return null;
           data = apk.toNativeUtf8();
           continue;
         }
@@ -154,14 +160,17 @@ Duration mihonCallLimitGlitch(Object? method) => Duration(
   seconds: method == 'getChapterList' || method == 'getEpisodeList' ? 120 : 40,
 );
 
-Future<(dynamic, dynamic)> _execute(
+Future<(dynamic, dynamic)?> _attempt(
   int token,
   String payload,
-  String apk,
+  String? apk,
   String? method,
-) => Isolate.run(
-  () => _invoke(token, payload, apk, method) as (dynamic, dynamic),
-);
+) => Isolate.run(() => _invoke(token, payload, apk, method));
+
+Future<T> mihonLoadedGlitch<T extends Object>(
+  Future<T?> Function(String? apk) run,
+  String apk,
+) async => await run(null) ?? (await run(apk))!;
 
 final _turns = <Object, Future<void>>{};
 
@@ -258,7 +267,11 @@ class MihonRuntimeGlitch {
         (digest, mihonIdGlitch(source), source.lang, source.name),
         mihonCallLimitGlitch(body['method']),
         () => _tokens.contains(token)
-            ? _execute(token, payload, apk, body['method'] as String?)
+            ? mihonLoadedGlitch(
+                (data) =>
+                    _attempt(token, payload, data, body['method'] as String?),
+                apk,
+              )
             : throw StateError('cancelled'),
       );
       if (cookies is List && cookies.isNotEmpty) {

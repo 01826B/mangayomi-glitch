@@ -178,7 +178,8 @@ void main() {
         ),
       );
       Future<void> until(bool Function() ready) async {
-        for (var i = 0; i < 200 && !ready(); i++) {
+        final deadline = DateTime.now().add(const Duration(seconds: 20));
+        while (!ready() && DateTime.now().isBefore(deadline)) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 10)),
           );

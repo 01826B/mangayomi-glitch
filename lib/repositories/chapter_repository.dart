@@ -164,8 +164,6 @@ class ChapterRepository {
   Future<void> putAllAsync(List<Chapter> chapters) =>
       isar.chapters.liveGlitch.putAll(chapters);
 
-  Future<void> deleteAllAsync(List<int> ids) => isar.chapters.liveGlitch.deleteAll(ids);
-
   // Part of the caller's existing catalog transaction; never opens another one.
   Future<ChapterConsolidation> consolidateDuplicatesAsync(
     List<Chapter> chapters, {

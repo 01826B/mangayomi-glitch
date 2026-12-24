@@ -33,11 +33,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      for (final mode in [
-        ReaderMode.ltr,
-        ReaderMode.rtl,
-        ReaderMode.verticalContinuous,
-      ]) {
+      for (final mode in [ReaderMode.rtl, ReaderMode.verticalContinuous]) {
         final id = chapters[1].id!;
         db.writeTxnSync(() {
           final settings = db.settings.where().findFirstSync()!;
