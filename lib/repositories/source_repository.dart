@@ -18,14 +18,6 @@ class SourceRepository {
 
   Future<Source?> findByIdAsync(int id) => isar.sources.get(id);
 
-  List<Source> getAllOrInstalled({bool installedOnly = false}) {
-    var sourcesFilter = isar.sources.filter().idIsNotNull();
-    if (installedOnly) {
-      sourcesFilter = sourcesFilter.isActiveEqualTo(true).isAddedEqualTo(true);
-    }
-    return sourcesFilter.findAllSync();
-  }
-
   Future<List<Source>> getNonLocalByItemType(ItemType itemType) => isar.sources
       .filter()
       .idIsNotNull()
@@ -130,6 +122,7 @@ class SourceRepository {
       .where()
       .isActiveEqualTo(true)
       .filter()
+      .isAddedEqualTo(true)
       .optional(hideManga, (q) => q.not().itemTypeEqualTo(ItemType.manga))
       .optional(hideAnime, (q) => q.not().itemTypeEqualTo(ItemType.anime))
       .optional(hideNovel, (q) => q.not().itemTypeEqualTo(ItemType.novel))
@@ -215,17 +208,23 @@ class SourceRepository {
   Future<void> markLastUsed(ItemType itemType, int? sourceId) =>
       dbWriteQueue.run(
         () => isar.writeTxn(() async {
-          final sources = await isar.sources
+          final rows = await isar.sources
               .filter()
-              .idIsNotNull()
               .itemTypeEqualTo(itemType)
+              .group((q) => q.lastUsedEqualTo(true).or().idEqualTo(sourceId))
               .findAll();
-          final updated = sources.map((src) {
-            return src
+          final changed = [
+            for (final src in rows)
+              if ((src.lastUsed ?? false) != (src.id == sourceId)) src,
+          ];
+          if (changed.isEmpty) return;
+          final now = DateTime.now().millisecondsSinceEpoch;
+          for (final src in changed) {
+            src
               ..lastUsed = src.id == sourceId
-              ..updatedAt = DateTime.now().millisecondsSinceEpoch;
-          }).toList();
-          await isar.sources.putAll(updated);
+              ..updatedAt = now;
+          }
+          await isar.sources.putAll(changed);
         }),
       );
 

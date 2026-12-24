@@ -100,10 +100,6 @@ List<String> _convertToCBZ(
   (String, String, String, List<String>, ComicInfoData?) datas,
 ) {
   final (chapterDir, mangaDir, chapterName, pageList, comicInfo) = datas;
-  // pageList's individual path strings are decided before download, without
-  // the real, sniffed extension each page actually got saved under (see
-  // downloaded_page_file.dart), so only its *length* (the page count) is
-  // trusted here; each page's real file is re-resolved by index.
   final chapterDirectory = Directory(chapterDir);
   final imagesPaths = <String>[];
   for (var index = 0; index < pageList.length; index++) {

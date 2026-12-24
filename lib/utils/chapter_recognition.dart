@@ -62,8 +62,6 @@ class ChapterRecognition {
 
   static final _remembered = <(String, String), (int, double?)>{};
 
-  /// [rawSeasonAndNumber], kept for the 4096 names asked for last: a chapter
-  /// list is sorted by number again whenever it changes.
   static (int, double?) remembered(String mangaTitle, String chapterName) {
     final key = (mangaTitle, chapterName);
     final value =

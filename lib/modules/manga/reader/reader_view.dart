@@ -407,11 +407,12 @@ class _MangaChapterPageGalleryState
 
   late bool _isBookmarked = _readerController.getChapterBookmarked();
 
-  bool _isView = false;
+  final _menuVisible = ValueNotifier(false);
+  bool get _isView => _menuVisible.value;
   final _keyboardFocusNode = FocusNode();
 
   /// Whether the reading mode's name is shown, as a chapter opens.
-  bool _showModeHint = true;
+  final _showModeHint = ValueNotifier(true);
 
   late final _extendedController = ReaderPageController();
   late final _sequence = _MangaSequence(this);
@@ -425,7 +426,6 @@ class _MangaChapterPageGalleryState
           ..addListener(() => updateZoomStateFor(page)),
   );
 
-  /// A page loaded wider than tall: two-page spreads may group anew once the layout has settled.
   void _onWideSinglePageLoaded(int _) => Future.delayed(
     const Duration(milliseconds: 300),
     () {
@@ -582,7 +582,6 @@ class _MangaChapterPageGalleryState
     }
     // Wait for the next frame so the scroll view rebuilds
     await WidgetsBinding.instance.endOfFrame;
-    // A chapter may have joined before this one during the frame: the page is found again.
     final moved = target == null ? -1 : pages.indexOf(target);
     if (moved >= 0) actualIndex = moved;
 
@@ -605,11 +604,7 @@ class _MangaChapterPageGalleryState
 
   void _isViewFunction() {
     final fullScreenReader = ref.read(fullScreenReaderStateProvider);
-    if (context.mounted) {
-      setState(() {
-        _isView = !_isView;
-      });
-    }
+    if (context.mounted) _menuVisible.value = !_isView;
     if (fullScreenReader) {
       if (_isView) {
         restoreSystemUI();

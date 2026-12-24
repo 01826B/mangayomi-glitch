@@ -53,9 +53,6 @@ extension MedianExtension on List<int> {
     }
   }
 
-  int arithmeticMean() {
-    return isNotEmpty ? (reduce((e1, e2) => e1 + e2) / length).round() : 0;
-  }
 }
 
 extension ImageProviderExtension on ImageProvider {

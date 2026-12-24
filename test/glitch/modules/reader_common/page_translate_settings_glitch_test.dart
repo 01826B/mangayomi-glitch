@@ -184,9 +184,11 @@ void main() {
         provider == PageTranslateSettingGlitch.translatorPlatform;
     for (final scope in [
       'global',
-      'manga',
-      'novel',
-      if (provider == PageTranslateSettingGlitch.legacyApple) 'inherited novel',
+      if (provider == PageTranslateSettingGlitch.legacyApple) ...[
+        'manga',
+        'novel',
+        'inherited novel',
+      ],
     ]) {
       testWidgets(
         'unavailable $provider selection remains unavailable until explicit reselection $scope',

@@ -51,8 +51,9 @@ CurlFoldGlitch curlFoldGlitch(
   bool spread,
   double p,
   double tilt,
-  double pivotY,
-) {
+  double pivotY, [
+  bool faced = false,
+]) {
   final paper = curlSheetRectGlitch(size, spread);
   final spine = paper.left;
   final sheet = paper.width;
@@ -77,7 +78,11 @@ CurlFoldGlitch curlFoldGlitch(
     spine: spine,
     sheet: sheet,
     lift: rise * fall,
-    reverse: spread ? 1 - fall : 0,
+    reverse: !spread
+        ? 0
+        : faced
+        ? 1
+        : 1 - fall,
   );
 }
 
@@ -217,6 +222,7 @@ class PageCurlItemGlitch extends StatefulWidget {
     required this.on,
     this.spread = false,
     this.paper,
+    this.printed,
     required this.child,
   });
 
@@ -227,6 +233,7 @@ class PageCurlItemGlitch extends StatefulWidget {
 
   /// A page of text paints no colour of its own: this fills it and the back of its sheet, which is otherwise paper white.
   final Color? paper;
+  final bool Function(bool left)? printed;
   final Widget child;
 
   @override
@@ -401,7 +408,14 @@ class _PageCurlPainterGlitch extends SnapshotPainter {
     final (tilt, pivot) = curl.tilt(size, spread, p);
     curl.composited = pair.$1;
     final paperRect = curlSheetRectGlitch(size, spread);
-    final fold = curlFoldGlitch(size, spread, p, tilt, pivot);
+    final fold = curlFoldGlitch(
+      size,
+      spread,
+      p,
+      tilt,
+      pivot,
+      curl._items[frame.under]?.widget.printed?.call(!mirror) ?? false,
+    );
     final background = state.widget.paper ?? state.context.shiori.color.ink0;
     final paper = state.widget.paper ?? ShioriNeutrals.light.ground;
     final shader = (curl.shader ??= program.fragmentShader())

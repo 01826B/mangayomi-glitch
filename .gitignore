@@ -60,3 +60,4 @@ libisar.dll
 
 # GLITCH
 packages/*/build/
+subsampling_scale_image_view.framework/

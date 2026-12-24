@@ -13,10 +13,6 @@ class SettingsRepository {
   Isar? _cachedFor;
   StreamSubscription<void>? _changes;
 
-  // One row holds every setting and reading it decodes all of it, so the row
-  // is kept until something writes it. Writes through this class drop it at
-  // once; writes from another isolate drop it when Isar reports them, which is
-  // one event-loop turn later.
   Settings? _read() {
     if (!identical(_cachedFor, isar)) {
       forget();
@@ -30,7 +26,6 @@ class SettingsRepository {
 
   void invalidate() => _cached = null;
 
-  // Before an isolate closes its database: the watch keeps a port open.
   void forget() {
     _changes?.cancel();
     _changes = null;
@@ -116,8 +111,6 @@ class SettingsRepository {
     _cached = null;
   }
 
-  // For sync code applying another device's row: not journalled, and into the
-  // database the caller was handed.
   void putSyncIn(Isar db, Settings s) {
     db.settings.putSync(s);
     _cached = null;

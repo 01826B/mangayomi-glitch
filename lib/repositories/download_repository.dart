@@ -17,7 +17,7 @@ class DownloadRepository {
       isar.downloads.filter().idIsNotNull().findAllSync();
 
   Download? getByChapterId(int? chapterId) =>
-      isar.downloads.filter().idEqualTo(chapterId).findFirstSync();
+      chapterId == null ? null : isar.downloads.getSync(chapterId);
 
   Download? getById(int id) => isar.downloads.getSync(id);
 

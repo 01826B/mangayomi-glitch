@@ -61,7 +61,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   late final List<Source> sourceList = () {
     final sources = ref.read(onlyIncludePinnedSourceStateProvider)
         ? sourceRepository.getPinnedByItemType(widget.itemType)
-        : sourceRepository.getAddedByItemType(widget.itemType);
+        : _installedSources;
     if (_showNSFW) return sources;
     return sources.where((e) => !(e.isNsfw ?? false)).toList();
   }();

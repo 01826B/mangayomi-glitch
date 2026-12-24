@@ -519,7 +519,6 @@ class FfiImageDecoder {
     }
   }
 
-  /// Lets go of the decoded sources the isolates keep for the pages last shown. They are decoded again when asked for.
   void release() {
     _sendPort?.send('release');
     releaseExtraIsolatesGlitch();

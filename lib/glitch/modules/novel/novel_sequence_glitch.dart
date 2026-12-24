@@ -93,7 +93,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
   bool get skipBoundary => NovelDefaultsGlitch.current.skipChapterPage;
   @override
   bool get reverse => reader._readerMode == ReaderMode.rtl;
-  // The scrolling view of a novel always runs down the page.
   @override
   Axis get axis =>
       reader._readerMode.isHorizontalPaged ? Axis.horizontal : Axis.vertical;
@@ -115,7 +114,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
   @override
   void released(_NovelSequenceEntryGlitch entry) =>
       preparedCache?.discardChapter(entry.chapter.id!);
-  // Scroll chunks are not pages: a layout made for the other view counts as not prepared.
   @override
   int? count(_NovelSequenceEntryGlitch entry) {
     final parts = entry.parts;
@@ -293,7 +291,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
     return result;
   }
 
-  // The paragraph at the top of the screen, as (its marker, its text offset, whether it was found on screen).
   @override
   ReaderAnchor pin(ReaderAnchor anchor) {
     final item = anchor.item;
@@ -311,7 +308,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
     var textOffset =
         int.tryParse(first.attributes['data-tts-offset'] ?? '') ?? 0;
     var pixel = anchor.pixel;
-    // A page starts with its paragraph. shortcut: composite scroll blocks fall back to a chunk pixel anchor; add DOM render keys if finer reflow is needed.
     var exact = !continuous;
     final root = keys[item]?.currentContext?.findRenderObject();
     if (continuous && root is RenderBox && root.hasSize) {
@@ -331,7 +327,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
         if (element != null && text.isNotEmpty) {
           marker = 'data-tts-index="${element.attributes['data-tts-index']}"';
           pixel = top - y(shown);
-          // The text at the top edge, so that a paragraph cut by a page break opens on the page that holds this line.
           textOffset =
               (int.tryParse(element.attributes['data-tts-offset'] ?? '') ?? 0) +
               (pixel > 0
@@ -369,7 +364,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
     return !continuous && spread ? found ~/ 2 : found;
   }
 
-  // The chunk is in place; once it is drawn, the paragraph itself goes back to the top.
   @override
   void align(ReaderAnchor anchor, ReaderItem item) {
     final inner = anchor.inner as (String, int, bool)?;
@@ -390,7 +384,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
       final viewport = scroll.position.context.notificationContext
           ?.findRenderObject();
       if (shown != null && viewport is RenderBox && viewport.hasSize) {
-        // A page that starts inside a paragraph opens on that line. shortcut: the offset counts source text, so it can be a line off where the source has runs of spaces.
         final lead = anchor.pixel != 0 || from <= 0
             ? anchor.pixel
             : shown.getOffsetForCaret(TextPosition(offset: from), Rect.zero).dy;
@@ -507,6 +500,10 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
   ];
 
   @override
+  bool printed(_NovelSequenceEntryGlitch entry, int part, bool left) =>
+      part * 2 + 1 < (entry.parts?.length ?? 0);
+
+  @override
   Widget page(BuildContext context, _NovelSequenceEntryGlitch entry, int part) {
     Widget html(int index) =>
         render!(entry.chapter, entry.content?.$2, entry.parts![index], false);
@@ -584,7 +581,6 @@ class _NovelSequenceGlitch extends ReaderSequence<_NovelSequenceEntryGlitch>
         rebuild();
       },
     );
-    // A failed chapter keeps its taps for Retry; a loading one turns like any page.
     return entry.error == null ? page : ReaderInteractiveRegion(child: page);
   }
 }

@@ -65,55 +65,6 @@ class FetchInterval {
     return 7;
   }
 
-  /// Computes the next expected update timestamp (milliseconds since epoch)
-  /// for a manga.
-  ///
-  /// [lastUpdate]    – epoch millis when chapters were last synced
-  /// [interval]      – fetch interval in days (from [calculateInterval])
-  /// [currentNextUpdate] – previously stored next-update epoch millis (0 if none)
-  /// [now]           – current DateTime (injectable for testing)
-  static int calculateNextUpdate({
-    required int lastUpdate,
-    required int interval,
-    int currentNextUpdate = 0,
-    DateTime? now,
-  }) {
-    final dateTime = now ?? DateTime.now();
-
-    // If existing nextUpdate is within the grace window, keep it.
-    if (currentNextUpdate > 0) {
-      final window = getWindow(dateTime);
-      if (currentNextUpdate >= window.$1 &&
-          currentNextUpdate <= window.$2 + 1) {
-        return currentNextUpdate;
-      }
-    }
-
-    final latestDate = lastUpdate > 0
-        ? DateTime.fromMillisecondsSinceEpoch(lastUpdate)
-        : dateTime;
-    final latestDay = DateTime(
-      latestDate.year,
-      latestDate.month,
-      latestDate.day,
-    );
-
-    final nowDay = DateTime(dateTime.year, dateTime.month, dateTime.day);
-    final timeSinceLatest = nowDay.difference(latestDay).inDays;
-
-    final effectiveInterval = interval < 0
-        ? interval.abs()
-        : _increaseInterval(interval, timeSinceLatest, increaseWhenOver: 10);
-
-    final cycle = effectiveInterval > 0
-        ? timeSinceLatest ~/ effectiveInterval
-        : 0;
-
-    return latestDay
-        .add(Duration(days: (cycle + 1) * interval.abs()))
-        .millisecondsSinceEpoch;
-  }
-
   /// Computes the expected next update [DateTime] for a manga, suitable
   /// for the calendar screen.
   ///

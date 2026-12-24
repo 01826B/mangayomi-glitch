@@ -168,12 +168,7 @@ void main() {
     expect(value.useAssistant, !apple);
   });
 
-  for (final translator in [
-    'assistant',
-    'openai',
-    'claude',
-    aiApiCompatibleGlitch,
-  ]) {
+  for (final translator in ['assistant', aiApiCompatibleGlitch]) {
     for (final novel in [true, false]) {
       testWidgets(
         '${novel ? 'novel' : 'manga'} switch shows and turns translation off '

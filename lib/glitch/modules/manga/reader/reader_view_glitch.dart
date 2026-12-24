@@ -26,6 +26,8 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
     _failedPages.dispose();
     _hasCurrentPageImageError.dispose();
     _currentPageViewIndex.dispose();
+    _showModeHint.dispose();
+    _menuVisible.dispose();
     disposeZoomControl();
     disposeAutoScroll();
     _autoScroll.removeListener(onAutoScrollChanged);
@@ -86,7 +88,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       Future.delayed(const Duration(milliseconds: 1800), () {
-        if (mounted) setState(() => _showModeHint = false);
+        if (mounted) _showModeHint.value = false;
       });
       downloadAheadGlitch(context, chapter.id);
     });
@@ -136,7 +138,6 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
               pages: pages,
             ).actualToPageViewIndex(currentActual)
           : currentActual;
-      // The engine puts the page on show back; only its index is counted anew.
       _currentIndex = targetIndex;
       _currentPageViewIndex.value = targetIndex;
     }
@@ -329,7 +330,7 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                           );
                         },
                       ),
-                      if (isDesktop && !_isView) ...[
+                      if (isDesktop)
                         for (final top in [true, false])
                           Positioned(
                             left: 0,
@@ -337,275 +338,309 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                             top: top ? 0 : null,
                             bottom: top ? null : 0,
                             height: 40,
-                            child: MouseRegion(
-                              hitTestBehavior: HitTestBehavior.translucent,
-                              onEnter: (_) {
-                                if (!_isView) _isViewFunction();
-                              },
+                            child: _menuGlitch(
+                              (menu) => menu
+                                  ? const SizedBox.shrink()
+                                  : MouseRegion(
+                                      hitTestBehavior:
+                                          HitTestBehavior.translucent,
+                                      onEnter: (_) {
+                                        if (!_isView) _isViewFunction();
+                                      },
+                                    ),
                             ),
                           ),
-                      ],
-                      ReaderAppBar(
-                        // GLITCH
-                        castAction: CastMangaButtonGlitch(
-                          owner:
-                              'manga/${identityHashCode(this)}/${chapter.id}',
+                      _menuGlitch(
+                        (menu) => ReaderAppBar(
+                          // GLITCH
+                          castAction: CastMangaButtonGlitch(
+                            owner:
+                                'manga/${identityHashCode(this)}/${chapter.id}',
+                            chapter: chapter,
+                            previousChapter:
+                                _readerController.hasPreviousChapter
+                                ? () => _castChapterGlitch(false)
+                                : null,
+                            nextChapter: _readerController.hasNextChapter
+                                ? () => _castChapterGlitch(true)
+                                : null,
+                            pages: () => pages,
+                            currentPage: () => pages.isEmpty
+                                ? 0
+                                : pages[pageViewToActualIndex(
+                                            _currentIndex ?? 0,
+                                          ).clamp(0, pages.length - 1)]
+                                          .index ??
+                                      0,
+                            rightToLeft:
+                                ref.read(_currentReaderMode)?.isRTL ?? false,
+                            webtoon:
+                                ref
+                                    .read(_currentReaderMode)
+                                    ?.isVerticalContinuous ??
+                                false,
+                            onPage: (index) {
+                              if (!mounted) return;
+                              _autoScroll.value = false;
+                              _autoScrollPage.value = false;
+                              final actual = actualIndexOfChapterPage(index);
+                              if (actual < 0) return;
+                              _saveCurrentPage(actual);
+                              navigationService.jumpToPage(
+                                index: actualToPageViewIndex(actual),
+                                readerMode: ref.read(_currentReaderMode)!,
+                              );
+                            },
+                          ),
                           chapter: chapter,
-                          previousChapter: _readerController.hasPreviousChapter
-                              ? () => _castChapterGlitch(false)
+                          mangaName: _readerController.getMangaName(),
+                          chapterTitle: chapterDisplayName(
+                            chapter,
+                            _readerController.getManga(),
+                            context.l10n,
+                            byNumber: ref.watch(
+                              chapterNumberDisplayProvider.select(
+                                (ids) => ids.contains(
+                                  _readerController.getManga().id,
+                                ),
+                              ),
+                            ),
+                          ),
+                          isVisible: menu,
+                          isBookmarked: _isBookmarked,
+                          backgroundColor: _backgroundColor,
+                          showChapterList: false,
+                          onBackPressed: () => Navigator.pop(context),
+                          onBookmarkPressed: () {
+                            _readerController.setChapterBookmarked();
+                            setState(() {
+                              _isBookmarked = !_isBookmarked;
+                            });
+                          },
+                          onWebViewPressed:
+                              (chapter.manga.value!.isLocalArchive ?? false) ==
+                                  false
+                              ? () {
+                                  final data = buildWebViewData(chapter);
+                                  if (data != null) {
+                                    context.push("/mangawebview", extra: data);
+                                  }
+                                }
                               : null,
-                          nextChapter: _readerController.hasNextChapter
-                              ? () => _castChapterGlitch(true)
+                          onRefreshPressed:
+                              (chapter.manga.value!.isLocalArchive ?? false) ==
+                                  false
+                              ? () async {
+                                  await ChapterCache().remove(chapter);
+                                  ref.invalidate(
+                                    getChapterPagesProvider(chapter: chapter),
+                                  );
+                                  if (chapter.id != null) {
+                                    ref.invalidate(
+                                      mangaReaderProvider(chapter.id!),
+                                    );
+                                  }
+                                  if (context.mounted) {
+                                    pushReplacementMangaReaderView(
+                                      chapter: chapter,
+                                      context: context,
+                                    );
+                                  }
+                                }
                               : null,
-                          pages: () => pages,
-                          currentPage: () => pages.isEmpty
-                              ? 0
-                              : pages[pageViewToActualIndex(_currentIndex ?? 0)
-                                            .clamp(0, pages.length - 1)]
-                                        .index ??
-                                    0,
-                          rightToLeft:
-                              ref.read(_currentReaderMode)?.isRTL ?? false,
-                          webtoon:
-                              ref
-                                  .read(_currentReaderMode)
-                                  ?.isVerticalContinuous ??
-                              false,
-                          onPage: (index) {
-                            if (!mounted) return;
-                            _autoScroll.value = false;
-                            _autoScrollPage.value = false;
-                            final actual = actualIndexOfChapterPage(index);
-                            if (actual < 0) return;
-                            _saveCurrentPage(actual);
+                        ),
+                      ),
+                      _menuGlitch(
+                        (menu) => ReaderBottomBar(
+                          chapter: chapter,
+                          isVisible: menu,
+                          hasPreviousChapter:
+                              _readerController.hasPreviousChapter,
+                          hasNextChapter: _readerController.hasNextChapter,
+                          onPreviousChapter: () => _goToChapter(false),
+                          onNextChapter: () => _goToChapter(true),
+                          onSliderChanged: (value, ref) {
+                            _sliderPreviewIndex.value = value;
+                            _currentPageDisplayIndex.value = value;
+                          },
+                          onSliderChangeEnd: (value) {
+                            _sliderPreviewIndex.value = null;
+                            int jumpIndex = actualIndexOfChapterPage(value);
+                            if (jumpIndex == -1) return;
+                            if (isDoublePageActive) {
+                              jumpIndex = actualToPageViewIndex(jumpIndex);
+                            }
+                            _currentIndex = jumpIndex;
+                            _currentPageViewIndex.value = jumpIndex;
                             navigationService.jumpToPage(
-                              index: actualToPageViewIndex(actual),
+                              index: jumpIndex,
                               readerMode: ref.read(_currentReaderMode)!,
                             );
                           },
-                        ),
-                        chapter: chapter,
-                        mangaName: _readerController.getMangaName(),
-                        chapterTitle: chapterDisplayName(
-                          chapter,
-                          _readerController.getManga(),
-                          context.l10n,
-                          byNumber: ref.watch(
-                            chapterNumberDisplayProvider.select(
-                              (ids) =>
-                                  ids.contains(_readerController.getManga().id),
-                            ),
-                          ),
-                        ),
-                        isVisible: _isView,
-                        isBookmarked: _isBookmarked,
-                        backgroundColor: _backgroundColor,
-                        showChapterList: false,
-                        onBackPressed: () => Navigator.pop(context),
-                        onBookmarkPressed: () {
-                          _readerController.setChapterBookmarked();
-                          setState(() {
-                            _isBookmarked = !_isBookmarked;
-                          });
-                        },
-                        onWebViewPressed:
-                            (chapter.manga.value!.isLocalArchive ?? false) ==
-                                false
-                            ? () {
-                                final data = buildWebViewData(chapter);
-                                if (data != null) {
-                                  context.push("/mangawebview", extra: data);
-                                }
-                              }
-                            : null,
-                        onRefreshPressed:
-                            (chapter.manga.value!.isLocalArchive ?? false) ==
-                                false
-                            ? () async {
-                                await ChapterCache().remove(chapter);
-                                ref.invalidate(
-                                  getChapterPagesProvider(chapter: chapter),
-                                );
-                                if (chapter.id != null) {
-                                  ref.invalidate(
-                                    mangaReaderProvider(chapter.id!),
-                                  );
-                                }
-                                if (context.mounted) {
-                                  pushReplacementMangaReaderView(
-                                    chapter: chapter,
-                                    context: context,
-                                  );
-                                }
-                              }
-                            : null,
-                      ),
-                      ReaderBottomBar(
-                        chapter: chapter,
-                        isVisible: _isView,
-                        hasPreviousChapter:
-                            _readerController.hasPreviousChapter,
-                        hasNextChapter: _readerController.hasNextChapter,
-                        onPreviousChapter: () => _goToChapter(false),
-                        onNextChapter: () => _goToChapter(true),
-                        onSliderChanged: (value, ref) {
-                          _sliderPreviewIndex.value = value;
-                          _currentPageDisplayIndex.value = value;
-                        },
-                        onSliderChangeEnd: (value) {
-                          _sliderPreviewIndex.value = null;
-                          int jumpIndex = actualIndexOfChapterPage(value);
-                          if (jumpIndex == -1) return;
-                          if (isDoublePageActive) {
-                            jumpIndex = actualToPageViewIndex(jumpIndex);
-                          }
-                          _currentIndex = jumpIndex;
-                          _currentPageViewIndex.value = jumpIndex;
-                          navigationService.jumpToPage(
-                            index: jumpIndex,
-                            readerMode: ref.read(_currentReaderMode)!,
-                          );
-                        },
-                        onReaderModeChanged: (mode, ref) {
-                          ref.read(_currentReaderMode.notifier).state = mode;
-                          _setReaderMode(mode, ref, fromUser: true);
-                        },
-                        onPageModeToggle: () async {
-                          final readerMode = ref.read(_currentReaderMode);
-                          if (!(readerMode?.isHorizontalContinuous ?? false)) {
-                            final currentEffective = effectivePageMode;
-                            final currentActual = getCurrentPagesActualIndex(
-                              currentEffective,
-                            );
-                            final PageMode newPageMode =
-                                currentEffective == PageMode.onePage
-                                ? PageMode.doublePage
-                                : PageMode.onePage;
-                            ref
-                                .read(doublePageAutoStateProvider.notifier)
-                                .set(false);
-                            _readerController.setPageMode(newPageMode);
+                          onReaderModeChanged: (mode, ref) {
+                            ref.read(_currentReaderMode.notifier).state = mode;
+                            _setReaderMode(mode, ref, fromUser: true);
+                          },
+                          onPageModeToggle: () async {
+                            final readerMode = ref.read(_currentReaderMode);
+                            if (!(readerMode?.isHorizontalContinuous ??
+                                false)) {
+                              final currentEffective = effectivePageMode;
+                              final currentActual = getCurrentPagesActualIndex(
+                                currentEffective,
+                              );
+                              final PageMode newPageMode =
+                                  currentEffective == PageMode.onePage
+                                  ? PageMode.doublePage
+                                  : PageMode.onePage;
+                              ref
+                                  .read(doublePageAutoStateProvider.notifier)
+                                  .set(false);
+                              _readerController.setPageMode(newPageMode);
 
-                            final singleFirst = ref.read(
-                              doublePageSingleFirstPageStateProvider,
-                            );
-                            final int targetIndex =
-                                newPageMode == PageMode.doublePage
-                                ? ReaderPageIndexMath(
-                                    isDoublePageActive: true,
-                                    singleFirst: singleFirst,
-                                    pageCount: pages.length,
-                                    pages: pages,
-                                  ).actualToPageViewIndex(currentActual)
-                                : currentActual;
+                              final singleFirst = ref.read(
+                                doublePageSingleFirstPageStateProvider,
+                              );
+                              final int targetIndex =
+                                  newPageMode == PageMode.doublePage
+                                  ? ReaderPageIndexMath(
+                                      isDoublePageActive: true,
+                                      singleFirst: singleFirst,
+                                      pageCount: pages.length,
+                                      pages: pages,
+                                    ).actualToPageViewIndex(currentActual)
+                                  : currentActual;
 
-                            _currentIndex = targetIndex;
-                            _currentPageViewIndex.value = targetIndex;
-                            if (mounted) {
-                              setState(() {
-                                _pageMode = newPageMode;
-                                _lastEffectivePageMode = newPageMode;
-                              });
+                              _currentIndex = targetIndex;
+                              _currentPageViewIndex.value = targetIndex;
+                              if (mounted) {
+                                setState(() {
+                                  _pageMode = newPageMode;
+                                  _lastEffectivePageMode = newPageMode;
+                                });
+                              }
                             }
-                          }
-                        },
-                        onSettingsPressed: () => ReaderSettingsModal.show(
-                          mangaIdGlitch: chapter.mangaId, // GLITCH
-                          summaryChapterGlitch: pages.isEmpty
-                              ? chapter
-                              : pages[pageViewToActualIndex(_currentIndex ?? 0)
-                                        .clamp(0, pages.length - 1)]
-                                    .chapter,
-                          summaryPageGlitch: pages.isEmpty
-                              ? 0
-                              : pages[pageViewToActualIndex(_currentIndex ?? 0)
-                                            .clamp(0, pages.length - 1)]
-                                        .index ??
-                                    0,
-                          context: context,
-                          vsync: this,
+                          },
+                          onSettingsPressed: () => ReaderSettingsModal.show(
+                            mangaIdGlitch: chapter.mangaId, // GLITCH
+                            summaryChapterGlitch: pages.isEmpty
+                                ? chapter
+                                : pages[pageViewToActualIndex(
+                                        _currentIndex ?? 0,
+                                      ).clamp(0, pages.length - 1)]
+                                      .chapter,
+                            summaryPageGlitch: pages.isEmpty
+                                ? 0
+                                : pages[pageViewToActualIndex(
+                                            _currentIndex ?? 0,
+                                          ).clamp(0, pages.length - 1)]
+                                          .index ??
+                                      0,
+                            context: context,
+                            vsync: this,
+                            currentReaderModeProvider: _currentReaderMode,
+                            autoScroll: _autoScroll,
+                            autoScrollPage: _autoScrollPage,
+                            pageOffset: _pageOffset,
+                            onAutoPageScroll: _autoPagescroll,
+                            seriesName: _readerController.getManga().name ?? '',
+                            onReaderModeChanged: (mode, widgetRef) {
+                              widgetRef
+                                      .read(_currentReaderMode.notifier)
+                                      .state =
+                                  mode;
+                              _setReaderMode(mode, widgetRef, fromUser: true);
+                            },
+                            onAutoScrollSave: (enabled, offset) {
+                              _readerController.setAutoScroll(enabled, offset);
+                            },
+                            onFullScreenToggle: () {
+                              final fullScreen = ref.read(
+                                fullScreenReaderStateProvider,
+                              );
+                              _setFullScreen(value: !fullScreen);
+                            },
+                          ),
                           currentReaderModeProvider: _currentReaderMode,
-                          autoScroll: _autoScroll,
-                          autoScrollPage: _autoScrollPage,
-                          pageOffset: _pageOffset,
-                          onAutoPageScroll: _autoPagescroll,
-                          seriesName: _readerController.getManga().name ?? '',
-                          onReaderModeChanged: (mode, widgetRef) {
-                            widgetRef.read(_currentReaderMode.notifier).state =
-                                mode;
-                            _setReaderMode(mode, widgetRef, fromUser: true);
-                          },
-                          onAutoScrollSave: (enabled, offset) {
-                            _readerController.setAutoScroll(enabled, offset);
-                          },
-                          onFullScreenToggle: () {
-                            final fullScreen = ref.read(
-                              fullScreenReaderStateProvider,
-                            );
-                            _setFullScreen(value: !fullScreen);
-                          },
-                        ),
-                        currentReaderModeProvider: _currentReaderMode,
-                        currentPageListenable: _currentPageDisplayIndex,
-                        currentPageMode: currentEffectivePageMode,
-                        isReverseHorizontal: isReverseHorizontal,
-                        totalPages: _readerController.getCachedPageLength(
-                          _chapterUrlModel.pageUrls,
-                        ),
-                        currentIndexLabel: currentIndexLabel,
-                        backgroundColor: _backgroundColor,
-                        autoScrollEnabled: _autoScrollPage,
-                        onAutoScrollPressed: _showAutoScrollSheet,
-                      ),
-                      ReaderSliderPreviewOverlay(
-                        sliderPreviewIndex: _sliderPreviewIndex,
-                        isUiVisible: _isView,
-                        pages: pages,
-                        totalPages: _readerController.getCachedPageLength(
-                          _chapterUrlModel.pageUrls,
-                        ),
-                        isReverseHorizontal: isReverseHorizontal,
-                        actualIndexOfChapterPage: actualIndexOfChapterPage,
-                        currentIndexLabel: currentIndexLabel,
-                      ),
-                      RepaintBoundary(
-                        child: PageIndicator(
-                          isUiVisible: _isView,
                           currentPageListenable: _currentPageDisplayIndex,
+                          currentPageMode: currentEffectivePageMode,
+                          isReverseHorizontal: isReverseHorizontal,
                           totalPages: _readerController.getCachedPageLength(
                             _chapterUrlModel.pageUrls,
                           ),
-                          formatCurrentIndex: currentIndexLabel,
+                          currentIndexLabel: currentIndexLabel,
+                          backgroundColor: _backgroundColor,
+                          autoScrollEnabled: _autoScrollPage,
+                          onAutoScrollPressed: _showAutoScrollSheet,
                         ),
                       ),
-                      Positioned(
-                        top:
-                            MediaQuery.paddingOf(context).top + ShioriSpace.s16,
-                        left: 0,
-                        right: 0,
-                        child: IgnorePointer(
-                          child: Center(
-                            child: AnimatedOpacity(
-                              opacity: _showModeHint && !_isView ? 1 : 0,
-                              duration: ShioriMotion.of(
-                                context,
-                                ShioriMotion.standard,
-                              ),
-                              child: ShioriOverlayLabel(
-                                getReaderModeName(readerMode, context),
+                      _menuGlitch(
+                        (menu) => ReaderSliderPreviewOverlay(
+                          sliderPreviewIndex: _sliderPreviewIndex,
+                          isUiVisible: menu,
+                          pages: pages,
+                          totalPages: _readerController.getCachedPageLength(
+                            _chapterUrlModel.pageUrls,
+                          ),
+                          isReverseHorizontal: isReverseHorizontal,
+                          actualIndexOfChapterPage: actualIndexOfChapterPage,
+                          currentIndexLabel: currentIndexLabel,
+                        ),
+                      ),
+                      RepaintBoundary(
+                        child: _menuGlitch(
+                          (menu) => PageIndicator(
+                            isUiVisible: menu,
+                            currentPageListenable: _currentPageDisplayIndex,
+                            totalPages: _readerController.getCachedPageLength(
+                              _chapterUrlModel.pageUrls,
+                            ),
+                            formatCurrentIndex: currentIndexLabel,
+                          ),
+                        ),
+                      ),
+                      Builder(
+                        builder: (context) => Positioned(
+                          top:
+                              MediaQuery.paddingOf(context).top +
+                              ShioriSpace.s16,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: ListenableBuilder(
+                                listenable: Listenable.merge([
+                                  _showModeHint,
+                                  _menuVisible,
+                                ]),
+                                builder: (context, child) => AnimatedOpacity(
+                                  opacity: _showModeHint.value && !_isView
+                                      ? 1
+                                      : 0,
+                                  duration: ShioriMotion.of(
+                                    context,
+                                    ShioriMotion.standard,
+                                  ),
+                                  child: child,
+                                ),
+                                child: ShioriOverlayLabel(
+                                  getReaderModeName(readerMode, context),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      ReaderAutoScrollButton(
-                        isContinuousMode: readerMode.isContinuous,
-                        isUiVisible: _isView,
-                        autoScrollPage: _autoScrollPage,
-                        autoScroll: _autoScroll,
-                        onToggle: () {
-                          _autoScroll.value = !_autoScroll.value;
-                        },
+                      _menuGlitch(
+                        (menu) => ReaderAutoScrollButton(
+                          isContinuousMode: readerMode.isContinuous,
+                          isUiVisible: menu,
+                          autoScrollPage: _autoScrollPage,
+                          autoScroll: _autoScroll,
+                          onToggle: () {
+                            _autoScroll.value = !_autoScroll.value;
+                          },
+                        ),
                       ),
                     ],
                   ),
@@ -618,6 +653,12 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
           'manga/${identityHashCode(this)}/${chapter.id}',
         ); // GLITCH
   }
+
+  Widget _menuGlitch(Widget Function(bool menu) build) =>
+      ValueListenableBuilder(
+        valueListenable: _menuVisible,
+        builder: (context, menu, _) => build(menu),
+      );
 
   ReaderRemoteProgress _remoteProgressGlitchOf() => ReaderRemoteProgress(
     ref: ref,

@@ -1,6 +1,5 @@
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 
-/// Native error chains can hold URLs and local paths: only a category, a status or a reason without them crosses.
 enum MihonFailureKindGlitch {
   connection,
   tls,

@@ -239,10 +239,8 @@ class GlitchSniProxy {
 
   static bool get active => port != null;
 
-  // A successful port probe alone does not establish that we own the proxy.
   static int? get managedPort => _isolate == null ? null : _port;
 
-  // A cached extension worker does not own the app's proxy isolate: it carries only the current decision, never an address an extension supplied.
   static const _requestSni = #glitchManagedSni;
   static bool get managedForRequest =>
       Zone.current[_requestSni] as bool? ?? managedPort == glitchSniProxyPort;

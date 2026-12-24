@@ -17,6 +17,9 @@ import 'package:mangayomi/models/page.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/modules/manga/reader/reader_view.dart';
 import 'package:mangayomi/modules/manga/reader/widgets/reader_bottom_bar.dart';
+import 'package:mangayomi/modules/manga/reader/widgets/reader_overlays.dart';
+import 'package:mangayomi/modules/manga/reader/widgets/reader_page_content.dart';
+import 'package:mangayomi/modules/reader_common/widgets/reader_app_bar.dart';
 import 'package:mangayomi/modules/reader_common/reader_chapter_navigation.dart';
 import 'package:mangayomi/repositories/db.dart';
 import 'package:mangayomi/services/get_chapter_pages.dart';
@@ -268,4 +271,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('showing the menu leaves the pages as built', (tester) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MangaChapterPageGallery(
+            chapter: chapters.first,
+            chapterUrlModel: pages(chapters.first),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    bool menu() =>
+        tester.widget<ReaderAppBar>(find.byType(ReaderAppBar)).isVisible;
+    expect(menu(), isFalse);
+
+    final rebuilt = <Type>{};
+    debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e.widget.runtimeType);
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+    tester.widget<ReaderOverlays>(find.byType(ReaderOverlays)).onToggleUI();
+    await tester.pump();
+    debugOnRebuildDirtyWidget = null;
+
+    expect(menu(), isTrue);
+    expect(rebuilt, isNot(contains(ReaderPageContent)));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+  });
 }

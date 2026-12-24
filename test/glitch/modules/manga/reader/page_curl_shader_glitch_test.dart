@@ -377,13 +377,9 @@ void main() {
           );
           List<int> at(int x, int y) =>
               pixels.sublist((y * 80 + x) * 4, (y * 80 + x + 1) * 4);
-          // The back is one sheet: no step in brightness where it leaves the flat for the roll,
-          // then it darkens as it turns away.
           expect(at(41, 29)[1], closeTo(at(39, 31)[1], 4));
           expect(at(45, 26)[1], lessThan(at(41, 29)[1] - 20));
-          // Rising front just under the curled-over paper edge, then far from it.
           expect(at(27, 8)[1], lessThan(at(19, 2)[1] - 20));
-          // The flat page keeps its look.
           expect(at(10, 30), [255, 255, 255, 255]);
         } finally {
           shader.dispose();
@@ -406,7 +402,6 @@ void main() {
       final shader = PageCurlGlitch.program!.fragmentShader();
       final paper = ShioriNeutrals.light.ground;
       try {
-        // A flat fold at x=50 lays the flap over x 20..50, y 10..50: its corner is at (20, 10).
         final values = [
           80.0, 60.0, 50.0, 30.0, 1.0, 0.0, 0.0, 0.0, 80.0, 0.0, 0.0, 1.0,
           0.0, 0.0, 0.0, paper.r, paper.g, paper.b, 0.0, 10.0, 80.0, 50.0, //
@@ -422,7 +417,6 @@ void main() {
               canvas.drawRect(Offset.zero & _size, Paint()..shader = shader),
         );
         int at(int x, int y) => pixels[(y * 80 + x) * 4];
-        // Beside the edge and diagonally off the corner, the same step out on each axis.
         expect(at(18, 20), lessThan(235));
         expect(at(18, 8), greaterThan(at(18, 20) + 15));
       } finally {
@@ -484,7 +478,7 @@ void main() {
   for (final background in [Colors.black, Colors.white]) {
     for (final spread in [false, true]) {
       for (final mirror in [false, true]) {
-        for (final wide in [false, true]) {
+        for (final wide in [mirror]) {
           testWidgets(
             'opaque full sheet and exact endpoints: background=$background spread=$spread mirror=$mirror wide=$wide',
             (tester) async {

@@ -11,33 +11,26 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 
 enum ReaderItemKind { page, boundary, loading, blocked, end }
 
-/// One thing the reader shows: a page of a chapter, or a page standing in for it.
 typedef ReaderItem = ({int chapter, ReaderItemKind kind, int part});
 
-/// A place in the sequence. [inner] is whatever the content needs to find it again after a new layout.
 class ReaderAnchor {
   const ReaderAnchor(this.item, this.pixel, [this.inner, this.extent = 0]);
   final ReaderItem item;
   final double pixel;
   final Object? inner;
 
-  /// How long the item was. An item that keeps its shape in a new layout, as an image does, is entered as deep again;
-  /// 0 where the content finds the place itself.
   final double extent;
 }
 
-/// A chapter the sequence holds: the one being read and its neighbours.
 class ReaderEntry {
   ReaderEntry(this.chapter);
   final Chapter chapter;
   Object? error;
   bool pending = false, confirmed = false;
 
-  /// The reader came near it, or is in it: only then is it loaded.
   bool reached = false;
   bool? blocked;
 
-  /// Laid out upward from the origin: what joins or changes above it never moves the screen.
   bool up = false;
   void dispose() {}
 }
@@ -46,8 +39,6 @@ class _Strip {
   final list = ListController();
 }
 
-/// A chapter's list, and after its layout the way back for the item under the reader if that layout moved it: the
-/// frame is drawn with the reader where it was.
 class _Keep extends SingleChildRenderObjectWidget {
   const _Keep({super.key, required this.shift, super.child});
   final double Function(double made) shift;
@@ -61,7 +52,6 @@ class _RenderKeep extends RenderProxySliver {
   @override
   void performLayout() {
     super.performLayout();
-    // A list that grows away from the origin counts its corrections the other way round.
     final sign = constraints.growthDirection == GrowthDirection.forward
         ? 1
         : -1;
@@ -73,11 +63,8 @@ class _RenderKeep extends RenderProxySliver {
   }
 }
 
-/// The chapter being read joined to its neighbours as one run of items, in a paged or a scrolling viewport.
 ///
-/// The content (text, images) subclasses this and says how a chapter is laid out and drawn.
 abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
-  // The reader.
   BuildContext get context;
   bool get mounted;
   bool get dragging;
@@ -87,37 +74,28 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   List<Chapter> readingList();
   bool get skipBoundary;
 
-  /// The page after the last chapter is left out as well.
   bool get skipEnd => skipBoundary;
   bool get reverse;
   Axis get axis;
   bool get turnAnimated;
 
-  /// The colour pages are drawn on when they paint none of their own.
   Color? get paper => null;
 
-  /// The page on show is zoomed: a drag pans it and does not turn.
   bool get zoomed => false;
 
-  /// Pages next to the one on show are built too, so that they are ready when turned to.
   bool get neighbours => false;
 
-  /// Every move of the scrolling view is reported, and not only the ones that change what is laid out.
   bool get followsScroll => false;
 
-  /// The scrolling view places a chapter by its items, as the paged one does, and not by the pixel.
   bool get byItem => false;
   ScrollPhysics get scrollPhysics => const BouncingScrollPhysics();
   ScrollCacheExtent? get cacheExtent => null;
 
-  /// The viewport along the way the scrolling view scrolls.
   double get extent => axis == Axis.horizontal ? width : height;
 
-  // The content.
   E create(Chapter chapter);
   void prepare(E entry);
 
-  /// Pages of a chapter in the current view; null until it is laid out for it.
   int? count(E entry);
   bool missingBefore(E entry);
   double estimate(E entry, int part);
@@ -125,9 +103,9 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   Object layoutKey(BuildContext context);
   Widget page(BuildContext context, E entry, int part);
   Widget boundary(BuildContext context, E entry, ReaderItemKind kind);
+  bool printed(E entry, int part, bool left) => false;
   List<Widget> companions(List<E> queue) => const [];
 
-  /// What goes around the content and moves with it: margins, a page number. Each page wears its own, the scrolling view wears one.
   Widget sheet(BuildContext context, ReaderItem? item, Widget child) => child;
   ReaderAnchor pin(ReaderAnchor anchor) => anchor;
   int? partFor(ReaderAnchor anchor) => null;
@@ -151,7 +129,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   bool initialized = false, restoring = false, disposed = false;
   bool continuous = true, spread = false, curl = false;
 
-  /// Reading direction: the last chapter change went to a later chapter.
   bool forward = true;
   double width = 0, height = 0;
   Size _inside = Size.zero;
@@ -159,10 +136,8 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   BuildContext? layoutContext;
   Object? revision, _layout;
 
-  /// Where the reader was before a new layout began; kept until every chapter is laid out again.
   ReaderAnchor? layoutAnchor;
 
-  /// A change of layout is still being worked out, chapter by chapter.
   bool get relaying => entries.values.any((e) => e.pending);
   int? destination;
   double _destinationProgress = 0;
@@ -175,8 +150,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   bool laid(E? entry) => entry != null && count(entry) != null;
   bool get ready => laid(entries[active]);
 
-  /// A turn in flight: chapter work waits for it. A scroll is one only under the finger; once it coasts, its chapter
-  /// takes over so that progress is saved while the reader scrolls on.
   bool get turning => continuous
       ? _held
       : pages.hasClients && pages.position.isScrollingNotifier.value;
@@ -212,7 +185,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// A build now would hold, let go of or place something the last one did not.
   bool get _stale {
     if (_flew || !initialized || _orderedFor != active) return true;
     if (destination != null && laid(entries[destination])) return true;
@@ -226,7 +198,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     );
   }
 
-  /// The chapter's list starts over: extents remembered for the old layout would misplace the new one.
   void relaid(E entry) {
     final old = _strips.remove(entry.chapter.id);
     if (old != null) {
@@ -238,7 +209,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     final at = order(chapter.id);
     final before = entries.values.where((e) => order(e.chapter.id) < at);
     final after = entries.values.where((e) => order(e.chapter.id) > at);
-    // A chapter joins on the side where nothing on screen has to move for it.
     return create(chapter)
       ..up =
           before.every((e) => e.up) &&
@@ -255,9 +225,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     rebuild();
   }
 
-  /// Reaches a neighbour once what stands at that end of the chapter being read is on screen: the page between the
-  /// two, or the neighbour's loading page. With no page between them, the chapter after is reached a page early,
-  /// from the last page.
   void _approach([_ScrollGeometry<E>? geometry]) {
     if (!initialized || restoring || entries.values.every((e) => e.reached)) {
       return;
@@ -292,7 +259,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     }
   }
 
-  /// Extents of a chapter's items as its list has them; a list that is new or changed starts from estimates.
   List<double> _extents(E entry) {
     final own = _own(entry.chapter.id!);
     final list = _strips[entry.chapter.id]?.list;
@@ -308,7 +274,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     ];
   }
 
-  /// Scroll pixels of the top of each item of a chapter, and of its end, counted from the origin.
   List<double>? _tops(int id, [_ScrollGeometry<E>? geometry]) {
     final entry = entries[id];
     if (entry == null) return null;
@@ -328,7 +293,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     ];
   }
 
-  /// The side of an item that faces the origin: what joins or leaves on the way there moves it, nothing else does.
   double? _edge(ReaderItem? item) {
     if (item == null) return null;
     if (!continuous) {
@@ -340,7 +304,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     return tops?[entries[item.chapter]!.up ? index + 1 : index];
   }
 
-  /// Where an item of the scrolling view starts in scroll pixels, and how long it is.
   (double, double)? _place(ReaderItem? item) {
     final index = item != null && continuous
         ? _own(item.chapter).indexOf(item)
@@ -349,7 +312,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     return tops == null ? null : (tops[index], tops[index + 1] - tops[index]);
   }
 
-  /// Where a chapter's pages start in scroll pixels, and how long they are.
   (double, double)? span(int id) => _span(id, null);
   (double, double)? _span(int id, _ScrollGeometry<E>? geometry) {
     final tops = geometry?.tops(id) ?? _tops(id);
@@ -377,7 +339,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     return anchor == null || !exact ? anchor : pin(anchor);
   }
 
-  /// The item at the leading edge of the scrolling view.
   ReaderAnchor? _under([_ScrollGeometry<E>? geometry]) {
     if (!scroll.hasClients) return null;
     ReaderAnchor? anchor;
@@ -410,10 +371,8 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     if (followsScroll) _positionChanged(null, geometry);
   }
 
-  /// The item under the reader and where it started when the reader last moved or a layout last looked.
   (ReaderItem, double)? _stood;
 
-  /// How far the offset was already moved for what changed since.
   double _made = 0;
 
   void _stand([_ScrollGeometry<E>? geometry]) {
@@ -422,9 +381,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     _made = 0;
   }
 
-  /// How far the offset still has to move for the item under the reader to stay where it is on screen, after a
-  /// chapter's list was laid out and moved its offset by [made] itself. An image that takes its size once it is
-  /// loaded, a chapter that joins or leaves: whatever changes above the reader moves the offset along.
   double _shift(double made) {
     _made += made;
     if (made != 0) return 0;
@@ -440,7 +396,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     return by.abs() < Tolerance.defaultTolerance.distance ? 0 : by;
   }
 
-  /// The item an old one became: a chapter that was still loading opens on the page next to where the reader came from.
   ReaderItem? _resolve(ReaderItem item, [int? part]) {
     final entry = entries[item.chapter];
     final pages = entry == null ? null : count(entry);
@@ -500,7 +455,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
           align(anchor, item);
         }
       }
-      // The next frame draws the reader where it belongs: the cover can go.
       if (_placed != (initialized && ready)) {
         _placed = !_placed;
         notifyListeners();
@@ -526,7 +480,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     });
   }
 
-  /// Progress the reader opens the current chapter at.
   double get openingProgress;
 
   void reveal(ReaderItem item, {double pixel = 0, bool animate = false}) {
@@ -586,7 +539,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
       }
       return;
     }
-    // The page this progress was reported from: never a later one, in single pages and in spreads alike.
     var part = 0;
     while (part + 1 < count(entry!)! &&
         progressAt(entry, part + 1) <= progress + 1e-9) {
@@ -616,7 +568,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     );
   }
 
-  /// The turn came to rest: the chapter under the reader takes over and what it no longer needs is let go.
   void settled() {
     WidgetsBinding.instance.addPostFrameCallback((_) => positionChanged());
     _schedule();
@@ -672,8 +623,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     if (item == null) return;
     if (shared == null) _approach(geometry);
     if (item.kind != ReaderItemKind.page) {
-      // Reached in one move, what follows the chapter being read stands for its last page, and the first item of all
-      // for the start of its chapter: the one before it can then join.
       final at = items.indexOf(item);
       final held = entries[active];
       final pages = held == null ? null : count(held);
@@ -724,7 +673,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     return ListenableBuilder(
       listenable: this,
       builder: (context, _) {
-        // The other kind of view takes another place in the tree: the spot is read while this one still stands where it was drawn.
         if (continuous == paged) _spot();
         return _sheeted(context, paged, (context) {
           layoutContext = context;
@@ -753,7 +701,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
           this.spread = spread;
           this.curl = curl;
           revision = next;
-          // An animated turn aims at a pixel, so the items stay as they are until it lands; settled() then catches up.
           final flying = paged && !changed && !dragging && turning;
           _flew = flying;
           if (!flying) _hold();
@@ -765,7 +712,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
             }
           }
           if (!flying) _arrange();
-          // Chapters joined, left or changed between the origin and the reader: the page under the reader stays, in the same frame.
           final after = held == null ? null : _edge(_resolve(held));
           if (before != null && after != null && after != before) {
             position.position.correctBy(after - before);
@@ -780,7 +726,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
             fit: StackFit.expand,
             children: [
               if (ready) paged ? _paged() : _scrolling(),
-              // Until the reader stands where it should, the chapter's own loading page covers the move.
               if (!ready || !_placed) _cover(context, paged),
               ...companions(_queue),
             ],
@@ -791,7 +736,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   }
 
   void _spot() {
-    // The spot of an earlier change holds only while that change is still being laid out.
     if (!relaying) layoutAnchor = null;
     layoutAnchor ??= capture(exact: true);
   }
@@ -807,7 +751,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
         : cover;
   }
 
-  /// Tells the sequence how much room the content inside a sheet has.
   Widget _room(Widget child) => LayoutBuilder(
     builder: (context, constraints) {
       if (_inside != constraints.biggest) {
@@ -818,7 +761,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     },
   );
 
-  /// The view, laid out for the room inside a sheet: one sheet around the scrolling view, one around each page.
   Widget _sheeted(BuildContext context, bool paged, WidgetBuilder view) {
     final laid = LayoutBuilder(
       key: _viewKey,
@@ -830,8 +772,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
     return paged ? laid : sheet(context, null, laid);
   }
 
-  /// Holds the chapter being read and the ones next to it, and lets go of the rest once the finger is up. Those the
-  /// reader has reached are queued for loading.
   void _hold() {
     if (_orderedFor != active) {
       if (_orderedFor != null && !continuous && skipBoundary) {
@@ -862,7 +802,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
       relaid(entry);
       released(entry);
     }
-    // The chapter being read first, then the one the reader is heading for, then the one behind.
     _queue = entries.values.where((e) => e.reached).toList()
       ..sort((a, b) {
         int rank(E e) => e.chapter.id == active
@@ -874,7 +813,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
       });
   }
 
-  /// Lists the items of every held chapter and keeps the page under the reader where it is.
   void _arrange() {
     final at = order(active);
     final old = items;
@@ -952,6 +890,9 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
               on: curl,
               spread: spread,
               paper: paper,
+              printed: isPage && spread
+                  ? (left) => printed(entry, item.part, left)
+                  : null,
               child: sheet(context, item, _room(child)),
             ),
     );
@@ -959,7 +900,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
 
   Widget _paged() => NotificationListener<ScrollUpdateNotification>(
     onNotification: (notification) {
-      // The end of the chapter comes on show as the turn to it begins, not at its middle.
       if (notification.depth == 0) _approach();
       return false;
     },
@@ -989,7 +929,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   Widget _strip(E entry) {
     final own = _own(entry.chapter.id!);
     final strip = _strips.putIfAbsent(entry.chapter.id!, _Strip.new);
-    // A list that grows upward counts its items from the origin.
     ReaderItem at(int index) => own[entry.up ? own.length - 1 - index : index];
     return _Keep(
       key: ObjectKey(strip),
@@ -1061,7 +1000,6 @@ abstract class ReaderSequence<E extends ReaderEntry> extends ChangeNotifier {
   }
 }
 
-/// Extents and tops of the held chapters, worked out once for one update of the scrolling view.
 class _ScrollGeometry<E extends ReaderEntry> {
   _ScrollGeometry(this.sequence);
   final ReaderSequence<E> sequence;

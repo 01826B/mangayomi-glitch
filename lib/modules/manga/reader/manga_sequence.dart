@@ -288,6 +288,14 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
   }
 
   @override
+  bool printed(ReaderEntry entry, int part, bool left) {
+    final unit = units(entry.chapter.id).elementAtOrNull(part);
+    return unit != null &&
+        unit.length == 2 &&
+        unit[left != reverse ? 0 : 1].loadedWidth != null;
+  }
+
+  @override
   Widget page(BuildContext context, ReaderEntry entry, int part) =>
       unfoldedPageGlitch(marginGlitch, _page(context, entry, part)); // GLITCH
 

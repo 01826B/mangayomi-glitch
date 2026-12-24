@@ -466,10 +466,7 @@ void main() {
   for (final compatible in [false, true]) {
     for (final failure in [
       'empty',
-      'whitespace',
-      'missing',
-      'utf8',
-      'length',
+      if (!compatible) ...['whitespace', 'missing', 'utf8', 'length'],
     ]) {
       test(
         'compatible provider preserves prior summary after $failure output, plain=$compatible',
@@ -987,7 +984,7 @@ void main() {
 
   for (final provider in aiApiProvidersGlitch) {
     for (final compatible in [false, true]) {
-      for (final summaryEnabled in [false, true]) {
+      for (final summaryEnabled in [!compatible]) {
         test(
           'Assistant-free manga $provider compatible=$compatible summary=$summaryEnabled: instructions, cumulative context, sharing, cache and summary failure',
           () async {

@@ -2213,7 +2213,6 @@ mod tests {
         let path = kept.with_extension("files");
         let folder = root.join("mihon-local");
         assert_eq!(path.parent(), Some(folder.as_path()));
-        // The paths a package names are keys inside the one file, never paths on the disk.
         let held = br#"{"../../../outside":["[1]",1]}"#.to_vec();
         let mut previous = b"{}".to_vec();
         Installed::write_changed(&path, held.clone(), &mut previous).unwrap();

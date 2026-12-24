@@ -29,7 +29,6 @@ typedef SentAskGlitch =
       Future<void>? gone,
     );
 
-/// Read once for each host and first folder: extensions leave out covers or pages by their path.
 class SourcePaceGlitch {
   SourcePaceGlitch(this._ask, [this._backup, this._sent]);
 
@@ -46,7 +45,6 @@ class SourcePaceGlitch {
   final _asking = <Uri, Future<(Uri, Map<String, String>, List<int>?)?>>{};
   final _paces = <String, RequestPaceGlitch>{};
 
-  /// Tied to the header map itself, so nothing about the limits can reach a site.
   static Map<String, String> tie(
     Map<String, String> headers,
     Object key,
@@ -75,7 +73,6 @@ class SourcePaceGlitch {
     return to;
   }
 
-  /// One extension at a time: a wall of covers must not take the sessions the reader needs.
   Future<RequestPaceGlitch?> _read(Uri url) async {
     final last = _turn;
     final done = Completer<void>();
@@ -93,7 +90,6 @@ class SourcePaceGlitch {
     try {
       final (rules, moved) = await _ask(url);
       if (moved) _moved.add(_place(url));
-      // One limiter often covers several hosts, so equal limits share a count.
       return rules.isEmpty
           ? null
           : _paces.putIfAbsent('$rules', () => RequestPaceGlitch(rules));

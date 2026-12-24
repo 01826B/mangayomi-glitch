@@ -58,11 +58,6 @@ class _ChapterLists {
 
 final _chapterLists = Expando<_ChapterLists>();
 
-/// What was worked out from [source] under [key], kept while [source] holds
-/// the same chapter objects with the same title, read state, bookmark,
-/// scanlator and upload date. Sorting a long series is the costly part, and
-/// the detail page, the reader and the player ask for the same lists on every
-/// rebuild.
 T _chapterList<T extends Object>(
   Iterable<Chapter> source,
   String title,
@@ -163,7 +158,6 @@ extension MangaExtensions on Manga {
     final settings = settingsOverride ?? settingsRepository.current;
     final filters = _filters(settings);
     final key = _filtersKey(filters);
-    // Which chapters are downloaded is asked of the database each time.
     if (key == null) return _filter(chaptersOverride, filters);
     return List.of(
       _chapterList(chaptersOverride ?? chapters, name ?? '', (

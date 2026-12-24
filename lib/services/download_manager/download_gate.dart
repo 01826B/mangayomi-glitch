@@ -6,13 +6,8 @@ import 'package:mangayomi/models/chapter.dart';
 
 final _scheduledDownloadIds = <int>{};
 
-/// The downloads pending in the queue, waiting or running; notifies as they
-/// come and go.
 final scheduledDownloads = ValueNotifier<Set<int>>(const {});
 
-/// Whether the download queue is paused. While it is, no download starts,
-/// and downloads stopped by the pause stay queued instead of failing, to
-/// start again from the top of the queue on resume.
 final downloadsPaused = ValueNotifier<bool>(false);
 
 bool isDownloadScheduled(int? id) => _scheduledDownloadIds.contains(id);
@@ -32,8 +27,6 @@ void unscheduleDownload(int? id) {
   }
 }
 
-/// Delay before the next queued download of a source starts. With rate
-/// limiting off ([baseSeconds] 0) there is no artificial delay — the
 /// concurrency limit and per-source serialization already prevent hammering, so
 /// downloads should start as soon as a slot is free. Otherwise it is the chosen
 /// base plus 25% to 100% random jitter, spacing requests out and varying them so

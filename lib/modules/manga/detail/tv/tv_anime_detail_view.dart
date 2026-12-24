@@ -136,8 +136,6 @@ class _TvAnimeDetailViewState extends ConsumerState<TvAnimeDetailView> {
     );
     final hasLive = chaptersAsync.asData != null;
     // getFilteredChapters / getChapterListForReading read the manga.chapters
-    // Isar link, which is lazy — load it (again whenever the stream reports a
-    // change) so the episode list isn't empty.
     final live = chaptersAsync.asData?.value;
     if (!identical(manga, _chaptersLoadedOf) ||
         !identical(live, _chaptersLoadedFor)) {

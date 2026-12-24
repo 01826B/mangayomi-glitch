@@ -52,9 +52,6 @@ class AnimeStreamController extends _$AnimeStreamController
   bool get hasPreviousEpisode => hasPreviousChapter;
   bool get hasNextEpisode => hasNextChapter;
 
-  int getEpisodesLength(bool isInFilterList) =>
-      getChaptersLength(isInFilterList);
-
   // ---------------------------------------------------------------------------
   // Playback position
   // ---------------------------------------------------------------------------

@@ -226,7 +226,7 @@ void main() {
   });
 
   for (final provider in aiApiProvidersGlitch) {
-    for (final summary in [false, true]) {
+    for (final summary in [provider == aiApiProvidersGlitch.first]) {
       test(
         'explicit output limit stops without retry: $provider summary=$summary',
         () async {

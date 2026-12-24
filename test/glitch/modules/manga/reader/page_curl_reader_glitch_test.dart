@@ -263,6 +263,14 @@ void main() {
       expect(curl.pair!.$1, 0);
       expect(curl.composited, 0);
       expect(curl.mirror, rtl);
+      expect(
+        tester
+            .widgetList<PageCurlItemGlitch>(find.byType(PageCurlItemGlitch))
+            .firstWhere((item) => item.index == 1)
+            .printed
+            ?.call(!rtl),
+        spread ? true : null,
+      );
       expect(tester.takeException(), isNull);
       await gesture.up();
       for (var i = 0; i < 4; i++) {
