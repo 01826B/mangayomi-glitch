@@ -525,6 +525,11 @@ void main() {
       late WidgetRef ref;
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            videoUpscaleChoicesProviderGlitch.overrideWithValue(
+              VideoUpscaleModeGlitch.choices(.windows),
+            ),
+          ],
           child: MaterialApp(
             builder: BotToastInit(),
             home: Consumer(

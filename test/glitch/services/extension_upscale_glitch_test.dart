@@ -39,6 +39,9 @@ void main() {
     PathProviderPlatform.instance = _Paths(directory);
     container = ProviderContainer(
       overrides: [
+        videoUpscaleChoicesProviderGlitch.overrideWithValue(
+          VideoUpscaleModeGlitch.choices(.windows),
+        ),
         availableMangaUpscaleModesProviderGlitch.overrideWith(
           (ref) => MangaUpscaleModeGlitch.local,
         ),
@@ -456,6 +459,37 @@ void main() {
     expect(await extensions.readAsString(), '{"42":"artcnn"}');
   });
 
+  test(
+    'Linux reads a saved shader upscale as off and keeps the file',
+    () async {
+      final linux = ProviderContainer(
+        overrides: [
+          videoUpscaleChoicesProviderGlitch.overrideWithValue(
+            VideoUpscaleModeGlitch.choices(.linux),
+          ),
+        ],
+      );
+      addTearDown(linux.dispose);
+      final file = File('${directory.path}/${VideoUpscaleModeGlitch.file}');
+      await file.writeAsString('anime4k');
+      await File('${directory.path}/glitch_extension_video_upscale.json')
+          .writeAsString('{"42":"fsr"}');
+      await linux.read(videoUpscaleModeProviderGlitch.future);
+      await linux.read(extensionVideoUpscaleProviderGlitch.future);
+      for (final id in [null, 42]) {
+        expect(
+          linux.read(effectiveVideoUpscaleProviderGlitch(id)).requireValue,
+          VideoUpscaleModeGlitch.off,
+        );
+        expect(
+          shaderUpscaleWantedGlitch(linux.read, id, VideoPlatformGlitch.linux),
+          isFalse,
+        );
+      }
+      expect(await file.readAsString(), 'anime4k');
+    },
+  );
+
   test('saved ArtCNN follows the default where it is not offered, shader upscale asks for hardware output', () async {
     final container = ProviderContainer(
       overrides: [
@@ -549,9 +583,7 @@ void main() {
     await notifier.setMode(42, VideoUpscaleModeGlitch.metalFx);
     expect(
       container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
-      VideoPlatformGlitch.current == VideoPlatformGlitch.apple
-          ? VideoUpscaleModeGlitch.metalFx
-          : VideoUpscaleModeGlitch.anime4k,
+      VideoUpscaleModeGlitch.anime4k,
     );
     expect(
       container.read(effectiveVideoUpscaleProviderGlitch(null)).requireValue,

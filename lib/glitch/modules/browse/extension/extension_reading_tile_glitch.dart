@@ -68,7 +68,8 @@ class ExtensionReadingTileGlitch extends ConsumerWidget {
                 provider: extensionMangaUpscaleProviderGlitch,
                 choices: ref.watch(mangaUpscaleChoicesProviderGlitch),
               )
-            else if (source.itemType == ItemType.anime)
+            else if (source.itemType == ItemType.anime &&
+                ref.watch(videoUpscaleChoicesProviderGlitch).length > 1)
               ExtensionUpscaleTileGlitch(
                 sourceId: source.id!,
                 provider: extensionVideoUpscaleProviderGlitch,
