@@ -74,6 +74,10 @@ impl Vm<'_> {
     }
     /// Asks where the stream's bytes come from until it holds this many unread, and says whether it does.
     pub(crate) fn fill(&mut self, stream: &V, wanted: usize, depth: usize) -> Result<bool> {
+        ensure!(
+            !self.get(stream)?.fields.contains_key(":pipe"),
+            "virtual socket buffering requires resumable scheduling"
+        );
         loop {
             let held = self.unread(stream)?.len();
             if held >= wanted {
@@ -203,7 +207,7 @@ impl Vm<'_> {
         self.advance(stream, count)?;
         Ok(bytes)
     }
-    fn is_stream(&self, held: &V) -> bool {
+    pub(super) fn is_stream(&self, held: &V) -> bool {
         matches!(held, R(_))
             && self
                 .get(held)
@@ -223,6 +227,11 @@ impl Vm<'_> {
     }
     /// Okio's buffers, sources and sinks and Java's byte streams: one stream, whatever name reads or writes it.
     pub(super) fn streams(&mut self, m: &Member, args: &[V], depth: usize) -> Result<Option<V>> {
+        if let Some(r @ R(_)) = args.first() {
+            if let Some(value) = self.virtual_stream(&m.name, r, &args[1..], depth)? {
+                return Ok(Some(value));
+            }
+        }
         Ok(Some(match (&*m.class, &*m.name, args) {
             ("Lokio/Buffer;" | "Ljava/io/ByteArrayOutputStream;", "<init>", [r, ..]) => {
                 self.set(r, AT, N(0))?;
@@ -363,6 +372,11 @@ impl Vm<'_> {
             ("toByteArray" | "snapshot" | "toString", []) => {
                 let bytes = self.unread(r)?.to_vec();
                 self.give(name, bytes)?
+            }
+            ("sha256", []) => {
+                use sha2::{Digest, Sha256};
+                let bytes = Sha256::digest(self.unread(r)?).to_vec();
+                self.give("readByteString", bytes)?
             }
             ("size" | "available", []) => N(self.unread(r)?.len() as i64),
             ("getByte", [N(place), _]) => {

@@ -79,7 +79,7 @@ void main() {
         VideoUpscaleModeGlitch.choices(p).map((m) => m.name).join(',');
     expect(names(.apple), 'off,videoToolbox,metalFx,anime4k,fsr,artcnn');
     expect(names(.windows), 'off,anime4k,fsr,artcnn');
-    expect(names(.linux), 'off');
+    expect(names(.linux), 'off,anime4k,fsr,artcnn');
     expect(names(.android), 'off,anime4k,fsr,artcnn');
     expect(
       [

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/glitch/modules/anime/widgets/player_settings_tabs_glitch.dart';
-import 'package:mangayomi/glitch/providers/video_enhance_glitch.dart';
 
 void main() {
   for (final expanded in [false, true]) {
@@ -16,11 +15,6 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            videoUpscaleChoicesProviderGlitch.overrideWithValue(
-              VideoUpscaleModeGlitch.choices(.windows),
-            ),
-          ],
           child: MaterialApp(
             localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
@@ -64,11 +58,6 @@ void main() {
     addTearDown(node.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          videoUpscaleChoicesProviderGlitch.overrideWithValue(
-            VideoUpscaleModeGlitch.choices(.windows),
-          ),
-        ],
         child: MaterialApp(
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,

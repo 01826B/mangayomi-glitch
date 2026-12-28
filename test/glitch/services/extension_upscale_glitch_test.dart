@@ -460,7 +460,7 @@ void main() {
   });
 
   test(
-    'Linux reads a saved shader upscale as off and keeps the file',
+    'Linux reads a saved shader upscale again and asks for hardware output',
     () async {
       final linux = ProviderContainer(
         overrides: [
@@ -476,14 +476,17 @@ void main() {
           .writeAsString('{"42":"fsr"}');
       await linux.read(videoUpscaleModeProviderGlitch.future);
       await linux.read(extensionVideoUpscaleProviderGlitch.future);
-      for (final id in [null, 42]) {
+      for (final (id, mode) in [
+        (null, VideoUpscaleModeGlitch.anime4k),
+        (42, VideoUpscaleModeGlitch.fsr),
+      ]) {
         expect(
           linux.read(effectiveVideoUpscaleProviderGlitch(id)).requireValue,
-          VideoUpscaleModeGlitch.off,
+          mode,
         );
         expect(
           shaderUpscaleWantedGlitch(linux.read, id, VideoPlatformGlitch.linux),
-          isFalse,
+          isTrue,
         );
       }
       expect(await file.readAsString(), 'anime4k');

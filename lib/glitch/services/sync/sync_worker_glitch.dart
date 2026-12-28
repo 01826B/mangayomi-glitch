@@ -169,7 +169,7 @@ class GlitchSyncWorker {
               await repairSyncChaptersGlitch();
               repaired = true;
             }
-            final wire = glitchCollectWire(
+            final wire = collectWireRows(
               since: message['since'] as int,
               forcedUpdatedAt: message['forcedUpdatedAt'] as int?,
             );
@@ -200,9 +200,9 @@ Future<ChangedRows> glitchCollectChangedRows(
   Synching notifier,
 ) async {
   final since = prefs.since ?? 0;
-  final deletions = glitchCollectDeletions(notifier);
+  final deletions = collectDeletions(notifier);
   final wire = await _collectWire(since: since);
-  return glitchChangedRowsFromWire(
+  return ChangedRows.fromWire(
     wire,
     deleted: deletions.deleted,
     deletionActionsToClear: deletions.actions,
@@ -211,7 +211,7 @@ Future<ChangedRows> glitchCollectChangedRows(
 
 Future<ChangedRows> glitchCollectAllRows({required int forcedUpdatedAt}) async {
   final wire = await _collectWire(since: 0, forcedUpdatedAt: forcedUpdatedAt);
-  return glitchChangedRowsFromWire(wire);
+  return ChangedRows.fromWire(wire);
 }
 
 Future<Map<String, dynamic>> _collectWire({
@@ -235,5 +235,5 @@ Future<Map<String, dynamic>> _collectWire({
     }
   }
   await repairSyncChaptersGlitch();
-  return glitchCollectWire(since: since, forcedUpdatedAt: forcedUpdatedAt);
+  return collectWireRows(since: since, forcedUpdatedAt: forcedUpdatedAt);
 }

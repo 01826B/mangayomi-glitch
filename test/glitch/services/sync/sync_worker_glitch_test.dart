@@ -97,7 +97,7 @@ void main() {
     seedManga(clientId: 100, updatedAt: 50);
     seedManga(clientId: 101, updatedAt: 5);
 
-    final inProcess = glitchCollectWire(since: 10);
+    final inProcess = collectWireRows(since: 10);
     final worker = await startWorker();
     final fromWorker = await worker.collectWire(since: 10);
     await worker.stop();
@@ -198,7 +198,7 @@ void main() {
   );
 
   test('rebuilds ChangedRows from wire with deletions', () {
-    final rows = glitchChangedRowsFromWire(
+    final rows = ChangedRows.fromWire(
       {
         'categories': [],
         'manga': [

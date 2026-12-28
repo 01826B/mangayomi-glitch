@@ -191,7 +191,7 @@ void main() {
     );
   }
 
-  test('applies a page with every entity and wires the links', () async {
+  Future<void> appliesPage(String? cut) async {
     final response = <String, dynamic>{
       'categories': [
         {
@@ -258,8 +258,23 @@ void main() {
       ],
     };
 
+    if (cut != null) {
+      await expectLater(
+        const SyncEntityApplierGlitch(rowsPerTransaction: 1).apply({
+          ...response,
+          cut: [...(response[cut] as List).take(1), <String, dynamic>{}],
+        }),
+        throwsA(anything),
+      );
+    }
     final changed = await const SyncEntityApplierGlitch().apply(response);
     expect(changed, isFalse);
+    expect(db.categorys.countSync(), 1);
+    expect(db.mangas.countSync(), 1);
+    expect(db.chapters.countSync(), 2);
+    expect(db.tracks.countSync(), 1);
+    expect(db.historys.countSync(), 1);
+    expect(db.updates.countSync(), 1);
 
     final manga = db.mangas.where().clientIdEqualTo(100).findFirstSync()!;
     expect(manga.name, 'Series');
@@ -288,7 +303,22 @@ void main() {
     final update = db.updates.where().clientIdEqualTo(500).findFirstSync()!;
     expect(update.mangaId, manga.id);
     expect(update.chapterName, 'Chapter 2');
-  });
+  }
+
+  for (final cut in [
+    null,
+    'manga',
+    'chapters',
+    'tracks',
+    'histories',
+    'updates',
+  ]) {
+    test(
+      'applies a page with every entity and wires the links'
+      '${cut == null ? '' : ' when an earlier apply was cut in $cut'}',
+      () => appliesPage(cut),
+    );
+  }
 
   test(
     'newest-wins: an older incoming row leaves the local row alone',

@@ -72,12 +72,6 @@ enum VideoInterpolationModeGlitch implements UpscaleChoiceGlitch {
   ]) => _onPlatformGlitch(values, (mode) => mode.platforms, platform);
 }
 
-const _shaderPlatformsGlitch = [
-  VideoPlatformGlitch.apple,
-  VideoPlatformGlitch.windows,
-  VideoPlatformGlitch.android,
-];
-
 enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   off(''),
   videoToolbox(
@@ -92,7 +86,6 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   ),
   anime4k(
     'Anime4K',
-    platforms: _shaderPlatformsGlitch,
     mobileShaders: [
       'Anime4K_Clamp_Highlights.glsl',
       'Anime4K_Upscale_CNN_x2_M.glsl',
@@ -110,14 +103,12 @@ enum VideoUpscaleModeGlitch implements UpscaleChoiceGlitch {
   ),
   fsr(
     'FSR 1',
-    platforms: _shaderPlatformsGlitch,
     planar: true,
     mobileShaders: ['FSR.glsl'],
     desktopShaders: ['FSR.glsl'],
   ),
   artcnn(
     'ArtCNN',
-    platforms: _shaderPlatformsGlitch,
     planar: true,
     mobileShaders: ['ArtCNN_C4F16_v1.1.0.glsl'],
     desktopShaders: ['ArtCNN_C4F16_v1.1.0.glsl'],
@@ -262,6 +253,22 @@ String? planarHwdecWantedGlitch(
                 .planar ??
             false)
     ? planarHwdecGlitch
+    : null;
+
+const memoryHwdecGlitch = 'auto-copy';
+
+String? filterHwdecGlitch(
+  T Function<T>(ProviderListenable<T>) read,
+  String requested,
+  bool cpuDeband, [
+  VideoPlatformGlitch? platform,
+]) =>
+    (platform ?? VideoPlatformGlitch.current) == VideoPlatformGlitch.linux &&
+        !requested.endsWith('-copy') &&
+        (cpuDeband ||
+            read(videoInterpolationModeProviderGlitch).asData?.value.filter !=
+                null)
+    ? memoryHwdecGlitch
     : null;
 
 Future<File> _settingFileGlitch(String name) async =>

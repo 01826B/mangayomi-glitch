@@ -114,7 +114,7 @@ class VideoUpscaleTilesGlitch extends ConsumerWidget {
             title: (ko) => ko ? '프레임 보간' : 'Frame interpolation',
             choices: interpolation,
           ),
-        if (sourceId case final id? when choices.length > 1)
+        if (sourceId case final id?)
           ExtensionUpscaleTileGlitch(
             sourceId: id,
             provider: extensionVideoUpscaleProviderGlitch,
@@ -124,12 +124,11 @@ class VideoUpscaleTilesGlitch extends ConsumerWidget {
                 .asData
                 ?.value,
           ),
-        if (choices.length > 1)
-          VideoModeTileGlitch(
-            provider: videoUpscaleModeProviderGlitch,
-            title: (ko) => ko ? '기본 업스케일' : 'Default upscale',
-            choices: choices,
-          ),
+        VideoModeTileGlitch(
+          provider: videoUpscaleModeProviderGlitch,
+          title: (ko) => ko ? '기본 업스케일' : 'Default upscale',
+          choices: choices,
+        ),
       ],
     );
   }

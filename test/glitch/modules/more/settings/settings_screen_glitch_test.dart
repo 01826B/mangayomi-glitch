@@ -125,9 +125,6 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
-                videoUpscaleChoicesProviderGlitch.overrideWithValue(
-                  VideoUpscaleModeGlitch.choices(.windows),
-                ),
                 videoUpscaleModeProviderGlitch.overrideWith(_SavedVideo.new),
                 installedUpscaleModelsProviderGlitch.overrideWith(
                   (ref) async => {1},

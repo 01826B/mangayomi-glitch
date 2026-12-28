@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 mod apk;
+mod browser;
+pub use browser::{Browser, BrowserCommand, BrowserEvent, BrowserSettings};
 mod cache;
 mod decimal;
 mod decoding;
@@ -189,6 +191,12 @@ pub struct Session {
     responses: std::cell::RefCell<cache::Cache>,
 }
 
+#[test]
+fn installed_sessions_can_move_between_app_request_threads() {
+    fn send<T: Send>() {}
+    send::<Session>();
+}
+
 impl Session {
     pub fn open(apk: &[u8], cancel: &AtomicBool) -> Result<Self> {
         Self::open_with_preferences(apk, cancel, b"{}")
@@ -252,7 +260,6 @@ impl Session {
             picture: None,
             held: false,
             cache: Default::default(),
-            pages: Default::default(),
             patterns: Default::default(),
             store: serde_json::from_slice(snapshot)?,
             files: Default::default(),
@@ -454,7 +461,6 @@ impl Session {
             picture: None,
             held: false,
             cache: Default::default(),
-            pages: Default::default(),
             patterns: Default::default(),
             store: self.store.clone(),
             files: self.files.clone(),
@@ -495,6 +501,7 @@ impl Session {
             bytes: TEXT_LIMIT,
         };
         // Settings can move a source, so the host hears the address in use now.
+        vm.isolate_dom()?;
         if let Some(host) = host {
             if let Ok(base) = vm.call(source, "getBaseUrl", &[]) {
                 host.base_url(base.text().unwrap_or_default());
