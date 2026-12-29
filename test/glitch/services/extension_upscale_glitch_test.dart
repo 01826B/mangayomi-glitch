@@ -291,6 +291,50 @@ void main() {
     });
   });
 
+  test(
+    'restore mode persists with extension overrides and inheritance',
+    () async {
+      await container.read(videoUpscaleModeProviderGlitch.future);
+      await container.read(extensionVideoUpscaleProviderGlitch.future);
+      await container
+          .read(videoUpscaleModeProviderGlitch.notifier)
+          .set(VideoUpscaleModeGlitch.anime4kRestore);
+      container.invalidate(videoUpscaleModeProviderGlitch);
+      expect(
+        await container.read(videoUpscaleModeProviderGlitch.future),
+        VideoUpscaleModeGlitch.anime4kRestore,
+      );
+      expect(
+        container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
+        VideoUpscaleModeGlitch.anime4kRestore,
+      );
+      final extensions = container.read(
+        extensionVideoUpscaleProviderGlitch.notifier,
+      );
+      await extensions.setMode(42, VideoUpscaleModeGlitch.off);
+      expect(
+        container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
+        VideoUpscaleModeGlitch.off,
+      );
+      await extensions.setMode(42, VideoUpscaleModeGlitch.anime4kRestore);
+      container.invalidate(extensionVideoUpscaleProviderGlitch);
+      expect(
+        (await container.read(extensionVideoUpscaleProviderGlitch.future))[42],
+        VideoUpscaleModeGlitch.anime4kRestore,
+      );
+      await container
+          .read(extensionVideoUpscaleProviderGlitch.notifier)
+          .setMode(42, null);
+      await container
+          .read(videoUpscaleModeProviderGlitch.notifier)
+          .set(VideoUpscaleModeGlitch.anime4k);
+      expect(
+        container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
+        VideoUpscaleModeGlitch.anime4k,
+      );
+    },
+  );
+
   test('queued replacement owns its input snapshot', () async {
     final notifier = container.read(
       extensionVideoUpscaleProviderGlitch.notifier,
@@ -424,6 +468,7 @@ void main() {
       VideoUpscaleModeGlitch.anime4k,
       VideoUpscaleModeGlitch.fsr,
       VideoUpscaleModeGlitch.artcnn,
+      VideoUpscaleModeGlitch.anime4kRestore,
     ]);
     expect(await applied(), [
       VideoUpscaleModeGlitch.artcnn,
@@ -450,6 +495,7 @@ void main() {
       VideoUpscaleModeGlitch.off,
       VideoUpscaleModeGlitch.anime4k,
       VideoUpscaleModeGlitch.fsr,
+      VideoUpscaleModeGlitch.anime4kRestore,
     ]);
     expect(await applied(), [
       VideoUpscaleModeGlitch.off,
