@@ -121,7 +121,7 @@ void main() {
   );
 
   testWidgets(
-    'player can disable this extension while preserving other choices',
+    'player hides extension choices and preserves their saved values',
     (tester) async {
       await tester.runAsync(() async {
         final settings = container.read(
@@ -149,34 +149,18 @@ void main() {
             localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             locale: const Locale('en'),
-            home: const Scaffold(body: VideoUpscaleTilesGlitch(sourceId: 42)),
+            home: const Scaffold(body: VideoUpscaleTilesGlitch(inPlayer: true)),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Anime4K'), findsOneWidget);
-      final row = tester.widget<ShioriValueRow<String>>(
-        find.byType(ShioriValueRow<String>),
-      );
-      expect(row.value, 'anime4k');
-      expect(row.options.first.label, 'Default (Off)');
-      await tester.runAsync(() async {
-        final saved = Completer<void>();
-        container.listen(extensionVideoUpscaleProviderGlitch, (_, next) {
-          if (next.asData?.value[42] == VideoUpscaleModeGlitch.off &&
-              !saved.isCompleted) {
-            saved.complete();
-          }
-        });
-        row.onChanged!('off');
-        await saved.future.timeout(const Duration(seconds: 5));
-        container.invalidate(extensionVideoUpscaleProviderGlitch);
-        await container.read(extensionVideoUpscaleProviderGlitch.future);
-      });
-      await tester.pumpAndSettle();
+      expect(find.text('Upscale'), findsOneWidget);
+      expect(find.text('Default upscale'), findsNothing);
+      expect(find.text('Extension default upscale'), findsNothing);
+      expect(find.byType(ShioriValueRow<String>), findsNothing);
       expect(
         container.read(effectiveVideoUpscaleProviderGlitch(42)).requireValue,
-        VideoUpscaleModeGlitch.off,
+        VideoUpscaleModeGlitch.anime4k,
       );
       expect(
         container.read(effectiveVideoUpscaleProviderGlitch(43)).requireValue,
