@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/source_read_progress_glitch.dart'; // GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:mangayomi/models/manga.dart';
@@ -677,7 +678,6 @@ class MangasSetIsReadState extends _$MangasSetIsReadState {
 
   void set() {
     final allChapters = <Chapter>[];
-    final allMangas = <Manga>[];
     final now = DateTime.now().millisecondsSinceEpoch;
     for (var mangaid in mangaIds) {
       final manga = mangaRepository.getById(mangaid);
@@ -691,13 +691,9 @@ class MangasSetIsReadState extends _$MangasSetIsReadState {
         chapter.manga.value = manga;
         allChapters.add(chapter);
       }
-      allMangas.add(manga);
     }
 
-    chapterRepository.writeTransaction(() {
-      chapterRepository.putAllSync(allChapters);
-      mangaRepository.putAllSync(allMangas);
-    });
+    chapterRepository.putReadGlitch(allChapters); // GLITCH
 
     ref.read(isLongPressedStateProvider.notifier).update(false);
     ref.read(mangasListStateProvider.notifier).clear();
