@@ -112,18 +112,21 @@ void main() {
   });
 
   test('unrelated writes that keep coming are not waited for', () async {
-    var writes = 0;
+    var written = Completer<void>();
     final writer = Timer.periodic(
       const Duration(milliseconds: 1),
-      (_) => unawaited(dbWriteQueue.run(() => writes++)),
+      (_) => unawaited(
+        dbWriteQueue.run(() {
+          if (!written.isCompleted) written.complete();
+        }),
+      ),
     );
     addTearDown(writer.cancel);
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await written.future;
 
     expect(await AppExitGlitch.prepare(), AppExitStateGlitch.ready);
-    final seen = writes;
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(writes, greaterThan(seen));
+    written = Completer<void>();
+    await written.future;
   });
 
   test('a save that fails is reported and cancel gives the app back', () async {

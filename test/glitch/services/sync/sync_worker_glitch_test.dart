@@ -120,7 +120,7 @@ void main() {
       final worker = await startWorker();
       GlitchSyncWorker.active = worker;
 
-      final changed = await GlitchSyncWorker.applyPage({
+      final changed = await const SyncEntityApplier().apply({
         'manga': [
           {
             'clientId': 200,

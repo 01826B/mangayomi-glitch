@@ -10,7 +10,7 @@ import 'package:mangayomi/models/sync_preference.dart';
 import 'package:mangayomi/providers/sync_providers.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/services/sync/sync_change_collector.dart';
-import 'package:mangayomi/glitch/services/sync/sync_entity_applier_glitch.dart';
+import 'package:mangayomi/services/sync/sync_entity_applier.dart';
 import 'package:mangayomi/glitch/services/sync/sync_chapters_glitch.dart';
 import 'package:mangayomi/utils/log/logger.dart';
 import 'package:mangayomi/glitch/services/engine_workers_glitch.dart';
@@ -138,12 +138,6 @@ class GlitchSyncWorker {
     await w?.stop();
   }
 
-  static Future<bool> applyPage(Map<String, dynamic> response) {
-    final w = active;
-    if (w != null) return w.apply(response);
-    return const SyncEntityApplierGlitch().apply(response);
-  }
-
   static Future<void> _entry(_Boot boot) async {
     final port = ReceivePort();
     try {
@@ -175,7 +169,7 @@ class GlitchSyncWorker {
             );
             boot.sendPort.send({'id': id, 'ok': true, 'data': wire});
           case 'apply':
-            final changed = await const SyncEntityApplierGlitch().apply(
+            final changed = await const SyncEntityApplier().applyLocallyGlitch(
               Map<String, dynamic>.from(message['response'] as Map),
             );
             boot.sendPort.send({'id': id, 'ok': true, 'data': changed});

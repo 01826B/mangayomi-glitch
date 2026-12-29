@@ -5375,6 +5375,7 @@ fn an_answer_stays_bytes_until_it_is_read_as_text() -> Result<()> {
         ) -> Result<crate::Response> {
             let (kind, body): (&str, &[u8]) = match url.path() {
                 "/named" => ("text/html; Charset=euc-kr", &[0xc7, 0xd1, 0xb1, 0xdb]),
+                "/cp949" => ("text/html; charset=CP949", &[0x8c, 0x63]),
                 "/marked" => ("application/json", b"\xef\xbb\xbf[1]"),
                 "/wide" => ("text/plain", &[0xff, 0xfe, b'a', 0]),
                 "/broken" => ("text/html", &[0xc7, b'a']),
@@ -5422,6 +5423,7 @@ fn an_answer_stays_bytes_until_it_is_read_as_text() -> Result<()> {
     };
     for (path, text) in [
         ("named", "한글"),
+        ("cp949", "똠"),
         ("marked", "[1]"),
         ("wide", "a"),
         ("broken", "\u{fffd}a"),

@@ -21,7 +21,11 @@ mod xml;
 use anyhow::{bail, ensure, Context, Result};
 pub use apk::APK_LIMIT;
 use dex::*;
-pub use http::{Headers, Host, Response, FINAL_URL};
+pub use http::{
+    jsoup::page_text,
+    streams::{declared_charset, encoding_for},
+    Headers, Host, Response, FINAL_URL,
+};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use vm::{

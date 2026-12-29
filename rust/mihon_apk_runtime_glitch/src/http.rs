@@ -11,7 +11,7 @@ mod headers;
 pub(crate) mod jsoup;
 mod requests;
 mod responses;
-mod streams;
+pub(crate) mod streams;
 mod urls;
 
 pub type Headers = BTreeMap<String, String>;

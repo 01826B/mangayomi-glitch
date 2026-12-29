@@ -172,13 +172,8 @@ impl Vm<'_> {
         let kind = self.get(body)?.fields.get("contentType");
         let kind = kind.and_then(|kind| self.get(kind).ok()?.fields.get("value")?.text().ok());
         let named = kind
-            .into_iter()
-            .flat_map(|kind| kind.split(';').skip(1))
-            .filter_map(|part| part.split_once('='))
-            .find(|(key, _)| key.trim().eq_ignore_ascii_case("charset"))
-            .and_then(|(_, label)| {
-                encoding_rs::Encoding::for_label(label.trim().trim_matches('"').as_bytes())
-            });
+            .and_then(declared_charset)
+            .and_then(|label| encoding_for(label.as_bytes()));
         let codec = named.unwrap_or(encoding_rs::UTF_8);
         let marked = bytes.starts_with(&[0xef, 0xbb, 0xbf]);
         let text = match String::from_utf8(bytes) {
@@ -508,4 +503,20 @@ impl Vm<'_> {
         self.set(cursor, END, N(length))?;
         Ok(length)
     }
+}
+
+pub fn declared_charset(kind: &str) -> Option<&str> {
+    kind.split(';')
+        .skip(1)
+        .filter_map(|part| part.split_once('='))
+        .find(|(key, _)| key.trim().eq_ignore_ascii_case("charset"))
+        .map(|(_, label)| label.trim().trim_matches('"'))
+}
+
+pub fn encoding_for(label: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    let korean = [&b"cp949"[..], b"ms949", b"x-windows-949"];
+    if korean.iter().any(|name| label.eq_ignore_ascii_case(name)) {
+        return Some(encoding_rs::EUC_KR);
+    }
+    encoding_rs::Encoding::for_label(label)
 }

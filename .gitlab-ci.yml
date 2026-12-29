@@ -205,13 +205,7 @@ pages:
         > public/latest.json
       sh tool/altstore_source_glitch.sh public "$BASE" "$NAME" "$BUILD" > public/altstore.json
       sh tool/feather_source_glitch.sh public/altstore.json > public/feather.json # GLITCH
-      OBTAINIUM=$(jq -nr --arg base "$BASE" '
-        {id: "com.kodjodevf.mangayomi.glitch", url: ($base + "/latest.json"), author: "", name: "Mangayomi Glitch", preferredApkIndex: 0,
-         additionalSettings: ({intermediateLink: [{customLinkFilterRegex: "-android-[^/]*\\.apk$", autoLinkFilterByArch: false}],
-                               directAPKLink: true, versionExtractionRegEx: "-v([^/]+)-android-[^/]*\\.apk$", matchGroupToUse: "$1"} | tojson),
-         overrideSource: "HTML"}
-        | "https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/" + (tojson | @uri)')
-      sh tool/pages_index_glitch.sh public "$BASE" "$NAME" "$OBTAINIUM"
+      sh tool/pages_index_glitch.sh public "$BASE" "$NAME"
       cat public/latest.json
   artifacts:
     paths:

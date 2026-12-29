@@ -1,4 +1,4 @@
-use super::*;
+use super::{streams::encoding_for, *};
 use html5ever::tendril::TendrilSink;
 use scraper::{Html, Selector};
 pub(crate) mod live;
@@ -1311,13 +1311,12 @@ impl Vm<'_> {
 }
 
 /// The text of a page read as bytes, as jsoup finds it: the charset it was told, else a byte order mark, else what the page's own `meta` says, else UTF-8.
-fn page_text(bytes: &[u8], charset: Option<&str>) -> String {
-    let label = |name: &[u8]| encoding_rs::Encoding::for_label(name);
-    let told = charset.and_then(|name| label(name.as_bytes()));
+pub fn page_text(bytes: &[u8], charset: Option<&str>) -> String {
+    let told = charset.and_then(|name| encoding_for(name.as_bytes()));
     let written = || {
         let head = &bytes[..bytes.len().min(5120)];
         let meta = regex::bytes::Regex::new(r#"(?i)<meta[^>]+charset\s*=\s*["']?([\w-]+)"#).ok()?;
-        label(meta.captures(head)?.get(1)?.as_bytes())
+        encoding_for(meta.captures(head)?.get(1)?.as_bytes())
     };
     let marked = encoding_rs::Encoding::for_bom(bytes).is_some();
     let codec = told.or_else(|| (!marked).then(written).flatten());
