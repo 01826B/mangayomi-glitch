@@ -7,6 +7,48 @@ import 'package:mangayomi/glitch/modules/more/settings/settings_screen_glitch.da
 import 'package:mangayomi/modules/more/settings/settings_search.dart';
 
 void main() {
+  test('moved options use native routes in both languages', () {
+    for (final l in [AppLocalizationsEn(), AppLocalizationsKo()]) {
+      final groups = {
+        '/browseS': (
+          l.browse,
+          ['Hide recently used sources', 'Swap popular and latest'],
+        ),
+        '/general': (
+          '${l.general} › ${l.library}',
+          [
+            'Parallel library updates',
+            'Parallel updates per source',
+            'Hide library update toast',
+            'Refresh when opening a series',
+            'Hide recommendations and related titles',
+            'Hide chapter numbering notice',
+            'Auto grid cover max width',
+          ],
+        ),
+        '/appearance': (
+          '${l.appearance} › ${l.group_navigation}',
+          ['Always show bottom menu', 'Duo reader right rail'],
+        ),
+      };
+      for (final group in groups.entries) {
+        for (final title in group.value.$2) {
+          final entry = settingsIndexGlitch.singleWhere(
+            (e) => e.title(AppLocalizationsEn()) == title,
+          );
+          final hits = searchSettings(
+            entry.title(l),
+            l,
+          ).where((e) => e.title(l) == entry.title(l));
+          expect(hits, hasLength(1));
+          expect(hits.single.route, group.key);
+          expect(hits.single.extra, isNull);
+          expect(hits.single.section(l), group.value.$1);
+        }
+      }
+    }
+  });
+
   test('global controls open the matching reader section and novel tab', () {
     for (final (query, route, extra) in [
       ('Back gesture dead zone', '/readerSettingsSection', 2),
@@ -126,7 +168,7 @@ void main() {
     }
     expect(
       searchSettings('시리즈별 글리치 설정 초기화', AppLocalizationsKo()).single.route,
-      '/glitch',
+      '/general',
     );
     expect(
       searchSettings('server token', AppLocalizationsEn()).single.route,
@@ -144,11 +186,13 @@ void main() {
     expect(sni.route, '/general');
     expect(sni.extra, isNull);
     for (final entry in settingsIndexGlitch.where(
-      (e) => const [
-        '/general',
-        '/glitchWireguard',
-        '/glitchExitSources',
-      ].contains(e.route),
+      (e) =>
+          const [
+            '/general',
+            '/glitchWireguard',
+            '/glitchExitSources',
+          ].contains(e.route) &&
+          e.section(AppLocalizationsEn()) != 'General › Library',
     )) {
       expect(entry.section(AppLocalizationsEn()), 'General › Network');
       expect(entry.section(AppLocalizationsKo()), '일반 › 네트워크');

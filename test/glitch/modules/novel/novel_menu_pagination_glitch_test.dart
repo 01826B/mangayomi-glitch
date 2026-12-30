@@ -6,7 +6,7 @@ import 'package:mangayomi/modules/novel/tts/novel_tts_service.dart';
 import 'package:mangayomi/glitch/modules/novel/utils/novel_menu_system_ui_glitch.dart';
 import 'package:mangayomi/modules/novel/utils/novel_paginator.dart';
 import 'package:mangayomi/glitch/modules/novel/widgets/novel_reader_surface_glitch.dart';
-import 'package:mangayomi/glitch/modules/novel/widgets/novel_retained_html_glitch.dart';
+import 'package:mangayomi/modules/novel/novel_reader_view.dart';
 
 void main() {
   for (final doublePage in [false, true]) {

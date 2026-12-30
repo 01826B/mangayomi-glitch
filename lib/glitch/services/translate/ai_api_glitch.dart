@@ -10,7 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/services/file_setting_glitch.dart';
-import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
+import 'package:mangayomi/utils/extension_request.dart';
 import 'package:mangayomi/glitch/services/live_sync/e2ee_devices_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/e2ee_secrets_glitch.dart';
 import 'package:mangayomi/services/secure_storage.dart';

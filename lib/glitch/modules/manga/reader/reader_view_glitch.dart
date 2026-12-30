@@ -97,7 +97,8 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                             ? onPointerSignal
                             : null,
                         child:
-                            ReaderPageContent(
+                            ReaderBackgroundGlitch(
+                                child: SizedBox.expand(child: ReaderPageContent(
                               pages: pages,
                               chapter: widget.chapter,
                               readerMode: readerMode,
@@ -117,11 +118,8 @@ extension _ReaderViewGlitch on _MangaChapterPageGalleryState {
                                 curl: curl,
                               ),
                               onFailedToLoadImage: _onFailedToLoadImage,
-                            ).wrapGlitch(
-                              (child) => ReaderBackgroundGlitch(
-                                child: SizedBox.expand(child: child),
+                            )),
                               ),
-                            ),
                       ),
                       Positioned.fill(
                         child: ListenableBuilder(

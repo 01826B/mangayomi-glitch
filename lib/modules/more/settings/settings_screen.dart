@@ -136,16 +136,6 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
             aiSettingsGlitch(context), // GLITCH
-            ShioriSettingsGroup(
-              children: [
-                ListTileWidget(
-                  title: l10n.about,
-                  subtitle: l10n.settings_about_summary,
-                  icon: Symbols.info_rounded,
-                  onTap: () => context.push('/about'),
-                ),
-              ],
-            ),
           ],
         ),
       ),

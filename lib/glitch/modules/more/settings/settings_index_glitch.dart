@@ -8,15 +8,11 @@ const _sections = {
   'upscale-manga': ('업스케일 › 만화', 'Upscale › Manga'),
   'upscale-anime': ('업스케일 › 애니', 'Upscale › Anime'),
   'translate': ('번역', 'Translation'),
-  'browse': ('탐색', 'Browse'),
-  'navigation': ('내비게이션', 'Navigation'),
-  'library': ('보관함', 'Library'),
   'cast': ('크롬캐스트', 'Chromecast'),
 };
 
 final settingsIndexGlitch = <SettingsEntry>[
   for (final row in [
-    ('글리치', 'Glitch', '/glitch'),
     ('AI 키', 'AI keys', '/glitchAiApi'),
     ('모델', 'Models', '/glitchModels'),
     ('번역', 'Translation', 'translate'),
@@ -72,7 +68,7 @@ final settingsIndexGlitch = <SettingsEntry>[
     ('뒤로가기 데드존', 'Back gesture dead zone', 'reader-navigation'),
     if (Platform.isAndroid)
       ('스크롤 이동 픽셀', 'Scroll step (px)', 'reader-navigation'),
-    ('시리즈별 글리치 설정 초기화', 'Reset per-series Glitch settings', '/glitch'),
+    ('시리즈별 글리치 설정 초기화', 'Reset per-series Glitch settings', 'library'),
     ('클릭으로 컨트롤 표시', 'Show controls on click', '/playerMode'),
     ('방향키 탐색 간격', 'Arrow key seek interval', '/playerMode'),
     ('탐색 시 재생 아이콘 숨기기', 'Hide play icon while seeking', '/playerMode'),
@@ -160,12 +156,18 @@ final settingsIndexGlitch = <SettingsEntry>[
             '/glitchModels' => ko ? 'AI › 모델 설정' : 'AI › Model settings',
             '/downloads' || '/glitchDownloads' => l.downloads,
             '/sync' => ko ? '라이브싱크' : 'Live Sync',
+            'browse' => l.browse,
+            'library' => '${l.general} › ${l.library}',
+            'navigation' => '${l.appearance} › ${l.group_navigation}',
             final id when _sections.containsKey(id) =>
               '$glitch › ${ko ? _sections[id]!.$1 : _sections[id]!.$2}',
             _ => glitch,
           };
         },
         route: switch (row.$3) {
+          'browse' => '/browseS',
+          'library' => '/general',
+          'navigation' => '/appearance',
           'reader-mode' || 'reader-navigation' => '/readerSettingsSection',
           'novel-tts' => '/novelReaderMode',
           final id when _sections.containsKey(id) => '/glitchSection',

@@ -1,5 +1,4 @@
 import 'package:mangayomi/glitch/modules/manga/download/share_download_glitch.dart'; // GLITCH
-import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/download/tv_download_menu_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/download/novel_translation_status_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/repositories/download_status_glitch.dart'; // GLITCH
@@ -296,7 +295,7 @@ Widget _statusMenu(
   required String tooltip,
   required Widget icon,
   required List<ShioriMenuItem> items,
-}) => MenuAnchor(
+}) => tvDownloadMenuGlitch(context, tooltip: tooltip, icon: icon, items: items) ?? MenuAnchor(
   style: shioriMenuStyle(context),
   menuChildren: [for (final item in items) ShioriMenuEntry(item)],
   builder: (context, controller, _) => IconButton(
@@ -305,7 +304,7 @@ Widget _statusMenu(
     onPressed: () => controller.isOpen ? controller.close() : controller.open(),
     icon: icon,
   ),
-).wrapGlitch((child) => tvDownloadMenuGlitch(context, tooltip: tooltip, icon: icon, items: items) ?? child); // GLITCH
+); // GLITCH
 
 class _DownloadProgressIcon extends StatelessWidget {
   final bool isLoading;

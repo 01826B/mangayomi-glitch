@@ -2,8 +2,6 @@ import 'package:html/dom.dart';
 import 'package:pseudom/pseudom.dart' as pseudom;
 import 'package:mangayomi/utils/reg_exp_matcher.dart';
 import 'package:xpath_selector_html_parser/xpath_selector_html_parser.dart';
-part '../../glitch/utils/dom_xpath_glitch.dart'; // GLITCH
-part '../../glitch/utils/dom_attr_glitch.dart'; // GLITCH
 
 void _initPseudoSelector() {
   (int, int) parseNth(String arg) {
@@ -92,9 +90,7 @@ void _initPseudoSelector() {
     if (args == null) return false;
     final parent = element.parent;
     final parsed = pseudom.parse(args);
-    final res = parent == null
-        ? false
-        : parsed.selectFirst(parent) == element;
+    final res = parent == null ? false : parsed.selectFirst(parent) == element;
     return res ? res : parsed.selectFirst(element) != null;
   }
 
@@ -102,9 +98,7 @@ void _initPseudoSelector() {
     if (args == null) return false;
     final parent = element.parent;
     final parsed = pseudom.parse(args);
-    final res = parent == null
-        ? false
-        : parsed.selectFirst(parent) != element;
+    final res = parent == null ? false : parsed.selectFirst(parent) != element;
     return res ? res : parsed.selectFirst(element) == null;
   }
 
@@ -420,3 +414,25 @@ pseudom.SelectorGroups selectorGlitch(String selector) {
     () => pseudom.parse(_fixSelector(selector)),
   );
 }
+
+final _bareAttributeTestGlitch = RegExp(r'@([\w:-]+)(?=\s*(?:\]|and\b|or\b))');
+
+String xpathExpressionGlitch(String xpath) => xpath.replaceAllMapped(
+  _bareAttributeTestGlitch,
+  (m) => "@${m[1]}!='\u0000'",
+);
+
+List<String> xpathGlitch(Element element, String xpath) => [
+  for (final value in HtmlXPath.node(
+    element,
+  ).query(xpathExpressionGlitch(xpath)).attrs)
+    if (value != null) value.trim(),
+];
+
+String? xpathFirstGlitch(Element element, String xpath) =>
+    HtmlXPath.node(element).query(xpathExpressionGlitch(xpath)).attr;
+
+String attrValueGlitch(String serialized) => serialized
+    .replaceAll('&quot;', '"')
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&amp;', '&');

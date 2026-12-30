@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:mangayomi/glitch/modules/anime/utils/subtitle_tracks_glitch.dart';
 import 'package:mangayomi/glitch/repositories/subtitle_translation_cache_glitch.dart';
-import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
+import 'package:mangayomi/utils/extension_request.dart';
 import 'package:mangayomi/glitch/services/translate/ai_api_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/subtitle_document_glitch.dart';
 import 'package:mangayomi/glitch/services/translate/subtitle_translation_glitch.dart';

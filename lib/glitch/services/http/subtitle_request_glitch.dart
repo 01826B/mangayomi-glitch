@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:http/http.dart' show Request;
+import 'package:http/http.dart';
 import 'package:mangayomi/services/http/m_client.dart';
 import 'package:mangayomi/glitch/services/http/media_request_glitch.dart';
-import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
+import 'package:mangayomi/utils/extension_request.dart';
 import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart';
 
 Future<String> readSubtitleGlitch(

@@ -1,5 +1,6 @@
 import 'package:mangayomi/glitch/modules/anime/subtitle_translation_player_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/anime/utils/android_font_glitch.dart'; // GLITCH
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
@@ -398,7 +399,9 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
       );
       malloc.free(namePtr);
       malloc.free(valuePtr);
-      unawaited(subtitleTranslationPlayerGlitch(mpvBridgePlayer).refreshClock()); // GLITCH
+      unawaited(
+        subtitleTranslationPlayerGlitch(mpvBridgePlayer).refreshClock(),
+      ); // GLITCH
     }
   }
 
@@ -435,16 +438,21 @@ mp.register_script_message('call_button_${button.id}_long', button${button.id}lo
       );
       malloc.free(namePtr);
       malloc.free(valuePtr);
-      unawaited(subtitleTranslationPlayerGlitch(mpvBridgePlayer).refreshClock()); // GLITCH
+      unawaited(
+        subtitleTranslationPlayerGlitch(mpvBridgePlayer).refreshClock(),
+      ); // GLITCH
     }
   }
 
-  Future<void> loadAndroidFont({bool externalGlitch = false}) async { // GLITCH
+  Future<void> loadAndroidFont({bool externalGlitch = false}) async {
+    // GLITCH
     if (Platform.isAndroid && (mpvUseLibass || externalGlitch)) {
       try {
         final subDir = await getApplicationDocumentsDirectory();
         final fontPath = path.join(subDir.path, 'subfont.ttf');
-        final data = await rootBundle.load('assets/fonts/subfont.ttf');
+        final data = await rootBundle.load(
+          'packages/shiori/assets/fonts/DroidSansFallback/DroidSansFallback.ttf',
+        );
         final bytes = data.buffer.asInt8List(
           data.offsetInBytes,
           data.lengthInBytes,

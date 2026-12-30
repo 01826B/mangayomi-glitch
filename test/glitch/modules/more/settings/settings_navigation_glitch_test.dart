@@ -19,10 +19,13 @@ import 'package:mangayomi/l10n/l10n_delegates.dart';
 import 'package:mangayomi/main.dart' as app;
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/modules/browse/sources/sources_screen.dart';
+import 'package:mangayomi/modules/more/about/about_screen.dart';
 import 'package:mangayomi/modules/more/settings/downloads/providers/downloads_state_provider.dart';
 import 'package:mangayomi/providers/storage_provider.dart';
 import 'package:mangayomi/router/router.dart';
+import 'package:mangayomi/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shiori/shiori.dart';
 
@@ -104,6 +107,52 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final tv in [false, true]) {
+    testWidgets('settings ends at AI and About remains reachable (TV: $tv)', (
+      tester,
+    ) async {
+      debugIsTvOverride = tv;
+      addTearDown(() => debugIsTvOverride = null);
+      PackageInfo.setMockInitialValues(
+        appName: 'Mangayomi',
+        packageName: 'me.espr.mangayomi',
+        version: '0.9.690',
+        buildNumber: '13443',
+        buildSignature: '',
+      );
+      final router = await openSettings(tester);
+      expect(find.text('About'), findsNothing);
+      final groups = tester.widgetList<ShioriSettingsGroup>(
+        find.byType(ShioriSettingsGroup),
+      );
+      expect(groups.map((group) => group.title), [
+        'App',
+        'Reading and watching',
+        'Sources and services',
+        'AI',
+      ]);
+      expect(find.byType(Divider), findsNothing);
+      if (tv) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+      } else {
+        await openRow(tester, 'General');
+      }
+      expect(find.widgetWithText(AppBar, 'General'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openRow(tester, 'Glitch Assistant');
+      expect(find.widgetWithText(AppBar, 'Glitch Assistant'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      router.go('/about');
+      await tester.pumpAndSettle();
+      expect(find.byType(AboutScreen), findsOneWidget);
+      expect(find.text('Open source licenses'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   test(
     'Android uses legacy volume buttons only until a Glitch value exists',
     () async {
@@ -142,6 +191,8 @@ void main() {
   testWidgets('network rows share General, saved values and old links', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(760, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final router = await openSettings(tester);
     await openRow(tester, 'General');
     for (final title in [
@@ -313,7 +364,7 @@ void main() {
         expect(find.widgetWithText(AppBar, entry.value), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(find.widgetWithText(AppBar, 'Glitch'), findsOneWidget);
+        expect(find.widgetWithText(AppBar, 'General'), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox());
     },
@@ -386,7 +437,7 @@ void main() {
     expect(find.text('${dir.path}/Mangayomi/downloads'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Glitch'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'General'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -427,7 +478,7 @@ void main() {
     for (final title in {...entries.keys, ...entries.values}) {
       expect(find.text(title), findsNothing);
     }
-    expect(find.text('Library'), findsOneWidget);
+    expect(find.text('Library'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

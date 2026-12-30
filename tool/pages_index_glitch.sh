@@ -32,7 +32,7 @@ human() { awk -v b="$1" 'BEGIN { if (b >= 1073741824) printf "%.1f GB", b/107374
 {
 cat <<HEAD
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -131,7 +131,7 @@ cat <<HEAD
 </header>
 <div class="grid">
 <section class="card wide">
-  <h2>다운로드</h2>
+  <h2>Downloads</h2>
   <div class="list">
 HEAD
 for f in $(ls "$directory" | grep -e '\.apk$' -e '\.ipa$' -e '\.dmg$' -e '-windows-x64\.zip$' -e '\.AppImage$' | sort); do
@@ -143,7 +143,7 @@ cat <<HEAD
   </div>
 </section>
 <section class="card">
-  <h2>앱 스토어에 추가</h2>
+  <h2>Add to your app store</h2>
   <div class="buttons">
     <a class="btn" href="$obtainium"><b>Obtainium</b><small>Android</small></a>
     <a class="btn" href="altstore://source?url=$altstore_source"><b>AltStore</b><small>iOS</small></a>

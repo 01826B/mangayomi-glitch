@@ -1,6 +1,11 @@
 import 'dart:io';
 
 // GLITCH
+import 'package:mangayomi/glitch/modules/more/settings/chapter_number_notice_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/reader_settings_reset_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/detail_visibility_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/general/widgets/grid_extent_tile_glitch.dart';
+import 'package:mangayomi/glitch/modules/more/settings/general/widgets/library_update_concurrency_tile_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/exit_sources_screen_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/wireguard_screen_glitch.dart';
 import 'package:mangayomi/glitch/modules/more/settings/general/widgets/sni_fragment_tile_glitch.dart';
@@ -115,6 +120,11 @@ class _GeneralStateScreen extends ConsumerState<GeneralScreen> {
                       .set(v),
                 ),
               _UpdateRestrictionsRow(),
+              const LibraryUpdateConcurrencyTileGlitch(),
+              const DetailVisibilityTileGlitch(),
+              const ChapterNumberNoticeTileGlitch(),
+              const GridExtentTileGlitch(),
+              const ReaderSettingsResetTileGlitch(),
             ],
           ),
           ShioriSettingsGroup(

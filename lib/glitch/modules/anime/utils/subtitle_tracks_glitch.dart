@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:mangayomi/models/video.dart' as vid;
 import 'package:mangayomi/glitch/services/http/media_request_glitch.dart';
-import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
+import 'package:mangayomi/utils/extension_request.dart';
 import 'package:mangayomi/glitch/services/wireguard/exit_route_glitch.dart';
 import 'package:mangayomi/glitch/services/http/subtitle_request_glitch.dart';
 

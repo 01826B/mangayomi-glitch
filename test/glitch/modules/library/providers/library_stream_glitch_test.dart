@@ -1,7 +1,7 @@
 import 'dart:collection';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mangayomi/glitch/modules/library/providers/library_activity_glitch.dart';
+import 'package:mangayomi/modules/library/providers/isar_providers.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -10,7 +10,6 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/models/manga.dart';
 import 'package:mangayomi/models/settings.dart';
-import 'package:mangayomi/glitch/modules/library/providers/library_stream_glitch.dart';
 
 void main() {
   Manga manga(int id, {String name = 'n', int? lastRead, List<int>? bytes}) =>

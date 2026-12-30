@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:super_sliver_list/super_sliver_list.dart';
-import 'package:mangayomi/glitch/modules/novel/utils/novel_scroll_chunks_glitch.dart';
+import 'package:mangayomi/modules/novel/utils/novel_paginator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mangayomi/glitch/modules/novel/novel_route_glitch.dart';
 import 'package:mangayomi/models/source.dart';

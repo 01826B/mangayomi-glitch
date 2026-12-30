@@ -1,5 +1,6 @@
 import 'package:mangayomi/modules/library/providers/library_filter_provider.dart'; // GLITCH
-import 'package:mangayomi/glitch/modules/history/providers/history_data_glitch.dart'; // GLITCH
+import 'package:mangayomi/repositories/history_repository.dart';
+// GLITCH
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -83,7 +84,11 @@ List<ContinueEntry> continueEntries(
 /// "Continue" at the top of a library: the series in progress for this
 /// media, one tap from the reader. Renders nothing when there is none.
 class ContinueShelf extends ConsumerWidget {
-  const ContinueShelf({super.key, required this.itemType, this.entriesGlitch}); // GLITCH
+  const ContinueShelf({
+    super.key,
+    required this.itemType,
+    this.entriesGlitch,
+  }); // GLITCH
 
   final List<ContinueEntry>? entriesGlitch; // GLITCH
 
@@ -94,30 +99,36 @@ class ContinueShelf extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(continueShelfProvider)) return const SizedBox.shrink();
-    final history = entriesGlitch == null ? ref.watch(getAllHistoryStreamProvider(itemType: itemType)) : const AsyncData<List<History>>([]); // GLITCH
-    final entries = entriesGlitch ?? history.whenOrNull( // GLITCH
-      data: (rows) {
-        final chapterIds = rows.map((h) => h.chapterId).nonNulls.toList();
-        final chapterById = {
-          for (final c in chapterRepository.getAllByIds(chapterIds).nonNulls)
-            c.id!: c,
-        };
-        final mangaIds = chapterById.values
-            .map((c) => c.mangaId)
-            .nonNulls
-            .toSet()
-            .toList();
-        final mangaById = {
-          for (final m in mangaRepository.getAllByIds(mangaIds).nonNulls)
-            m.id!: m,
-        };
-        return continueEntries(
-          rows,
-          chapterById: chapterById,
-          mangaById: mangaById,
+    final history = entriesGlitch == null
+        ? ref.watch(getAllHistoryStreamProvider(itemType: itemType))
+        : const AsyncData<List<History>>([]); // GLITCH
+    final entries =
+        entriesGlitch ??
+        history.whenOrNull(
+          // GLITCH
+          data: (rows) {
+            final chapterIds = rows.map((h) => h.chapterId).nonNulls.toList();
+            final chapterById = {
+              for (final c
+                  in chapterRepository.getAllByIds(chapterIds).nonNulls)
+                c.id!: c,
+            };
+            final mangaIds = chapterById.values
+                .map((c) => c.mangaId)
+                .nonNulls
+                .toSet()
+                .toList();
+            final mangaById = {
+              for (final m in mangaRepository.getAllByIds(mangaIds).nonNulls)
+                m.id!: m,
+            };
+            return continueEntries(
+              rows,
+              chapterById: chapterById,
+              mangaById: mangaById,
+            );
+          },
         );
-      },
-    );
     if (entries == null || entries.isEmpty) return const SizedBox.shrink();
 
     final tokens = context.shiori;

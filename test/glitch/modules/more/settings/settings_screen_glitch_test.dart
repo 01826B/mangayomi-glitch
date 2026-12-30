@@ -122,10 +122,6 @@ void main() {
                 ),
               ),
               GoRoute(
-                path: '/glitch',
-                builder: (_, _) => const GlitchSettingsScreen(),
-              ),
-              GoRoute(
                 path: '/glitchSection',
                 builder: (_, state) =>
                     GlitchSectionScreenGlitch(state.extra! as String),
@@ -160,16 +156,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          router.push('/glitch');
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('glitch-section-upscale')),
-            findsNothing,
-          );
           final models = language == 'ko' ? '모델 설정' : 'Model settings';
-          expect(find.text(models), findsNothing);
-          await tester.tap(find.byType(BackButton));
-          await tester.pumpAndSettle();
           final entry = find.text(language == 'ko' ? '모델' : 'Models');
           await tester.ensureVisible(entry);
           await tester.tap(entry);

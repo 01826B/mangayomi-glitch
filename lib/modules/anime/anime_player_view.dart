@@ -1,5 +1,4 @@
 import 'package:mangayomi/glitch/modules/anime/subtitle_translation_player_glitch.dart'; // GLITCH
-import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/anime/external_display_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/more/download_queue/download_ahead_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/anime/utils/player_exit_glitch.dart'; // GLITCH
@@ -271,7 +270,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
   VideoController get controlsVideoController => _controller;
   // GLITCH
   @override
-  Widget get castActionGlitch => CastAnimeButtonGlitch(
+  Widget get castActionGlitch => _displayGlitch.actions(CastAnimeButtonGlitch(
     owner: _castOwnerGlitch,
     chapter: widget.episode,
     player: _player,
@@ -286,7 +285,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
       _currentTotalDuration.value = duration;
       _setCurrentPosition(false);
     },
-  ).wrapGlitch(_displayGlitch.actions); // GLITCH
+  )); // GLITCH
   @override
   ValueNotifier<Duration?> get controlsTempPosition => _tempPosition;
   @override
@@ -1115,7 +1114,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
             // at its true aspect ratio rather than cropping to the narrower slot.
             fit: docked ? BoxFit.contain : fit,
             key: _key,
-            controls: (state) => _overVideoFilters(
+            controls: (state) => _displayGlitch.controls(context, _overVideoFilters(
               (isTv && ref.read(tvPlayerStyleProvider))
                   ? (_tvSettingsOpen ? const SizedBox.shrink() : tvControls())
                   : (isDesktop || isTv)
@@ -1154,7 +1153,7 @@ class _AnimeStreamPageState extends riv.ConsumerState<AnimeStreamPage>
                       isLocked: _isLocked,
                       skipRanges: _skipRanges,
                     ),
-            ).wrapGlitch((child) => _displayGlitch.controls(context, child)), // GLITCH
+            )), // GLITCH
             controller: _controller,
             // When docked left for the settings panel, fill the (narrower) slot
             // the Row gives us rather than forcing full-screen width.

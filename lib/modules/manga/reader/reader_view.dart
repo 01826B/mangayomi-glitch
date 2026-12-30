@@ -2,7 +2,6 @@ import 'package:mangayomi/glitch/providers/page_curl_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/reader/spread_status_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/reader/unfolded_margin_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/reader/reader_background_glitch.dart'; // GLITCH
-import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
 import 'package:mangayomi/utils/extensions/manga_extensions.dart'; // GLITCH
 import "package:mangayomi/glitch/modules/reader_common/reader_chapter_turn_glitch.dart"; // GLITCH
 import 'package:mangayomi/glitch/providers/always_show_bars_glitch.dart'; // GLITCH

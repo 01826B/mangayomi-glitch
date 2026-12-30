@@ -8,7 +8,7 @@ import 'package:mangayomi/glitch/models/download_plan_glitch.dart';
 import 'package:mangayomi/glitch/services/http/cloudflare_headers_glitch.dart';
 import 'package:mangayomi/glitch/services/http/request_pace_glitch.dart';
 import 'package:mangayomi/glitch/services/http/subtitle_request_glitch.dart';
-import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';
+import 'package:mangayomi/utils/extension_request.dart';
 import 'package:mangayomi/glitch/services/download_manager/archive_upscale_glitch.dart';
 import 'package:mangayomi/glitch/services/download_manager/download_receipt_glitch.dart';
 import 'package:mangayomi/glitch/services/download_manager/upscale_download_glitch.dart';

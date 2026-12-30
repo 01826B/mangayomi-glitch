@@ -344,7 +344,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
       );
     }
     if (!spread) {
-      return ValueListenableBuilder<int?>(
+      return SpreadStatusScopeGlitch(child: ValueListenableBuilder<int?>(
         valueListenable: reader._currentPageViewIndex,
         builder: (_, visible, _) => ReaderPagedItem(
           index: index,
@@ -358,9 +358,9 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
           onWidePage: reader.splitWidePage,
           onWideSinglePageLoaded: reader._onWideSinglePageLoaded,
         ),
-      ).wrapGlitch((child) => SpreadStatusScopeGlitch(child: child)); // GLITCH
+      )); // GLITCH
     }
-    return DoublePageView.paged(
+    return SpreadStatusScopeGlitch(child: DoublePageView.paged(
       pages: reverse ? unit.reversed.toList() : unit,
       backgroundColor: background,
       scrollDirection: axis,
@@ -396,7 +396,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
         manga: reader.chapter.manga.value!,
         chapterName: reader.chapter.name!,
       ),
-    ).wrapGlitch((child) => SpreadStatusScopeGlitch(child: child)); // GLITCH
+    )); // GLITCH
   }
 
   @override

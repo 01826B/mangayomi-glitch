@@ -20,21 +20,30 @@ import 'package:mangayomi/modules/reader_common/engine/reader_page_controller.da
 import 'package:mangayomi/modules/reader_common/engine/reader_remote_progress.dart';
 import 'package:mangayomi/modules/reader_common/engine/reader_sequence.dart';
 import 'package:mangayomi/modules/reader_common/widgets/reader_interactive_region.dart';
+
 import '../../glitch/modules/novel/novel_translate_view_glitch.dart'; // GLITCH
 import '../../glitch/modules/novel/widgets/novel_reader_surface_glitch.dart'; // GLITCH
 import '../../glitch/modules/novel/widgets/novel_settings_glitch.dart'; // GLITCH
+
 import 'package:collection/collection.dart'; // GLITCH
 import 'package:mangayomi/utils/extensions/dom_extensions.dart'; // GLITCH
+
 import '../../glitch/modules/novel/widgets/novel_page_text_scale_glitch.dart'; // GLITCH
-import 'package:flutter/foundation.dart' show compute;
+
+import 'package:flutter/foundation.dart';
+
 import '../../glitch/modules/novel/utils/novel_menu_system_ui_glitch.dart'; // GLITCH
+
 import 'package:mangayomi/glitch/modules/reader_common/scroll_stop_tap_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/services/reader_keys_glitch.dart'; // GLITCH
+
 import '../../glitch/modules/novel/novel_chapter_boundary_glitch.dart'; // GLITCH
+
 import 'package:mangayomi/glitch/modules/novel/widgets/novel_tap_zones_glitch.dart'; // GLITCH
 import 'package:flutter_html/flutter_html.dart'; // GLITCH
 import 'package:html/dom.dart' as dom; // GLITCH
 import 'package:flutter/widgets.dart' as widgets; // GLITCH
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -82,7 +91,6 @@ part '../../glitch/modules/novel/novel_sequence_tts_glitch.dart'; // GLITCH
 part '../../glitch/modules/novel/novel_tts_away_glitch.dart'; // GLITCH
 part '../../glitch/modules/novel/novel_scroll_view_glitch.dart'; // GLITCH
 part '../../glitch/modules/novel/novel_paged_view_glitch.dart'; // GLITCH
-part '../../glitch/modules/novel/novel_translate_reader_glitch.dart'; // GLITCH
 part '../../glitch/modules/novel/novel_reader_view_glitch.dart'; // GLITCH
 
 class NovelReaderView extends ConsumerWidget {
@@ -96,7 +104,12 @@ class NovelReaderView extends ConsumerWidget {
 }
 
 class NovelWebView extends ConsumerStatefulWidget {
-  const NovelWebView({super.key, required this.chapter, required this.result, this.onChapterGlitch}); // GLITCH
+  const NovelWebView({
+    super.key,
+    required this.chapter,
+    required this.result,
+    this.onChapterGlitch,
+  }); // GLITCH
   final ValueChanged<Chapter>? onChapterGlitch; // GLITCH
 
   final Chapter chapter;
@@ -115,7 +128,6 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
         ReaderAutoScroll,
         NovelPaginationAndTtsMixin<NovelWebView>,
         ReaderSession<NovelWebView> {
-
   @override
   ValueNotifier<bool> get autoScrollEnabled => _autoScroll;
   @override
@@ -152,8 +164,7 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
   late ReaderMode _readerMode = readerController.getReaderMode();
   NovelReaderController? _popHistoryGlitch; // GLITCH
   late final String? _novelInitialProgressGlitch; // GLITCH
-  final _novelScrollTapGlitch =
-      ReaderScrollTapIntentGlitch(); // GLITCH
+  final _novelScrollTapGlitch = ReaderScrollTapIntentGlitch(); // GLITCH
 
   @override
   bool scrolled = false;
@@ -172,14 +183,23 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
       offset = scrollController.offset;
       maxOffset = scrollController.position.maxScrollExtent;
       rebuildDetail.add(offset);
-      if (scrolled) readerController.setChapterOffset(offset, maxOffset, false); // GLITCH
+      if (scrolled) {
+        readerController.setChapterOffset(offset, maxOffset, false); // GLITCH
+      }
     }
   }
 
   @override
   void didUpdateWidget(covariant NovelWebView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _novelTranslationChangedGlitch(oldWidget); // GLITCH
+    if (oldWidget.chapter.id != widget.chapter.id) return;
+    if (oldWidget.result.asData?.value.$1 == widget.result.asData?.value.$1) {
+      return;
+    }
+    if (!_sequence.ttsContinuation.pending) {
+      NovelTtsService.instance.stop();
+    }
+    chapterMinutes = null;
   }
 
   @override
@@ -210,7 +230,8 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) { // GLITCH
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // GLITCH
     if (state == AppLifecycleState.resumed) {
       resumeSession();
       _sequence.ttsForeground();
@@ -344,7 +365,10 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
     lastReaderMode = _readerMode;
 
     return _readerSurfaceGlitch(
-      context, effectivePageMode, backgroundColor, showProgress,
+      context,
+      effectivePageMode,
+      backgroundColor,
+      showProgress,
     );
   }
 
@@ -531,11 +555,10 @@ class _NovelWebViewState extends ConsumerState<NovelWebView>
   void _isViewFunction() => _isViewFunctionGlitch(); // GLITCH
 
   // GLITCH
-  Widget _menu(Widget Function(bool menu) build) =>
-      ValueListenableBuilder(
-        valueListenable: _menuVisible,
-        builder: (context, menu, _) => build(menu),
-      );
+  Widget _menu(Widget Function(bool menu) build) => ValueListenableBuilder(
+    valueListenable: _menuVisible,
+    builder: (context, menu, _) => build(menu),
+  );
 
   // GLITCH
   Widget _novelProgressBannerGlitch(PageMode mode, [ReaderItem? item]) =>

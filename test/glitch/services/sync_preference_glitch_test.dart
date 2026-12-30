@@ -174,7 +174,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Live Sync'), findsNothing);
         expect(find.text('AI API'), findsNothing);
-        expect(find.text('Library'), findsOneWidget);
+        expect(router.state.uri.path, '/general');
+        expect(find.widgetWithText(AppBar, 'General'), findsOneWidget);
         router.go(path);
         await tester.pumpAndSettle();
         expect(router.state.uri.path, '/sync');
