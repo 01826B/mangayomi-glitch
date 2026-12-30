@@ -331,9 +331,7 @@ class PageTranslateSettingGlitch {
   static const translators = [
     translatorPlatform,
     translatorAssistant,
-    'openai',
-    'claude',
-    aiApiCompatibleGlitch,
+    ...aiApiProvidersGlitch,
     legacyApple,
     'gemma4_e2b',
     'gemma4_e4b',

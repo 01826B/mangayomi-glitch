@@ -183,12 +183,8 @@ class PageTranslateTilesGlitch extends ConsumerWidget {
                 PageTranslateSettingGlitch.translatorAssistant,
                 ko ? '글리치 어시스턴트' : 'Glitch Assistant',
               ),
-              const ShioriChoice('openai', 'OpenAI'),
-              const ShioriChoice('claude', 'Claude'),
-              ShioriChoice(
-                aiApiCompatibleGlitch,
-                ko ? 'OpenAI 호환' : 'OpenAI compatible',
-              ),
+              for (final provider in aiApiProvidersGlitch)
+                ShioriChoice(provider, aiApiProviderNameGlitch(provider, ko)),
             ],
             onPicked: (translator) =>
                 save(value.copyWith(translator: translator)),

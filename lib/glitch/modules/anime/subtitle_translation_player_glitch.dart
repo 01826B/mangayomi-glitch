@@ -104,12 +104,11 @@ class SubtitleTranslationPlayerGlitch extends ChangeNotifier {
           : SubtitleDocumentGlitch.parse(content);
       await aiApiSettingGlitch.load();
       final setting = aiApiSettingGlitch.current;
-      final key = await AiApiKeysGlitch.read(provider);
+      final chosenProvider = provider;
+      final key = await AiApiKeysGlitch.read(chosenProvider);
       cancellation.throwIfCancelled();
       if (generation != _generation || _closed) return;
-      final chosenProvider = provider,
-          chosenSource = source,
-          chosenTarget = target;
+      final chosenSource = source, chosenTarget = target;
       final identity = jsonEncode([
         mediaIdentity,
         original.title,
@@ -123,10 +122,10 @@ class SubtitleTranslationPlayerGlitch extends ChangeNotifier {
         cacheKey: subtitleCacheKeyGlitch(
           identity,
           content ?? 'decoded-subtitles-v1',
-          provider,
+          chosenProvider,
           setting,
-          source,
-          target,
+          chosenSource,
+          chosenTarget,
           key,
         ),
         cache: subtitleTranslationCacheGlitch,
