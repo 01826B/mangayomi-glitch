@@ -15,6 +15,50 @@ class _Player extends Fake implements Player {
 }
 
 void main() {
+  testWidgets(
+    'failure keeps its mode and retry is only offered while enabled',
+    (tester) async {
+      final player = _Player();
+      final controller = subtitleTranslationPlayerGlitch(player);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SubtitleTranslationTilesGlitch(
+              player: player,
+              mediaIdentity: 'fixture',
+            ),
+          ),
+        ),
+      );
+      for (final mode in SubtitleTranslationModeGlitch.values) {
+        controller.mode = mode;
+        controller.error = const FormatException('subtitle_time');
+        controller.refresh();
+        await tester.pump();
+        expect(find.text('Subtitle translation failed'), findsOneWidget);
+        expect(
+          find.text('Retry'),
+          mode == SubtitleTranslationModeGlitch.off
+              ? findsNothing
+              : findsOneWidget,
+        );
+        expect(
+          find.text(switch (mode) {
+            SubtitleTranslationModeGlitch.off => 'Off',
+            SubtitleTranslationModeGlitch.translated => 'Translation only',
+            SubtitleTranslationModeGlitch.bilingual =>
+              'Original and translation',
+          }),
+          findsOneWidget,
+        );
+      }
+      controller.loading = true;
+      controller.refresh();
+      await tester.pump();
+      expect(find.text('Loading'), findsOneWidget);
+      expect(find.text('Subtitle translation failed'), findsNothing);
+    },
+  );
   testWidgets('translation follows all subtitle controls, tracks and actions', (
     tester,
   ) async {

@@ -7,6 +7,12 @@ import 'package:mangayomi/glitch/modules/more/settings/settings_screen_glitch.da
 import 'package:mangayomi/modules/more/settings/settings_search.dart';
 
 void main() {
+  test('anime instructions share the AI API route in both languages', () {
+    for (final l in [AppLocalizationsEn(), AppLocalizationsKo()]) {
+      final query = l.localeName == 'ko' ? '애니 지침' : 'Anime instructions';
+      expect(searchSettings(query, l).single.route, '/glitchAiApi');
+    }
+  });
   test('moved options use native routes in both languages', () {
     for (final l in [AppLocalizationsEn(), AppLocalizationsKo()]) {
       final groups = {

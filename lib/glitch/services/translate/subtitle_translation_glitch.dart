@@ -157,7 +157,7 @@ String subtitleCacheKeyGlitch(
           provider,
           setting.model(provider),
           setting.endpoint(provider)?.toString(),
-          setting.mangaInstructions,
+          setting.subtitleInstructions,
           setting.outputTokens,
           source,
           target,

@@ -166,12 +166,16 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
         },
       },
       if (ai != null) ...{
-        'client.ai_api': ai
-            .copyWith(
-              compatibleUrl: '',
-              models: {...ai.models}..remove('gemini'),
-            )
-            .toJson(),
+        'client.ai_api':
+            ai
+                .copyWith(
+                  compatibleUrl: '',
+                  models: {...ai.models}..remove('gemini'),
+                )
+                .toJson()
+              ..remove('anime_instructions'),
+        if (ai.animeInstructions != null)
+          'client.anime_instructions': ai.animeInstructions,
         if (ai.models.containsKey('gemini') ||
             known.containsKey('client.gemini_model'))
           'client.gemini_model': ai.models['gemini'] ?? '',
@@ -697,13 +701,15 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       }
       final aiApi = value('client.ai_api');
       final model = value('client.gemini_model') as String?;
-      if (aiApi != null || model != null) {
+      final anime = value('client.anime_instructions') as String?;
+      if (aiApi != null || model != null || anime != null) {
         final existing = await ref.read(aiApiProviderGlitch.future);
         final settings = aiApi == null
             ? existing
             : AiApiSettingGlitch.fromJson(liveSyncMapGlitch(aiApi));
         final gemini = model?.trim() ?? existing.models['gemini'] ?? '';
         final incoming = settings.copyWith(
+          animeInstructions: anime ?? existing.animeInstructions,
           compatibleUrl: existing.compatibleUrl,
           models: {
             for (final entry in settings.models.entries)

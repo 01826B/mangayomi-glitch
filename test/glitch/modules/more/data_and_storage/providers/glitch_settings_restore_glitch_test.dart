@@ -128,8 +128,9 @@ void main() {
         .writeAsStringSync('[{"id":"a1","name":"home"}]');
     File('${source.path}/glitch_source_exit.json')
         .writeAsStringSync('{"42":"node:home"}');
-    File('${source.path}/glitch_ai_api.json')
-        .writeAsStringSync('{"manga_instructions":"restored"}');
+    File('${source.path}/glitch_ai_api.json').writeAsStringSync(
+      '{"manga_instructions":"restored","anime_instructions":"restored anime"}',
+    );
     final section = await backupGlitchSettingsGlitch(() async => source);
     expect(section, hasLength(14));
     expect(section, isNot(contains('glitch_fit_resize')));
@@ -162,6 +163,7 @@ void main() {
       'restored',
     );
     expect(aiApiSettingGlitch.current.mangaInstructions, 'restored');
+    expect(aiApiSettingGlitch.current.animeInstructions, 'restored anime');
     expect(CastAssistantGlitch.current, isTrue);
     expect(DownloadAssistantGlitch.current, isTrue);
     expect(SeekHideGlitch.current, isTrue);
@@ -203,6 +205,7 @@ void main() {
       aiApiDefaultMangaInstructionsGlitch,
     );
     expect(CastAssistantGlitch.current, isFalse);
+    expect(aiApiSettingGlitch.current.animeInstructions, isNull);
     expect(await container.read(castAssistantProviderGlitch.future), isFalse);
   });
 }

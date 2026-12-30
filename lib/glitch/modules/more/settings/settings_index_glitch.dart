@@ -21,6 +21,7 @@ final settingsIndexGlitch = <SettingsEntry>[
     ('API 키', 'API key', '/glitchAiApi'),
     ('제공자별 모델', 'Provider model', '/glitchAiApi'),
     ('만화 지침', 'Manga instructions', '/glitchAiApi'),
+    ('애니 지침', 'Anime instructions', '/glitchAiApi'),
     ('소설 지침', 'Novel instructions', '/glitchAiApi'),
     ('출력 한도', 'Output limit', '/glitchAiApi'),
     ('글자 인식', 'Text recognition', 'translate'),

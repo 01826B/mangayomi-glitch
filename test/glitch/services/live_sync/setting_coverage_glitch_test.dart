@@ -44,7 +44,7 @@ const _synced = <String, Object>{
     'client.page_translate_translator',
     'client.page_translate_options',
   ],
-  'glitch_ai_api.json': ['client.ai_api'],
+  'glitch_ai_api.json': ['client.ai_api', 'client.anime_instructions'],
   'glitch_reader_keys.json': ['reader_keys'],
   'glitch_novel_defaults.json': [
     'novel_defaults',
