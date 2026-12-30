@@ -1,3 +1,5 @@
+// GLITCH
+import 'package:mangayomi/glitch/modules/anime/subtitle_translation_player_glitch.dart';
 /// This file is a part of media_kit (https://github.com/media-kit/media-kit).
 ///
 /// Copyright © 2021 & onwards, Hitesh Kumar Saini <saini123hitesh@gmail.com>.
@@ -63,7 +65,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
     style = widget.configuration.style;
     textAlign = widget.configuration.textAlign;
     padding = widget.configuration.padding;
-    return LayoutBuilder(
+    return ListenableBuilder(listenable: subtitleTranslationPlayerGlitch(widget.controller.player), builder: (context, _) => LayoutBuilder( // GLITCH
       builder: (context, constraints) {
         final nr = (constraints.maxWidth * constraints.maxHeight);
         const dr =
@@ -81,7 +83,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
             alignment: Alignment.bottomCenter,
             child: Text(
               [
-                for (final line in subtitle)
+                for (final line in subtitleTranslationPlayerGlitch(widget.controller.player).displayLines(subtitle)) // GLITCH
                   if (line.trim().isNotEmpty) line.trim(),
               ].join('\n'),
               style: subtileTextStyle(ref),
@@ -91,7 +93,7 @@ class _CustomSubtitleViewState extends ConsumerState<CustomSubtitleView> {
           ),
         );
       },
-    );
+    )); // GLITCH
   }
 }
 
