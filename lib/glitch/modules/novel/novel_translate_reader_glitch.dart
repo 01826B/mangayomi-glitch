@@ -6,7 +6,7 @@ extension _NovelTranslationReaderGlitch on _NovelWebViewState {
     if (oldWidget.result.asData?.value.$1 == widget.result.asData?.value.$1) {
       return;
     }
-    if (!_sequenceGlitch.ttsContinuation.pending) {
+    if (!_sequence.ttsContinuation.pending) {
       NovelTtsService.instance.stop();
     }
     chapterMinutes = null;

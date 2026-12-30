@@ -148,6 +148,7 @@ Future<ChapterConsolidation> consolidateChapterDuplicates(
                 '$archiveName.cbz',
                 folder,
                 '$archiveName.mp4',
+                '$archiveName.mkv', // GLITCH
                 '$name.html',
               ].contains(p.basename(path)),
             )

@@ -42,7 +42,6 @@ mixin AnimeMpvBridgeMixin<T extends riv.ConsumerStatefulWidget>
   ValueNotifier<List<CustomButton>?> get mpvCustomButtons;
   ValueNotifier<List<(String, int)>> get mpvChapterMarks;
   ValueNotifier<int?> get mpvCurrentChapterMark;
-  ValueNotifier<String> get mpvSelectedShader;
   TextEditingController get mpvSubDelayController;
   TextEditingController get mpvSubSpeedController;
   TextEditingController get mpvAudioDelayController;
@@ -320,10 +319,6 @@ mixin AnimeMpvBridgeMixin<T extends riv.ConsumerStatefulWidget>
               )
               .toList();
         }
-        break;
-      case "mangayomi/selected_shader":
-        final text = _readMpvString(value);
-        mpvSelectedShader.value = text ?? '';
         break;
     }
   }

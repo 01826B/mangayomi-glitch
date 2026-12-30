@@ -5,7 +5,7 @@ import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi/glitch/services/media_remote_glitch.dart';
-import 'package:mangayomi/glitch/modules/novel/utils/novel_prepared_chapter_glitch.dart';
+import 'package:mangayomi/modules/novel/novel_reader_controller_provider.dart';
 import 'package:mangayomi/glitch/providers/novel_translation_queue_glitch.dart';
 import 'package:mangayomi/glitch/services/cast/cast_foreground_glitch.dart';
 import 'package:mangayomi/glitch/services/isolate_service_glitch.dart';

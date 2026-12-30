@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/services/cast/controller_glitch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/l10n/generated/app_localizations_en.dart';
 import 'package:mangayomi/l10n/generated/app_localizations_ko.dart';
@@ -6,19 +7,77 @@ import 'package:mangayomi/glitch/modules/more/settings/settings_screen_glitch.da
 import 'package:mangayomi/modules/more/settings/settings_search.dart';
 
 void main() {
+  test('global controls open the matching reader section and novel tab', () {
+    for (final (query, route, extra) in [
+      ('Back gesture dead zone', '/readerSettingsSection', 2),
+      ('Webtoon and vertical side margins', '/readerSettingsSection', 0),
+      ('Arrow key seek interval', '/playerMode', null),
+      ('TTS background playback', '/novelReaderMode', 'tts'),
+      ('Novel tap zones', '/novelReaderMode', null),
+      ('Remove extra paragraph spacing', '/novelReaderMode', null),
+    ]) {
+      final hit = searchSettings(query, AppLocalizationsEn()).single;
+      expect((hit.route, hit.extra), (route, extra));
+    }
+  });
+
+  test('download controls open native downloads and the cleanup route', () {
+    for (final l in [AppLocalizationsEn(), AppLocalizationsKo()]) {
+      final ko = l.localeName == 'ko';
+      for (final query in [
+        ko ? '만화 읽는 중 미리 다운로드' : 'Download ahead while reading manga',
+        ko ? '소설 읽는 중 미리 다운로드' : 'Download ahead while reading novels',
+        ko ? '애니 보는 중 미리 다운로드' : 'Download ahead while watching anime',
+        ko ? '다운로드 어시스턴트에 위임' : 'Delegate downloads to Glitch Assistant',
+      ]) {
+        final hit = searchSettings(query, l).single;
+        expect(hit.route, '/downloads');
+        expect(hit.section(l), l.downloads);
+      }
+      expect(
+        searchSettings(
+          l.download_ahead,
+          l,
+        ).every((e) => e.route == '/downloads'),
+        isTrue,
+      );
+      expect(
+        searchSettings(ko ? '다운로드한 작품' : 'Downloaded works', l).single.route,
+        '/glitchDownloads',
+      );
+    }
+  });
+
   test('enhancement search opens the moved Manga and Anime menus', () {
     for (final l10n in [AppLocalizationsKo(), AppLocalizationsEn()]) {
       final ko = l10n.localeName.startsWith('ko');
+      final page = ko ? '페이지 전환 방식' : 'Page transition';
+      for (final query in [page, ko ? '플립북' : 'Flipbook']) {
+        expect(
+          searchSettings(
+            query,
+            l10n,
+          ).where((hit) => hit.title(l10n) == page).map((hit) => hit.route),
+          unorderedEquals(['/readerSettingsSection', '/novelReaderMode']),
+        );
+      }
+      expect(
+        searchSettings(
+          ko ? '넘김 애니메이션 생략' : 'Skip left-to-right page animation',
+          l10n,
+        ).single.title(l10n),
+        page,
+      );
+      final root = searchSettings(ko ? '업스케일' : 'Upscale', l10n).first;
+      expect(root.extra, 'upscale');
+      expect(root.section(l10n), ko ? '업스케일' : 'Upscale');
       for (final query in [
         ko ? '프레임 보간' : 'Frame interpolation',
         ko ? '기본 업스케일' : 'Default upscale',
       ]) {
         final hit = searchSettings(query, l10n).single;
         expect(hit.extra, 'upscale-anime');
-        expect(
-          hit.section(l10n),
-          contains(ko ? '업스케일 › 애니' : 'Upscale › Anime'),
-        );
+        expect(hit.section(l10n), ko ? '업스케일 › 애니' : 'Upscale › Anime');
       }
       final manga = searchSettings(
         ko ? '만화 업스케일' : 'Manga upscale',
@@ -30,12 +89,24 @@ void main() {
         ko ? '모델 설정' : 'Model settings',
         l10n,
       ).first;
-      expect(models.title(l10n), ko ? '모델 설정' : 'Model settings');
+      expect(models.title(l10n), ko ? '모델' : 'Models');
+      for (final (label, route) in [
+        (ko ? 'AI 키' : 'AI keys', '/glitchAiApi'),
+        ('AI API', '/glitchAiApi'),
+        (ko ? '모델' : 'Models', '/glitchModels'),
+        (ko ? '번역' : 'Translation', '/glitchSection'),
+        (ko ? '글리치 어시스턴트' : 'Glitch Assistant', '/glitchAssistant'),
+      ]) {
+        final hit = searchSettings(label, l10n).first;
+        expect(hit.route, route, reason: label);
+        expect(hit.section(l10n), startsWith('AI › '));
+        if (route == '/glitchSection') expect(hit.extra, 'translate');
+      }
       expect(models.route, '/glitchModels');
       expect(models.section(l10n), contains(ko ? '모델 설정' : 'Model settings'));
       expect(
-        searchSettings(ko ? '오버레이 통계' : 'Overlay stats', l10n).single.extra,
-        'player',
+        searchSettings(ko ? '오버레이 통계' : 'Overlay stats', l10n).single.route,
+        '/playerMode',
       );
     }
   });
@@ -61,9 +132,27 @@ void main() {
       searchSettings('server token', AppLocalizationsEn()).single.route,
       '/glitchAssistant',
     );
+    final cast = searchSettings('Chromecast', AppLocalizationsEn());
+    if (castSupportedGlitch) {
+      expect(cast.first.extra, 'cast');
+      expect(cast.first.section(AppLocalizationsKo()), '크롬캐스트');
+      expect(cast.first.section(AppLocalizationsEn()), 'Chromecast');
+    } else {
+      expect(cast, isEmpty);
+    }
     final sni = searchSettings('SNI', AppLocalizationsEn()).single;
-    expect(sni.route, '/glitchSection');
-    expect(sni.extra, 'network');
+    expect(sni.route, '/general');
+    expect(sni.extra, isNull);
+    for (final entry in settingsIndexGlitch.where(
+      (e) => const [
+        '/general',
+        '/glitchWireguard',
+        '/glitchExitSources',
+      ].contains(e.route),
+    )) {
+      expect(entry.section(AppLocalizationsEn()), 'General › Network');
+      expect(entry.section(AppLocalizationsKo()), '일반 › 네트워크');
+    }
     for (final entry in settingsIndexGlitch) {
       if (entry.route == '/glitchSection') {
         final section = GlitchSectionGlitch.of(entry.extra! as String);

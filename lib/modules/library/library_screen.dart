@@ -1,8 +1,6 @@
 // ignore_for_file: use_build_context_synchronously
 
-import '../../glitch/modules/library/providers/library_counts_glitch.dart'; // GLITCH
-import '../../glitch/modules/library/widgets/continue_shelf_glitch.dart'; // GLITCH
-import 'package:mangayomi/glitch/modules/library/providers/library_stream_glitch.dart'; // GLITCH
+import 'widgets/continue_shelf.dart'; // GLITCH
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';

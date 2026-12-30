@@ -1,3 +1,4 @@
+import 'package:mangayomi/glitch/modules/manga/download/share_download_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/utils/widget_wrap_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/download/tv_download_menu_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/manga/download/novel_translation_status_glitch.dart'; // GLITCH
@@ -35,7 +36,7 @@ class ChapterPageDownload extends ConsumerWidget {
   }
 
   void _sendFile(BuildContext context) async {
-    final files = (await _downloadedFiles()).map((e) => XFile(e.path)).toList();
+    final files = (await _downloadedFiles()).map(shareFileGlitch).toList(); // GLITCH
     if (files.isNotEmpty && context.mounted) {
       final box = context.mounted
           ? context.findRenderObject() as RenderBox?
@@ -74,6 +75,7 @@ class ChapterPageDownload extends ConsumerWidget {
     if (name == null || name.isEmpty) return const [];
     final storageProvider = StorageProvider();
     final chapterName = name.replaceForbiddenCharacters(' ');
+    if (await sharedEpisodeGlitch(chapter, chapterName) case final files?) return files; // GLITCH
     final candidates = <FileSystemEntity>[];
 
     final mangaDir = await storageProvider.getMangaMainDirectory(chapter);
@@ -81,7 +83,7 @@ class ChapterPageDownload extends ConsumerWidget {
       candidates.addAll([
         File(p.join(mangaDir.path, "$name.cbz")),
         File(p.join(mangaDir.path, "$chapterName.cbz")),
-        File(p.join(mangaDir.path, "$chapterName.mp4")),
+        // GLITCH
         File(p.join(mangaDir.path, "$name.html")),
       ]);
       final chapterDir = await storageProvider.getMangaChapterDirectory(

@@ -44,7 +44,7 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
       ? Axis.horizontal
       : Axis.vertical;
   @override
-  bool get turnAnimated => reader.ref.read(animatePageTransitionsStateProvider);
+  bool get turnAnimated => reader.ref.read(readerTransitionGlitch(reader._cachedReaderMode)).animated; // GLITCH
   @override
   bool get zoomed => reader.isCurrentPageZoomed;
   @override
@@ -64,11 +64,16 @@ class _MangaSequence extends ReaderSequence<ReaderEntry> {
   /// The pages of a chapter as the view shows them: one by one, or two to a spread.
   List<List<UChapDataPreload>> units(int? id) =>
       _units.putIfAbsent((id, spread, _singleFirst), () {
+        if (!spread) {
+          return [
+            for (final page in reader.pages)
+              if (page.chapter?.id == id) [page],
+          ];
+        }
         final own = [
           for (final page in reader.pages)
             if (page.chapter?.id == id) page,
         ];
-        if (!spread) return own.map((page) => [page]).toList();
         return [
           for (final s in ReaderPageIndexMath.buildSpreads(
             own,

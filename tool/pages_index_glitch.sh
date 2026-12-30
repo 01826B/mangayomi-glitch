@@ -151,13 +151,6 @@ cat <<HEAD
     <a class="btn" href="sidestore://source?url=$altstore_source"><b>SideStore</b><small>iOS</small></a>
   </div>
 </section>
-<section class="card">
-  <h2>Livesync 서버</h2>
-  <div class="list">
-    <a class="row" href="livesync-server/compose.yaml" download><span class="t"><b>compose.yaml</b><small>Docker Compose 샘플</small></span></a>
-    <a class="row" href="livesync-server/.env" download=".env"><span class="t"><b>.env</b><small>환경 변수 샘플</small></span></a>
-  </div>
-</section>
 </div>
 <footer><a href="latest.json">latest.json</a> · <a href="altstore.json">altstore.json</a> · <a href="feather.json">feather.json</a></footer>
 </main>

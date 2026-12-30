@@ -594,6 +594,12 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
             .read(browseLayoutProviderGlitch.notifier)
             .setSwapPopularLatest(swap as bool);
       }
+      await ref
+          .read(novelDefaultsGlitchProvider.notifier)
+          .applyParagraphSpacing(
+            value('client.novel_paragraph_spacing') as int?,
+            value('novel_reader.novelRemoveExtraParagraphSpacing') as bool?,
+          );
       final ttsAutoNext = value('client.novel_tts_auto_next');
       if (ttsAutoNext is bool &&
           ref.read(novelDefaultsGlitchProvider).ttsAutoNext != ttsAutoNext) {
@@ -608,14 +614,6 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
         await ref
             .read(novelDefaultsGlitchProvider.notifier)
             .setTtsNextDelaySeconds(ttsDelay);
-      }
-      final paragraphSpacing = value('client.novel_paragraph_spacing');
-      if (paragraphSpacing != null &&
-          ref.read(novelDefaultsGlitchProvider).paragraphSpacing !=
-              paragraphSpacing) {
-        await ref
-            .read(novelDefaultsGlitchProvider.notifier)
-            .setParagraphSpacing(paragraphSpacing as int);
       }
       final hideNotice = value('client.hide_chapter_number_notice');
       if (hideNotice != null &&

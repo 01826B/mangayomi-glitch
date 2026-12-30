@@ -349,11 +349,7 @@ void main() {
               ]
               .expand((dir) => dir.listSync(recursive: true))
               .whereType<File>()
-              .where(
-                (file) =>
-                    file.path.endsWith('.dart') &&
-                    !file.path.endsWith('library_stream_glitch.dart'),
-              );
+              .where((file) => file.path.endsWith('.dart'));
       expect(sources.length, greaterThan(20));
       final unreadCount =
           RegExp(
@@ -365,7 +361,13 @@ void main() {
           );
       expect(unreadCount, isNotNull);
       final text = [
-        for (final file in sources) file.readAsStringSync(),
+        for (final file in sources)
+          file.readAsStringSync().replaceAll(
+            RegExp(
+              r'const librarySettings(?:Churn|PerManga)KeysGlitch = <String>\{[^}]*\};',
+            ),
+            '',
+          ),
         unreadCount![0]!,
       ].join('\n');
       for (final key in librarySettingsPerMangaKeysGlitch) {

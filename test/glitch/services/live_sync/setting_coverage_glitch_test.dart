@@ -122,7 +122,10 @@ void main() {
   test('every glitch setting file is backed up or says why not', () {
     final name = RegExp(r"""['/](glitch_[A-Za-z0-9_]+(?:\.json)?)'""");
     final found = <String>{
-      for (final file in Directory('lib/glitch').listSync(recursive: true))
+      for (final file in [
+        ...Directory('lib/glitch').listSync(recursive: true),
+        File('lib/services/http/hls_proxy.dart'),
+      ])
         if (file is File && file.path.endsWith('.dart'))
           for (final match in name.allMatches(file.readAsStringSync()))
             match[1]!,

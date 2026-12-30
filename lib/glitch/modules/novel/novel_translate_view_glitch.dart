@@ -1,6 +1,6 @@
 import 'package:mangayomi/glitch/utils/locale_glitch.dart';
 
-import 'utils/novel_prepared_chapter_glitch.dart';
+import 'package:mangayomi/modules/novel/novel_reader_controller_provider.dart';
 
 import 'package:mangayomi/glitch/providers/novel_translation_queue_glitch.dart';
 

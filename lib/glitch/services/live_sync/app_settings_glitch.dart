@@ -103,12 +103,6 @@ Map<String, dynamic> liveSyncAppSettingsGlitch(
   'general.customDohUrl': s.customDohUrl ?? '',
   'general.cfProxyUrl': s.cfProxyUrl ?? '',
   'general.userAgent': s.userAgent ?? Settings().userAgent!,
-  'general.enableDiscordRpc': s.enableDiscordRpc ?? true,
-  'general.hideDiscordRpcInIncognito': s.hideDiscordRpcInIncognito ?? true,
-  'general.rpcShowReadingWatchingProgress':
-      s.rpcShowReadingWatchingProgress ?? true,
-  'general.rpcShowTitle': s.rpcShowTitle ?? true,
-  'general.rpcShowCoverImage': s.rpcShowCoverImage ?? true,
   'general.showNavDoubleTapTooltip': s.showNavDoubleTapTooltip ?? true,
   'general.algorithmWeights': (s.algorithmWeights ?? AlgorithmWeights())
       .toJson(),
@@ -202,11 +196,6 @@ bool validLiveSyncSettingGlitch(String key, dynamic value) {
     case 'ignore_certificate_errors':
     case 'general.autoLibraryUpdateWifiOnly':
     case 'general.doHEnabled':
-    case 'general.enableDiscordRpc':
-    case 'general.hideDiscordRpcInIncognito':
-    case 'general.rpcShowReadingWatchingProgress':
-    case 'general.rpcShowTitle':
-    case 'general.rpcShowCoverImage':
     case 'general.showNavDoubleTapTooltip':
     case 'browse.checkForExtensionUpdates':
     case 'browse.autoExtensionsUpdates':
@@ -309,16 +298,6 @@ Set<String> applyLiveSyncAppSettingsGlitch(
         s.cfProxyUrl = value as String;
       case 'general.userAgent':
         s.userAgent = value as String;
-      case 'general.enableDiscordRpc':
-        s.enableDiscordRpc = value as bool;
-      case 'general.hideDiscordRpcInIncognito':
-        s.hideDiscordRpcInIncognito = value as bool;
-      case 'general.rpcShowReadingWatchingProgress':
-        s.rpcShowReadingWatchingProgress = value as bool;
-      case 'general.rpcShowTitle':
-        s.rpcShowTitle = value as bool;
-      case 'general.rpcShowCoverImage':
-        s.rpcShowCoverImage = value as bool;
       case 'general.showNavDoubleTapTooltip':
         s.showNavDoubleTapTooltip = value as bool;
       case 'general.algorithmWeights':
@@ -367,16 +346,6 @@ void refreshLiveSyncAppSettingsGlitch(Ref ref, Set<String> changed) {
         ref.invalidate(doHProviderStateProvider);
       case 'general.userAgent':
         ref.invalidate(userAgentStateProvider);
-      case 'general.enableDiscordRpc':
-        ref.invalidate(enableDiscordRpcStateProvider);
-      case 'general.hideDiscordRpcInIncognito':
-        ref.invalidate(hideDiscordRpcInIncognitoStateProvider);
-      case 'general.rpcShowReadingWatchingProgress':
-        ref.invalidate(rpcShowReadingWatchingProgressStateProvider);
-      case 'general.rpcShowTitle':
-        ref.invalidate(rpcShowTitleStateProvider);
-      case 'general.rpcShowCoverImage':
-        ref.invalidate(rpcShowCoverImageStateProvider);
       case 'general.showNavDoubleTapTooltip':
         ref.invalidate(showNavDoubleTapTooltipStateProvider);
       case 'general.algorithmWeights':

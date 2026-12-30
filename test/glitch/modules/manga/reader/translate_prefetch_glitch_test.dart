@@ -229,6 +229,30 @@ void main() {
     },
   );
 
+  test('disposing queued translation releases the foreground wait and clears status', () async {
+    final queue = TranslatePrefetchGlitch();
+    addTearDown(() => translateForegroundGlitch.value = 0);
+    translateForegroundGlitch.value = 1;
+    var notifications = 0;
+    void count() => notifications++;
+    translateQueueStatusGlitch.addListener(count);
+    addTearDown(() => translateQueueStatusGlitch.removeListener(count));
+    queue.configure(
+      amount: 2,
+      setting: setting,
+      locale: const Locale('ko'),
+      start: 0,
+    );
+    queue.maybeAdd(index: 1, startIdx: 0, path: '/p1', page: page(1));
+    queue.maybeAdd(index: 2, startIdx: 0, path: '/p2', page: page(2));
+    await Future<void>.delayed(Duration.zero);
+    expect(notifications, 1);
+    queue.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(translateQueueStatusGlitch.value, isEmpty);
+    expect(notifications, 2);
+  });
+
   test('ahead pages wait while a visible page is being translated', () async {
     final calls = <String>[];
     final gates = <String, Completer<void>>{};
