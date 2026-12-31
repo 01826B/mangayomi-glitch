@@ -21,6 +21,7 @@ import 'package:mangayomi/providers/l10n_providers.dart';
 
 const liveSyncExtendedSettingGroupsGlitch = {
   'appearance_settings',
+  'navigation_settings',
   'reader_settings',
   'novel_reader_settings',
   'player_settings',

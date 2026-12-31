@@ -95,9 +95,6 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
         ? <String, dynamic>{}
         : liveSyncMapGlitch(jsonDecode(deferred.data));
     final network = ref.read(sniFragmentConfigProvider);
-    final before = account.supportsSettingEntries
-        ? settingEntriesBeforeGlitch(journal)
-        : const <String, dynamic>{};
     final known = liveSyncMapGlitch(switch (journal?.getSync(
       'local',
       'settings/glitch',
@@ -105,6 +102,10 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       final row? => jsonDecode(row.data)['value'],
       null => null,
     });
+    final previous = expandSettingEntriesGlitch(known);
+    final before = account.supportsSettingEntries
+        ? previous
+        : const <String, dynamic>{};
     final page = ref.read(pageTranslateProviderGlitch).value;
     final ai = ref.read(aiApiProviderGlitch).value;
     final values = <String, dynamic>{
@@ -201,7 +202,7 @@ extension _LiveSyncSettingsRuntimeGlitch on LiveSyncRuntimeGlitch {
       if (account.supportsSettingsGroups)
         ...liveSyncAppSettingsGlitch(
           journal?.db.settings.getSync(227) ?? Settings(),
-          before: settingEntriesBeforeGlitch(journal),
+          before: previous,
         ),
     };
     if (account.supportsTitleReaderSettings) {

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:mangayomi/modules/more/settings/general/gamepad_setting.dart';
 
 // GLITCH
 import 'package:mangayomi/glitch/modules/more/settings/chapter_number_notice_glitch.dart';
@@ -222,6 +223,7 @@ class _GeneralStateScreen extends ConsumerState<GeneralScreen> {
           ShioriSettingsGroup(
             title: l10n.other,
             children: [
+              if (Platform.isLinux) const GamepadSetting(),
               // Linux only: url_launcher can only reach the OS default handler,
               // so this is the one platform where a named browser is possible.
               // Re-scan on open so a browser installed since the last visit

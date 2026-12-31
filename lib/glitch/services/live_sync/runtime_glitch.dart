@@ -408,12 +408,32 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         });
   }
 
+  bool _deltaDrain(LiveSyncJournalGlitch j) =>
+      j.getSync('control', 'delta_drain')?.data == 'true' ||
+      account.supportsFieldDelta &&
+          j.getSync('control', 'field_delta_ready')?.data != 'true';
+
+  Future<void> _checkDeltaSupport(LiveSyncJournalGlitch j) async {
+    if (!account.supportsFieldDelta &&
+        j.getSync('control', 'field_delta_ready') != null) {
+      await dbWriteQueue.run(
+        () => j.db.writeTxnSync(() {
+          j.records.deleteByKeySync(
+            j.recordKey('control', 'field_delta_ready'),
+          );
+        }),
+      );
+    }
+  }
+
   LiveSyncOutboxGlitch _sender(LiveSyncJournalGlitch j) {
     final protocol = account.syncProtocol;
     final worker = _worker!;
     Future<Map<String, dynamic>> request(Map<String, dynamic> body) async {
       var compact =
-          account.supportsCompactReceipt && body['cursor'] == _cursor(j);
+          account.supportsCompactReceipt &&
+          !_deltaDrain(j) &&
+          body['cursor'] == _cursor(j);
       while (true) {
         final response = await account.request(
           j.scope,
@@ -421,8 +441,12 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
           method: 'POST',
           body: body,
           protocol: protocol,
-          features: {if (compact) 'compact_receipt_v1'},
+          features: {
+            if (compact) 'compact_receipt_v1',
+            if (compact && account.supportsFieldDelta) 'field_delta_v1',
+          },
         );
+        await _checkDeltaSupport(j);
         final cursor = response['next_cursor'];
         final acks = response['acks'];
         final states = response['states'];
@@ -444,6 +468,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
             );
         final continuous =
             accepted &&
+            !_deltaDrain(j) &&
             cursor is String &&
             cursor.isNotEmpty &&
             body['cursor'] == _cursor(j) &&
@@ -453,6 +478,8 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
           response,
           'states',
           allowDelta: compact && continuous,
+          allowFields: account.supportsFieldDelta,
+          expectedCursor: body['cursor'] as String?,
         );
         if (full != null) {
           _pushCursor = continuous ? cursor : '';
@@ -605,6 +632,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     _status(busy: true);
     try {
       await account.negotiate();
+      await _checkDeltaSupport(j);
       await _checkE2ee(j, epoch);
       if (epoch != _epoch) return;
       if (j.getSync('control', 'library_replace_commit')
@@ -652,6 +680,10 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
           ),
         );
       }
+      if (j.getSync('control', 'snapshot') != null) {
+        await _snapshot(j, epoch);
+        if (epoch != _epoch) return;
+      }
       if (outbox.protocol != account.syncProtocol) {
         outbox = _outbox = _sender(j);
       }
@@ -660,6 +692,18 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       if (_settingsDirty) await _captureSettings();
       await _prepareV3(j, epoch);
       if (epoch != _epoch) return;
+      var drainedBeforePush = false;
+      if (_deltaDrain(j)) {
+        await _pull(j, epoch);
+        if (epoch != _epoch) return;
+        await _apply(j, epoch);
+        if (_deltaDrain(j)) {
+          _again = true;
+          _status(busy: false);
+          return;
+        }
+        drainedBeforePush = true;
+      }
       if (!background) unawaited(_connect(j, epoch));
       phase = 'push';
       var pushed = 0, cursors = 0;
@@ -671,6 +715,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         if (epoch != _epoch) return;
         if (_refused) {
           await account.negotiate(refresh: true);
+          await _checkDeltaSupport(j);
           _refused = false;
           await _configureReaderSettings(j);
           if (epoch != _epoch) return;
@@ -707,8 +752,8 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         final frame = _frame;
         _remoteCursor = null;
         _frame = null;
-        if (pushed > 0 &&
-            pushed == cursors &&
+        if ((drainedBeforePush && pushed == 0 ||
+                pushed > 0 && pushed == cursors) &&
             (remote == null || remote.isNotEmpty && remote == _cursor(j))) {
           LiveSyncDiagnosticsGlitch.event('pull.skipped', reason: 'unchanged');
         } else if (frame == null ||
@@ -877,6 +922,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     LiveSyncJournalGlitch j,
     Map<String, dynamic> frame,
   ) async {
+    if (_deltaDrain(j)) return false;
     final epoch = j.getSync('control', 'library_epoch');
     if (epoch == null ||
         frame['library_epoch'] is! String ||
@@ -886,20 +932,13 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         (frame['changes'] as List).isEmpty) {
       return false;
     }
-    final response = liveSyncExpandProgressGlitch(
-      j,
-      frame,
-      'changes',
-      allowDelta: account.supportsProgressDelta,
-      socket: true,
-    );
-    if (response == null) return false;
     try {
-      await _worker!.stageChanges({
-        ...response,
-        'next_cursor': frame['cursor'],
-      });
-      return true;
+      return await _worker!.stageChanges(
+        {...frame, 'next_cursor': frame['cursor']},
+        allowDelta: account.supportsProgressDelta || account.supportsFieldDelta,
+        allowFields: account.supportsFieldDelta,
+        socket: true,
+      );
     } on LiveSyncErrorGlitch catch (error) {
       if (error.code != 'invalid_response') rethrow;
       return false;
@@ -915,7 +954,10 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         counts: {'page': page},
       );
       Map<String, dynamic>? response;
-      var delta = account.supportsProgressDelta && cursor.isNotEmpty;
+      var delta =
+          (account.supportsProgressDelta || account.supportsFieldDelta) &&
+          cursor.isNotEmpty &&
+          !_deltaDrain(j);
       try {
         while (response == null) {
           final raw = await account.request(
@@ -923,7 +965,10 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
             'pull',
             method: 'POST',
             protocol: 3,
-            features: {if (delta) 'progress_delta_v1'},
+            features: {
+              if (delta && account.supportsProgressDelta) 'progress_delta_v1',
+              if (delta && account.supportsFieldDelta) 'field_delta_v1',
+            },
             body: {
               'cursor': cursor,
               if (j.getSync('control', 'library_epoch') case final epoch?)
@@ -931,12 +976,22 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
             },
           );
           if (epoch != _epoch) return;
-          response = liveSyncExpandProgressGlitch(
-            j,
-            raw,
-            'changes',
+          await _checkDeltaSupport(j);
+          if (raw['changes'] is! List || raw['next_cursor'] is! String) {
+            throw const LiveSyncErrorGlitch('invalid_response');
+          }
+          final staged = await _worker!.stageChanges(
+            {
+              ...raw,
+              'from_cursor': cursor,
+              '_delta_drain': raw['has_more'] == true,
+              if (account.supportsFieldDelta && _deltaDrain(j))
+                '_field_delta_ready': raw['has_more'] != true,
+            },
             allowDelta: delta,
+            allowFields: delta && account.supportsFieldDelta,
           );
+          if (staged) response = raw;
           if (!delta && response == null) {
             throw const LiveSyncErrorGlitch('invalid_response');
           }
@@ -950,10 +1005,6 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
         return;
       }
       if (epoch != _epoch) return;
-      if (response['changes'] is! List || response['next_cursor'] is! String) {
-        throw const LiveSyncErrorGlitch('invalid_response');
-      }
-      await _worker!.stageChanges({...response, 'from_cursor': cursor});
       _lastPull = _now();
       LiveSyncDiagnosticsGlitch.event(
         'pull.staged',
@@ -1083,6 +1134,9 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
               : account.pairingRequest(pairing!, path, body);
           return response.then((response) async {
             if (!current()) throw const E2eeFailureGlitch('session');
+            if (path == 'state' && response['unchanged'] == true) {
+              return response;
+            }
             if (path == 'commit' ||
                 path == 'reset' ||
                 path == 'state' &&
@@ -1094,6 +1148,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
             return response;
           });
         },
+        supportsStateKnown: account.supportsE2eeStateKnown,
       ),
       j.scope,
       ref,
@@ -1124,12 +1179,40 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
 
   Future<void> _startSettings(LiveSyncJournalGlitch j, int epoch) async {
     if (readingSessionActiveGlitch) return;
+    if (j.getSync('control', 'settings_menu_v2') == null &&
+        settingStartsGlitch.value.isNotEmpty) {
+      await ref.read(liveSyncSettingsProviderGlitch.future);
+      if (epoch != _epoch) throw const LiveSyncErrorGlitch('session_changed');
+      final starts = {...settingStartsGlitch.value};
+      if (ref.read(liveSyncSettingsProviderGlitch.notifier).legacySelection) {
+        for (final entry in liveSyncSelectionParentsGlitch.entries) {
+          if (starts[entry.value] case final direction?) {
+            starts.putIfAbsent(entry.key, () => direction);
+          }
+        }
+      }
+      await dbWriteQueue.run(
+        () => j.db.writeTxnSync(() {
+          j.records.putAllSync([
+            j.row('control', 'setting_starts', starts),
+            j.row('control', 'settings_menu_v2', true),
+          ]);
+        }),
+      );
+      settingStartsGlitch.value = starts;
+    }
+    Map<String, dynamic>? server;
     while (settingStartsGlitch.value.isNotEmpty) {
       final MapEntry(key: group, value: preferServer) =
           settingStartsGlitch.value.entries.first;
+      final encrypted = const {
+        'assistant',
+        'ai_api',
+        'extension_cookies',
+      }.contains(group);
       await _settingsReady;
-      if (preferServer) {
-        final server = await fetchLiveSyncSettingsGlitch(
+      if (preferServer && !encrypted) {
+        server ??= await fetchLiveSyncSettingsGlitch(
           (body) => account.request(
             j.scope,
             'snapshot',
@@ -1140,8 +1223,16 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
                 if (entry.key != 'id') entry.key: entry.value,
             },
           ),
+          settingsOnly: account.supportsSnapshotKinds,
+          refreshSettingsOnly: () async {
+            if (account.supportsSnapshotKinds) {
+              await account.negotiate(refresh: true);
+            }
+            return account.supportsSnapshotKinds;
+          },
         );
         if (epoch != _epoch) throw const LiveSyncErrorGlitch('session_changed');
+        if (settingStartsGlitch.value[group] != preferServer) continue;
         await _applySettings(j, epoch, only: {group}, server: server);
       }
       if (epoch != _epoch) throw const LiveSyncErrorGlitch('session_changed');
@@ -1167,8 +1258,7 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
           .read(liveSyncSettingsProviderGlitch.notifier)
           .select(group, true);
       if (epoch != _epoch) throw const LiveSyncErrorGlitch('session_changed');
-      if (E2eeVaultGlitch.enabledFor(j.scope) &&
-          const {'assistant', 'ai_api', 'extension_cookies'}.contains(group)) {
+      if (E2eeVaultGlitch.enabledFor(j.scope) && encrypted) {
         try {
           if (!account.supportsE2eeDevices) return;
           await e2eeVault(j).sync(only: group, preferServer: preferServer);
@@ -1229,12 +1319,17 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
     await LiveSyncDiagnosticsGlitch.ready;
     final client = LiveSyncSocketClientGlitch();
     var attached = false;
+    var fieldDelta = false, fallback = false;
     try {
       await account.negotiate();
       if (epoch != _epoch) return;
+      await _checkDeltaSupport(j);
+      if (_deltaDrain(j)) return;
       final session = await account.eventSession(j.scope);
       if (epoch != _epoch) return;
       final server = liveSyncTransportServerGlitch(session.server);
+      await _checkDeltaSupport(j);
+      fieldDelta = account.supportsFieldDelta && !_deltaDrain(j);
       final uri = Uri.parse('$server/api/live/v3/events');
       final socket = await WebSocket.connect(
         uri.replace(scheme: uri.scheme == 'https' ? 'wss' : 'ws').toString(),
@@ -1244,7 +1339,9 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
             'X-Live-Sync-Features': [
               'lenient_identity',
               'ws_changes_v1',
-              if (account.supportsProgressDelta) 'progress_delta_v1',
+              if (account.supportsProgressDelta && !_deltaDrain(j))
+                'progress_delta_v1',
+              if (fieldDelta) 'field_delta_v1',
             ].join(','),
         },
         compression: CompressionOptions.compressionOff,
@@ -1345,17 +1442,29 @@ class LiveSyncRuntimeGlitch extends Notifier<LiveSyncStatusGlitch>
       );
       client.close(force: true);
       if (epoch == _epoch && _foreground) {
+        if (fieldDelta &&
+            error is WebSocketException &&
+            const {400, 422}.contains(error.httpStatusCode)) {
+          try {
+            await account.negotiate(refresh: true);
+            await _checkDeltaSupport(j);
+            fallback = !account.supportsFieldDelta;
+          } catch (_) {}
+        }
         if (error is WebSocketException && error.httpStatusCode == 401) {
           try {
             await account.eventSession(j.scope, refresh: true);
           } catch (_) {}
         }
         _status(connected: false, error: 'events_unavailable');
-        _retrySocket(j, epoch);
+        if (!fallback) _retrySocket(j, epoch);
       }
     } finally {
       if (!attached) client.close(force: true);
       _connecting = false;
+      if (fallback && epoch == _epoch && _foreground) {
+        unawaited(_connect(j, epoch));
+      }
     }
   }
 

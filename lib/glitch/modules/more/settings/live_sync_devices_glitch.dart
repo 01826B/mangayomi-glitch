@@ -343,22 +343,29 @@ class _LiveSyncSettingsScreenGlitchState
         ),
         data: (selected) => ListView(
           children: [
-            for (final group in liveSyncShareGroupsGlitch)
-              ValueListenableBuilder(
-                valueListenable: runtime.settingStartsGlitch,
-                builder: (context, starts, _) => ShioriSwitchRow(
-                  key: ValueKey('live-sync-share-${group.id}'),
-                  icon: group.e2ee ? Symbols.lock_rounded : null,
-                  title: group.label(ko),
-                  value: group.keys.every(
-                    (key) => selected.contains(key) || starts.containsKey(key),
-                  ),
-                  onChanged: _saving
-                      ? null
-                      : (value) => _toggle(context, ko, group, value),
-                ),
+            for (final section in liveSyncShareSectionsGlitch)
+              ShioriSettingsGroup(
+                title: section.label(ko),
+                children: [
+                  for (final group in section.groups)
+                    ValueListenableBuilder(
+                      valueListenable: runtime.settingStartsGlitch,
+                      builder: (context, starts, _) => ShioriSwitchRow(
+                        key: ValueKey('live-sync-share-${group.id}'),
+                        icon: group.e2ee ? Symbols.lock_rounded : null,
+                        title: group.label(ko),
+                        value: group.keys.every(
+                          (key) =>
+                              selected.contains(key) || starts.containsKey(key),
+                        ),
+                        onChanged: _saving
+                            ? null
+                            : (value) => _toggle(context, ko, group, value),
+                      ),
+                    ),
+                ],
               ),
-            const Divider(height: 32),
+            const Divider(height: ShioriSpace.s32),
             ValueListenableBuilder(
               valueListenable: E2eeSecretsGlitch.changed,
               builder: (context, _, _) => ValueListenableBuilder(
@@ -582,11 +589,6 @@ Future<String?> _chooseSettingSideGlitch(
   context: context,
   builder: (context) => ShioriDialog(
     title: title,
-    content: Text(
-      ko
-          ? '서버 기준은 서버 설정을 이 기기에 적용합니다. 기기 기준은 현재 설정을 서버에 올립니다. 서버에 값이 없는 항목은 현재 설정을 사용합니다.'
-          : 'Use server settings on this device, or upload this device’s settings. Settings missing from the server keep their current values.',
-    ),
     actions: [
       ShioriButton.quiet(
         onPressed: () => Navigator.pop(context),

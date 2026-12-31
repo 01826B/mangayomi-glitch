@@ -110,6 +110,124 @@ void main() {
             .toIso8601String(),
       };
 
+  for (final feature in [
+    'field_delta_v1',
+    'snapshot_kinds_v1',
+    'e2ee_state_known_v1',
+  ]) {
+    for (final disappears in [false, true]) {
+      test(
+        '$feature retries only after capability disappears: $disappears',
+        () async {
+          var infos = 0;
+          final requests = <http.Request>[];
+          final path = switch (feature) {
+            'snapshot_kinds_v1' => 'snapshot',
+            'e2ee_state_known_v1' => 'e2ee-fresh/state',
+            _ => 'push',
+          };
+          final body = <String, dynamic>{
+            if (feature == 'snapshot_kinds_v1') 'kinds': ['settings'],
+            if (feature == 'e2ee_state_known_v1')
+              'known': {'generation': 1, 'version': 3, 'hash': 'fixture'},
+            if (feature == 'field_delta_v1') ...{
+              'id': 'same-id',
+              'sequence': '2',
+              'cursor': '1',
+              'groups': [],
+            },
+          };
+          final container = ProviderContainer(
+            overrides: [
+              liveSyncStoreProviderGlitch.overrideWithValue(
+                LiveSyncStoreGlitch(
+                  read: () async => jsonEncode({
+                    'server': 'https://sync.example',
+                    'session': session(),
+                  }),
+                  write: (_) async {},
+                  readMode: () async => true,
+                  writeMode: (_) async {},
+                ),
+              ),
+              liveSyncApiProviderGlitch.overrideWithValue(
+                LiveSyncApiGlitch(
+                  MockClient((request) async {
+                    if (request.url.path.endsWith('/info')) {
+                      infos++;
+                      return http.Response(
+                        jsonEncode({
+                          'protocol': 3,
+                          'capabilities': [
+                            'sync_v3',
+                            'accounts',
+                            if (infos == 1 || !disappears) feature,
+                          ],
+                        }),
+                        200,
+                      );
+                    }
+                    requests.add(request);
+                    if (requests.length == 1) {
+                      return http.Response(
+                        jsonEncode({
+                          'error': feature == 'e2ee_state_known_v1'
+                              ? 'invalid_e2ee'
+                              : 'invalid_request',
+                        }),
+                        400,
+                      );
+                    }
+                    return http.Response('{}', 200);
+                  }),
+                ),
+              ),
+            ],
+          );
+          addTearDown(container.dispose);
+          final account = container.read(
+            liveSyncAccountProviderGlitch.notifier,
+          );
+          await account.negotiate();
+          final scope = container
+              .read(liveSyncAccountProviderGlitch)
+              .session!
+              .scope;
+          final call = account.request(
+            scope,
+            path,
+            method: 'POST',
+            body: body,
+            features: feature == 'field_delta_v1'
+                ? {'field_delta_v1', 'compact_receipt_v1'}
+                : {},
+          );
+          if (disappears) {
+            expect(await call, isEmpty);
+            expect(requests, hasLength(2));
+            if (feature == 'field_delta_v1') {
+              expect(requests[1].body, requests[0].body);
+              expect(
+                requests[1].headers['x-live-sync-features'],
+                contains('compact_receipt_v1'),
+              );
+              expect(
+                requests[1].headers['x-live-sync-features'],
+                isNot(contains('field_delta_v1')),
+              );
+            } else {
+              expect(jsonDecode(requests[1].body), isEmpty);
+            }
+          } else {
+            await expectLater(call, throwsA(isA<LiveSyncErrorGlitch>()));
+            expect(requests, hasLength(1));
+          }
+          expect(infos, 2);
+        },
+      );
+    }
+  }
+
   test('SAS rejects a stale token or old capability without contacting the pairing endpoint', () async {
     var capability = ['e2ee_devices_v1'];
     var sent = 0;

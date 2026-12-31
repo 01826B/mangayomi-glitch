@@ -121,6 +121,8 @@ class LiveSyncDiagnosticsGlitch {
     try {
       const events = {
         'session.attached',
+        'response.decoded',
+        'delta.expanded',
         'wake.skipped',
         'wake.deferred',
         'lifecycle',

@@ -79,6 +79,8 @@ class E2eeSnapshotGlitch {
   String get verifyKey => data['verify_key'] as String;
   String get vault => data['vault'] as String;
   String get recovery => data['recovery'] as String;
+  String get knownHash =>
+      _hash(utf8.encode('$verifyKey.$vault.${data['recovery'] ?? ''}'));
   Iterable<E2eeWireGlitch> get requests =>
       (data['requests'] as List).cast<E2eeWireGlitch>();
   Iterable<E2eeWireGlitch> get approvals =>
@@ -188,12 +190,38 @@ class E2eeDeviceGlitch {
     this.device,
     this.call, {
     int Function()? clock,
+    this.supportsStateKnown = false,
   }) : now = clock ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000);
   final String server, account, device;
   final E2eeCallGlitch call;
   final int Function() now;
-  Future<E2eeSnapshotGlitch> state() async =>
-      E2eeSnapshotGlitch(await call('state', {}));
+  final bool supportsStateKnown;
+  Future<E2eeSnapshotGlitch> state({E2eeSnapshotGlitch? known}) async {
+    final cached = supportsStateKnown && known?.generation != 0 ? known : null;
+    var data = await call('state', {
+      if (cached != null)
+        'known': {
+          'generation': cached.generation,
+          'version': cached.version,
+          'hash': cached.knownHash,
+        },
+    });
+    if (data['unchanged'] == true) {
+      if (cached != null &&
+          data['domain'] == e2eeVaultDomainGlitch &&
+          data['generation'] == cached.generation &&
+          data['version'] == cached.version &&
+          data['requests'] is List &&
+          data['approvals'] is List &&
+          !const ['verify_key', 'vault', 'recovery'].any(data.containsKey)) {
+        return E2eeSnapshotGlitch({...cached.data, ...data});
+      }
+      data = await call('state', {});
+      _check(data['unchanged'] != true);
+    }
+    return E2eeSnapshotGlitch(data);
+  }
+
   List<Object> get _context => [e2eeVaultDomainGlitch, server, account];
   Future<SimpleKeyPair> _signer(String seed) =>
       Ed25519().newKeyPairFromSeed(_derive(_decode(seed, 32), 'sign'));

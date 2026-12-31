@@ -28,6 +28,7 @@ import 'package:mangayomi/modules/more/settings/general/providers/doh_provider_n
 import 'package:mangayomi/glitch/services/reader_keys_glitch.dart';
 
 const liveSyncSettings2GroupsGlitch = {
+  'navigation_badge',
   'library_settings',
   'download_settings',
   'upscale_options',
@@ -45,6 +46,13 @@ const liveSyncSettingGroupsGlitch = {
   'extension_preferences',
   'general_settings',
   'browse_settings',
+  'network_settings',
+  'library_schedule',
+  'ai_models',
+  'tracking_settings',
+  'security_settings',
+  'storage_settings',
+  'update_settings',
 };
 
 bool liveSyncSettings2KeyGlitch(String key) =>
@@ -53,6 +61,29 @@ bool liveSyncSettings2KeyGlitch(String key) =>
     key == 'installed_extensions';
 
 String liveSyncSettingGroupGlitch(String key) => switch (key) {
+  'general.customDns' ||
+  'general.doHEnabled' ||
+  'general.doHProviderId' ||
+  'general.customDohUrl' ||
+  'general.cfProxyUrl' ||
+  'general.userAgent' => 'network_settings',
+  'general.autoLibraryUpdateInterval' ||
+  'general.autoLibraryUpdateWifiOnly' ||
+  'general.libraryUpdateSkipCompleted' ||
+  'general.libraryUpdateSkipUnread' ||
+  'general.libraryUpdateSkipNotStarted' => 'library_schedule',
+  'appearance.useFloatingNavigationBar' ||
+  'appearance.tvHomeStyle' ||
+  'appearance.tvHomeGenreRows' ||
+  'appearance.navigationOrder' ||
+  'appearance.hideItems' ||
+  'appearance.mergeLibraryNavMobile' ||
+  'appearance.groupNavDestinations' => 'navigation_settings',
+  'library.showUpdatesBadge' => 'navigation_badge',
+  'general.updateProgressAfterReading' => 'tracking_settings',
+  'general.hideNotificationContent' => 'security_settings',
+  'general.clearChapterCacheOnAppLaunch' => 'storage_settings',
+  'general.checkForAppUpdates' => 'update_settings',
   _
       when key.startsWith('client.title_translate.') ||
           key.startsWith('client.title_gemini.') =>
@@ -72,7 +103,7 @@ String liveSyncSettingGroupGlitch(String key) => switch (key) {
   e2eeCookiesKeyGlitch => extensionCookiesGroupGlitch,
   'client.ai_api' ||
   'client.gemini_model' ||
-  'client.anime_instructions' => 'ai_api',
+  'client.anime_instructions' => 'ai_models',
   _ when key.startsWith(e2eeApiKeyPrefixGlitch) => 'ai_api',
   'client.browse_swap_popular_latest' => 'browse_settings',
   'client.novel_tts_auto_next' ||

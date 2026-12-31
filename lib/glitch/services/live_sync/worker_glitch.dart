@@ -254,8 +254,17 @@ class LiveSyncWorkerGlitch {
   Future<void> repairCatalog(String backupPath) =>
       _call('repair', {'path': backupPath});
   Future<void> repairGhostChapters() => _call('repair_ghosts', {});
-  Future<void> stageChanges(Map<String, dynamic> response) =>
-      _call('changes', {'response': response});
+  Future<bool> stageChanges(
+    Map<String, dynamic> response, {
+    bool allowDelta = false,
+    bool allowFields = false,
+    bool socket = false,
+  }) => _call('changes', {
+    'response': response,
+    'allowDelta': allowDelta,
+    'allowFields': allowFields,
+    'socket': socket,
+  });
   Future<void> stageSnapshot(
     Map<String, dynamic> response,
     Map<String, dynamic> progress,
@@ -384,8 +393,11 @@ class LiveSyncWorkerGlitch {
             case 'repair_ghosts':
               await database.repairGhostChapters();
             case 'changes':
-              await database.stageChanges(
+              result = await database.stageChanges(
                 command['response'] as Map<String, dynamic>,
+                allowDelta: command['allowDelta'] == true,
+                allowFields: command['allowFields'] == true,
+                socket: command['socket'] == true,
               );
             case 'snapshot':
               await database.stageSnapshot(

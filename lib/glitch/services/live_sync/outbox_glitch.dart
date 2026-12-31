@@ -216,16 +216,29 @@ class LiveSyncOutboxGlitch {
             if (batch.isNotEmpty) break;
             mutations = mutations.sublist(0, fieldLimit);
           }
+          var bytes = utf8.encode(jsonEncode(mutations)).length;
+          if (bytes > byteLimit) {
+            var length = 0, size = 2;
+            for (final mutation in mutations) {
+              final next =
+                  utf8.encode(jsonEncode(mutation)).length +
+                  (length == 0 ? 0 : 1);
+              if (size + next > byteLimit) break;
+              size += next;
+              length++;
+            }
+            if (length == 0) {
+              _park(row, 'local_change_too_large');
+              continue;
+            }
+            mutations = mutations.sublist(0, length);
+            bytes = size;
+          }
           final keys = {
             for (final m in mutations)
               '${liveSyncIdentityKeyGlitch(liveSyncMapGlitch(m['entity']))}${m['field']}',
           };
           if (keys.any(fields.contains)) continue;
-          final bytes = utf8.encode(jsonEncode(mutations)).length;
-          if (bytes > byteLimit) {
-            _park(row, 'local_change_too_large');
-            continue;
-          }
           if (batch.isNotEmpty &&
               (size + bytes > byteLimit ||
                   payload.length + mutations.length > fieldLimit)) {

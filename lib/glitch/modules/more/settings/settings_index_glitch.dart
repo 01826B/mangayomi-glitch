@@ -13,6 +13,7 @@ const _sections = {
 
 final settingsIndexGlitch = <SettingsEntry>[
   for (final row in [
+    if (Platform.isLinux) ('게임패드 직접 입력', 'Direct gamepad input', 'gamepad'),
     ('AI 키', 'AI keys', '/glitchAiApi'),
     ('모델', 'Models', '/glitchModels'),
     ('번역', 'Translation', 'translate'),
@@ -140,6 +141,7 @@ final settingsIndexGlitch = <SettingsEntry>[
           final ko = l.localeName.startsWith('ko');
           final glitch = ko ? '글리치' : 'Glitch';
           return switch (row.$3) {
+            'gamepad' => '${l.general} › ${l.other}',
             'cast' || 'upscale' || 'upscale-manga' || 'upscale-anime' =>
               ko ? _sections[row.$3]!.$1 : _sections[row.$3]!.$2,
             'reader-mode' => '${l.reader} › ${l.reading_mode}',
@@ -166,6 +168,7 @@ final settingsIndexGlitch = <SettingsEntry>[
           };
         },
         route: switch (row.$3) {
+          'gamepad' => '/general',
           'browse' => '/browseS',
           'library' => '/general',
           'navigation' => '/appearance',

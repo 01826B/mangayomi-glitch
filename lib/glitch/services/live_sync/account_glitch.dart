@@ -30,10 +30,16 @@ String get liveSyncUserAgentGlitch =>
 const defaultLiveSyncServerGlitch = 'https://livesync.espr.cloud';
 
 class LiveSyncErrorGlitch implements Exception {
-  const LiveSyncErrorGlitch(this.code, {this.retryAfter, this.missingLocalKey});
+  const LiveSyncErrorGlitch(
+    this.code, {
+    this.retryAfter,
+    this.missingLocalKey,
+    this.httpStatus,
+  });
   final String code;
   final Duration? retryAfter;
   final String? missingLocalKey;
+  final int? httpStatus;
   @override
   String toString() => 'Live Sync: $code';
 }
@@ -211,16 +217,28 @@ class LiveSyncApiGlitch {
             bytes.length >= 2 &&
             bytes[0] == 31 &&
             bytes[1] == 139;
+        final decoding = Stopwatch()..start();
         final result = compressed
             ? await compute(decodeLiveSyncCompressedGlitch, bytes)
             : bytes.length > 65536
             ? await compute(_decode, bytes)
             : _decode(bytes);
+        if (bytes.length > 65536) {
+          LiveSyncDiagnosticsGlitch.event(
+            'response.decoded',
+            counts: {
+              'ms': decoding.elapsedMilliseconds,
+              'received': bytes.length,
+            },
+          );
+        }
         if (result is! Map<String, dynamic>) {
           throw const LiveSyncErrorGlitch('invalid_response');
         }
         if (response.statusCode < 200 || response.statusCode >= 300) {
           const known = {
+            'invalid_request',
+            'invalid_e2ee',
             'unauthorized',
             'refresh_reused',
             'invalid_credentials',
@@ -263,6 +281,7 @@ class LiveSyncApiGlitch {
           final code = result['error'];
           throw LiveSyncErrorGlitch(
             known.contains(code) ? code as String : 'request_failed',
+            httpStatus: response.statusCode,
             retryAfter: switch (parseRetryAfter(response.headers['retry-after'])
                 ?.inSeconds) {
               final seconds? => Duration(seconds: seconds.clamp(1, 3600)),
@@ -385,6 +404,10 @@ class LiveSyncAccountGlitch extends Notifier<LiveSyncStateGlitch> {
   bool get supportsLenientIdentity =>
       _capabilities.contains('lenient_identity');
   bool get supportsProgressDelta => _capabilities.contains('progress_delta_v1');
+  bool get supportsFieldDelta => _capabilities.contains('field_delta_v1');
+  bool get supportsE2eeStateKnown =>
+      _capabilities.contains('e2ee_state_known_v1');
+  bool get supportsSnapshotKinds => _capabilities.contains('snapshot_kinds_v1');
   bool get supportsCompactReceipt =>
       _capabilities.contains('compact_receipt_v1');
   bool get supportsSocketChanges => _capabilities.contains('ws_changes_v1');
@@ -469,18 +492,52 @@ class LiveSyncAccountGlitch extends Notifier<LiveSyncStateGlitch> {
     Set<String> features = const {},
   }) async {
     await ready;
-    return _exclusive(() {
-      if (state.session?.scope != scope || _storageFailed) {
-        throw const LiveSyncErrorGlitch('unauthorized');
+    final negotiated = <String>{
+      if (features.contains('field_delta_v1')) 'field_delta_v1',
+      if (path == 'e2ee-fresh/state' && body.containsKey('known'))
+        'e2ee_state_known_v1',
+      if (path == 'snapshot' && body.containsKey('kinds')) 'snapshot_kinds_v1',
+    };
+    try {
+      return await _exclusive(() {
+        if (state.session?.scope != scope || _storageFailed) {
+          throw const LiveSyncErrorGlitch('unauthorized');
+        }
+        return _authorized(
+          path,
+          method: method,
+          body: body,
+          protocol: protocol,
+          features: features,
+        );
+      });
+    } on LiveSyncErrorGlitch catch (error) {
+      if (negotiated.isEmpty ||
+          !(const {
+                'invalid_request',
+                'invalid_e2ee',
+                'invalid_page',
+              }.contains(error.code) ||
+              error.code == 'request_failed' &&
+                  const {400, 422}.contains(error.httpStatus))) {
+        rethrow;
       }
-      return _authorized(
+      await negotiate(refresh: true);
+      if (negotiated.any(_capabilities.contains)) rethrow;
+      return request(
+        scope,
         path,
         method: method,
-        body: body,
         protocol: protocol,
-        features: features,
+        body: {...body}
+          ..removeWhere(
+            (key, _) =>
+                path == 'snapshot' && key == 'kinds' ||
+                path == 'e2ee-fresh/state' && key == 'known',
+          ),
+        features: features.difference(negotiated),
       );
-    });
+    }
   }
 
   Future<Map<String, dynamic>> pairingRequest(

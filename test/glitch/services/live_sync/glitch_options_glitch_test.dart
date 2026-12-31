@@ -82,7 +82,7 @@ void main() {
   test('extension_exit is in the network group and validates its wire', () {
     expect(liveSyncSettingGroupGlitch('extension_exit'), 'extension_exit');
     expect(
-      liveSyncShareGroupsGlitch.singleWhere((g) => g.id == 'app').keys,
+      liveSyncShareGroupsGlitch.singleWhere((g) => g.id == 'extension_exit').keys,
       contains('extension_exit'),
     );
     expect(liveSyncSettingKeysGlitch, contains('extension_exit'));

@@ -24,6 +24,7 @@ import 'package:mangayomi/glitch/modules/widgets/back_key_up_glitch.dart'; // GL
 import 'package:mangayomi/glitch/modules/widgets/text_field_focus_glitch.dart'; // GLITCH
 import 'package:mangayomi/glitch/modules/widgets/system_bars_glitch.dart'; // GLITCH
 import 'dart:async';
+import 'package:mangayomi/modules/widgets/gamepad_input.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -515,7 +516,7 @@ class _MyAppState extends ConsumerState<MyApp>
             ref.watch(appLockEnabledStateProvider) &&
             !ref.watch(appUnlockedStateProvider);
         return AppLayers(
-          app: withBackHandler,
+          app: GamepadInput(router: router, child: withBackHandler),
           covers: [
             if (locked) const AppLockScreen(key: ValueKey(AppLockScreen)),
             // Above the lock screen, because a measurement is not worth

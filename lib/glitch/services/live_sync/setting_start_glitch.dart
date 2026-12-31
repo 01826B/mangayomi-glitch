@@ -6,18 +6,46 @@ import 'package:mangayomi/glitch/services/live_sync/codec_glitch.dart';
 import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
 
 Future<Map<String, dynamic>> fetchLiveSyncSettingsGlitch(
-  Future<Map<String, dynamic>> Function(Map<String, dynamic>) request,
-) async {
+  Future<Map<String, dynamic>> Function(Map<String, dynamic>) request, {
+  bool settingsOnly = false,
+  Future<bool> Function()? refreshSettingsOnly,
+}) async {
   final id = liveSyncIDGlitch();
   var page = '';
   final seen = <String>{};
   do {
-    final response = await request({
-      'id': id,
-      if (page.isNotEmpty) 'page': page,
-    });
+    Map<String, dynamic> response;
+    try {
+      response = await request({
+        if (!settingsOnly) 'id': id,
+        if (page.isNotEmpty) 'page': page,
+        if (settingsOnly && page.isEmpty) 'kinds': ['settings'],
+      });
+    } on LiveSyncErrorGlitch catch (error) {
+      if (!settingsOnly ||
+          !const {'invalid_request', 'invalid_page'}.contains(error.code) ||
+          refreshSettingsOnly == null ||
+          await refreshSettingsOnly()) {
+        rethrow;
+      }
+      return fetchLiveSyncSettingsGlitch(request);
+    }
     if (response['items'] is! List || response['next_page'] is! String) {
       throw const LiveSyncErrorGlitch('invalid_response');
+    }
+    if (settingsOnly &&
+        (response['cursor'] != '' ||
+            (response['items'] as List).any(
+              (item) =>
+                  liveSyncMapGlitch(
+                    liveSyncMapGlitch(item)['entity'],
+                  )['kind'] !=
+                  'settings',
+            ))) {
+      if (refreshSettingsOnly == null || await refreshSettingsOnly()) {
+        throw const LiveSyncErrorGlitch('invalid_response');
+      }
+      return fetchLiveSyncSettingsGlitch(request);
     }
     for (final item in response['items'] as List) {
       final state = liveSyncMapGlitch(item);

@@ -30,6 +30,53 @@ void main() {
       container().read(liveSyncSettingsProviderGlitch.future);
 
   test(
+    'split selections inherit disabled parents and then stay independent',
+    () async {
+      for (final entry in liveSyncSelectionParentsGlitch.entries) {
+        file.writeAsStringSync(
+          jsonEncode({
+            'disabled': [entry.value],
+          }),
+        );
+        expect(await load(), isNot(contains(entry.key)), reason: entry.key);
+        final c = container();
+        await c.read(liveSyncSettingsProviderGlitch.future);
+        await c
+            .read(liveSyncSettingsProviderGlitch.notifier)
+            .select(entry.key, true);
+        final restored = await load();
+        expect(restored, contains(entry.key));
+        expect(restored, isNot(contains(entry.value)));
+        final backup = file.readAsStringSync();
+        file.writeAsStringSync('{}');
+        file.writeAsStringSync(backup);
+        expect(await load(), restored);
+      }
+    },
+  );
+
+  test('every old individual choice survives the menu migration', () async {
+    for (final disabled in liveSyncSettingKeysGlitch.difference(
+      liveSyncSelectionParentsGlitch.keys.toSet(),
+    )) {
+      file.writeAsStringSync(
+        jsonEncode({
+          'disabled': [disabled],
+        }),
+      );
+      final selected = await load();
+      expect(selected, isNot(contains(disabled)));
+      for (final entry in liveSyncSelectionParentsGlitch.entries) {
+        expect(
+          selected.contains(entry.key),
+          entry.value != disabled,
+          reason: entry.key,
+        );
+      }
+    }
+  });
+
+  test(
     'removed keys in the disabled list are ignored, known choices kept',
     () async {
       file.writeAsStringSync(
@@ -56,6 +103,9 @@ void main() {
       final later = liveSyncSettingKeysGlitch.difference({
         ...liveSyncListFormatKeysGlitch,
         ...liveSyncOptInKeysGlitch,
+        ...liveSyncSelectionParentsGlitch.keys.where(
+          (key) => key != 'ai_models',
+        ),
       });
       expect(later, containsAll(['ai_api', 'assistant', 'page_translate']));
       expect(await load(), {'sni_fragmentation', ...later});
@@ -85,6 +135,7 @@ void main() {
         .read(liveSyncSettingsProviderGlitch.notifier)
         .select('sni_fragmentation', false);
     expect(jsonDecode(file.readAsStringSync()), {
+      'version': 2,
       'disabled': ['reader_keys', 'sni_fragmentation'],
     });
   });

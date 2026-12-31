@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:mangayomi/glitch/services/live_sync/protocol_v3_glitch.dart';
+
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi/models/category.dart';
 import 'package:mangayomi/models/chapter.dart';
@@ -288,13 +290,13 @@ class LiveSyncDatabaseGlitch {
       counts: {'queued': ids.length},
     );
     final counts = <String, int>{'queued': ids.length, 'consumed': 0};
-    for (var start = 0; start < ordered.length; start += 32) {
+    for (var start = 0; start < ordered.length; start += 64) {
       final batchCounts = <String, int>{};
       await write(
         () => j.db.writeTxnSync(
           () => apply.batch(() {
             for (final row in j.records.getAllSync(
-              ordered.skip(start).take(32).toList(),
+              ordered.skip(start).take(64).toList(),
             )) {
               if (row == null) continue;
               final data = liveSyncMapGlitch(jsonDecode(row.data));
@@ -328,8 +330,13 @@ class LiveSyncDatabaseGlitch {
     );
   }
 
-  Future<void> stageChanges(Map<String, dynamic> response) async {
-    await write(
+  Future<bool> stageChanges(
+    Map<String, dynamic> response, {
+    bool allowDelta = false,
+    bool allowFields = false,
+    bool socket = false,
+  }) async {
+    final staged = await write(
       () => journal.db.writeTxnSync(() {
         if (response['from_cursor'] case final String from) {
           final saved = journal.getSync('control', 'cursor');
@@ -337,20 +344,38 @@ class LiveSyncDatabaseGlitch {
             throw const LiveSyncErrorGlitch('invalid_response');
           }
         }
+        final expanded = liveSyncExpandProgressGlitch(
+          journal,
+          response,
+          'changes',
+          allowDelta: allowDelta,
+          allowFields: allowFields,
+          expectedCursor: response['from_cursor'] as String?,
+          socket: socket,
+        );
+        if (expanded == null) return false;
         final apply = LiveSyncApplyGlitch(journal);
-        for (final state in response['changes'] as List) {
+        for (final state in expanded['changes'] as List) {
           apply.stage(liveSyncMapGlitch(state));
         }
         journal.records.putSync(
           journal.row('control', 'cursor', response['next_cursor']),
         );
+        for (final key in ['delta_drain', 'field_delta_ready']) {
+          if (response['_$key'] case final bool value) {
+            journal.records.putSync(journal.row('control', key, value));
+          }
+        }
+        return true;
       }),
     );
+    if (!staged) return false;
     LiveSyncDiagnosticsGlitch.event(
       'cursor.saved',
       cursor: response['next_cursor'],
       counts: {'received': (response['changes'] as List).length},
     );
+    return true;
   }
 
   Future<void> stageSnapshot(

@@ -6,7 +6,6 @@ import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
 import 'package:mangayomi/glitch/services/live_sync/client_settings_glitch.dart';
 
 const _device = 'differs by device';
-const _undecided = 'undecided';
 
 const _synced = <String, Object>{
   'glitch_manga_upscale': _device,
@@ -29,13 +28,13 @@ const _synced = <String, Object>{
   'glitch_duo_reader_rail': _device,
   'glitch_live_sync_settings.json': _device,
   'glitch_exit_nodes.json': 'holds server addresses, stays on the device',
-  'glitch_translate_prefetch': _undecided,
-  'glitch_menu_always': _undecided,
-  'glitch_download_translate': _undecided,
-  'glitch_system_bars.json': _undecided,
-  'glitch_player_input.json': _undecided,
-  'glitch_cast_assistant': _undecided,
-  'glitch_download_assistant': _undecided,
+  'glitch_translate_prefetch': _device,
+  'glitch_menu_always': _device,
+  'glitch_download_translate': _device,
+  'glitch_system_bars.json': _device,
+  'glitch_player_input.json': _device,
+  'glitch_cast_assistant': _device,
+  'glitch_download_assistant': _device,
   'glitch_remote_upscale.json': ['assistant'],
   'glitch_seek_hide': ['client.player_seek_hide'],
   'glitch_page_turn.json': ['client.novel_skip_ltr_animation'],
