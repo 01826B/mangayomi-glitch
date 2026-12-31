@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/glitch_options_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/share_groups_glitch.dart';
-import 'package:mangayomi/glitch/services/wireguard/exit_store_glitch.dart';
-import 'package:mangayomi/glitch/services/wireguard/exit_tunnels_glitch.dart';
-import 'package:mangayomi/glitch/services/wireguard/wireguard_tunnel_glitch.dart';
+import 'package:mangayomi/services/live_sync/account_glitch.dart';
+import 'package:mangayomi/services/live_sync/app_settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/glitch_options_glitch.dart';
+import 'package:mangayomi/services/live_sync/settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/share_groups_glitch.dart';
+import 'package:mangayomi/services/wireguard/exit_store_glitch.dart';
+import 'package:mangayomi/services/wireguard/exit_tunnels_glitch.dart';
+import 'package:mangayomi/services/wireguard/wireguard_tunnel_glitch.dart';
 
 class _Server extends LiveSyncAccountGlitch {
   _Server(this.exit);

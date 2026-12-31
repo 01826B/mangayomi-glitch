@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/client_settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/e2ee_cookies_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/e2ee_secrets_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/local_settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/share_groups_glitch.dart';
+import 'package:mangayomi/services/live_sync/app_settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/client_settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/e2ee_cookies_glitch.dart';
+import 'package:mangayomi/services/live_sync/e2ee_secrets_glitch.dart';
+import 'package:mangayomi/services/live_sync/local_settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/share_groups_glitch.dart';
 import 'package:mangayomi/models/settings.dart';
 
 void main() {

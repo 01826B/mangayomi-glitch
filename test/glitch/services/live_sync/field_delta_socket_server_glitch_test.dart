@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
+import 'package:mangayomi/services/live_sync/account_glitch.dart';
+import 'package:mangayomi/repositories/live_sync_journal_glitch.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

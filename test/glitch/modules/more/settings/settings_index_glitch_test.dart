@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:mangayomi/glitch/services/cast/controller_glitch.dart';
+import 'package:mangayomi/services/cast/controller_glitch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mangayomi/l10n/generated/app_localizations_en.dart';
 import 'package:mangayomi/l10n/generated/app_localizations_ko.dart';
-import 'package:mangayomi/glitch/modules/more/settings/settings_index_glitch.dart';
-import 'package:mangayomi/glitch/modules/more/settings/settings_screen_glitch.dart';
+import 'package:mangayomi/modules/more/settings/settings_index.dart';
+import 'package:mangayomi/modules/more/settings/settings_screen.dart';
 import 'package:mangayomi/modules/more/settings/settings_search.dart';
 
 void main() {

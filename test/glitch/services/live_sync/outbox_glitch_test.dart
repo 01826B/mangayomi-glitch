@@ -1,25 +1,25 @@
-import 'package:mangayomi/glitch/services/live_sync/unsynced_glitch.dart';
+import 'package:mangayomi/services/live_sync/unsynced_glitch.dart';
 
 import 'dart:convert';
 
-import 'package:mangayomi/glitch/services/live_sync/extension_preferences_glitch.dart';
+import 'package:mangayomi/services/live_sync/extension_preferences_glitch.dart';
 
 import 'dart:io';
 
 import 'package:http/io_client.dart';
 import 'package:mangayomi/eval/model/source_preference.dart';
-import 'package:mangayomi/glitch/services/live_sync/apply_glitch.dart';
+import 'package:mangayomi/services/live_sync/apply_glitch.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
-import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
-import 'package:mangayomi/glitch/models/sync_chapter_alias_glitch.dart';
-import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/codec_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/outbox_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/diagnostics_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/protocol_v3_glitch.dart';
+import 'package:mangayomi/models/live_sync_record_glitch.dart';
+import 'package:mangayomi/models/sync_chapter_alias_glitch.dart';
+import 'package:mangayomi/repositories/live_sync_journal_glitch.dart';
+import 'package:mangayomi/services/live_sync/account_glitch.dart';
+import 'package:mangayomi/services/live_sync/codec_glitch.dart';
+import 'package:mangayomi/services/live_sync/outbox_glitch.dart';
+import 'package:mangayomi/services/live_sync/diagnostics_glitch.dart';
+import 'package:mangayomi/services/live_sync/protocol_v3_glitch.dart';
 import 'package:mangayomi/main.dart' as app;
 import 'package:mangayomi/models/category.dart';
 import 'package:mangayomi/models/chapter.dart';

@@ -6,24 +6,24 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangayomi/glitch/repositories/live_sync_journal_glitch.dart';
-import 'package:mangayomi/glitch/models/live_sync_record_glitch.dart';
+import 'package:mangayomi/repositories/live_sync_journal_glitch.dart';
+import 'package:mangayomi/models/live_sync_record_glitch.dart';
 import 'package:isar_community/isar.dart';
 import 'package:shiori/shiori.dart';
-import 'package:mangayomi/glitch/services/live_sync/share_groups_glitch.dart';
-import 'package:mangayomi/glitch/modules/more/settings/live_sync_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/runtime_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/e2ee_secrets_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/e2ee_devices_glitch.dart';
+import 'package:mangayomi/services/live_sync/share_groups_glitch.dart';
+import 'package:mangayomi/modules/more/settings/live_sync_glitch.dart';
+import 'package:mangayomi/services/live_sync/runtime_glitch.dart';
+import 'package:mangayomi/services/live_sync/account_glitch.dart';
+import 'package:mangayomi/services/live_sync/settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/app_settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/e2ee_secrets_glitch.dart';
+import 'package:mangayomi/services/live_sync/e2ee_devices_glitch.dart';
 import 'package:mangayomi/models/settings.dart';
 import 'package:mangayomi/l10n/generated/app_localizations.dart';
 import 'package:mangayomi/l10n/l10n_delegates.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 
-import 'package:mangayomi/glitch/services/upscale/remote_upscale_glitch.dart';
+import 'package:mangayomi/services/upscale/remote_upscale_glitch.dart';
 
 import 'device_server_glitch.dart';
 

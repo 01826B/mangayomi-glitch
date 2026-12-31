@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:mangayomi/glitch/utils/locale_glitch.dart';
+import 'package:mangayomi/utils/locale_glitch.dart';
 import 'package:mangayomi/utils/error_toast.dart';
 import 'package:mangayomi/services/gamepad/settings.dart';
 import 'package:shiori/shiori.dart';

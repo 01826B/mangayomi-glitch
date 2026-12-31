@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:mangayomi/glitch/services/file_setting_glitch.dart';
+import 'package:mangayomi/services/file_setting_glitch.dart';
 
 class GamepadSettings {
   static final store = FileSettingGlitch<bool>(

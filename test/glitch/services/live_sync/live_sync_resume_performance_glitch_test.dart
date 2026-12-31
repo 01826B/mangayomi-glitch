@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
-import 'package:mangayomi/glitch/services/live_sync/apply_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/diagnostics_glitch.dart';
+import 'package:mangayomi/services/live_sync/apply_glitch.dart';
+import 'package:mangayomi/services/live_sync/diagnostics_glitch.dart';
 import 'package:mangayomi/models/chapter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 

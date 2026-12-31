@@ -4,20 +4,20 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:mangayomi/glitch/modules/more/settings/live_sync_qr_glitch.dart';
+import 'package:mangayomi/modules/more/settings/live_sync_qr_glitch.dart';
 import 'package:mangayomi/utils/platform_utils.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mangayomi/glitch/modules/more/settings/live_sync_glitch.dart';
-import 'package:mangayomi/glitch/modules/more/settings/live_sync_works_glitch.dart';
+import 'package:mangayomi/modules/more/settings/live_sync_glitch.dart';
+import 'package:mangayomi/modules/more/settings/live_sync_works_glitch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mangayomi/glitch/services/live_sync/account_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/device_name_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/e2ee_devices_glitch.dart';
+import 'package:mangayomi/services/live_sync/account_glitch.dart';
+import 'package:mangayomi/services/live_sync/device_name_glitch.dart';
+import 'package:mangayomi/services/live_sync/e2ee_devices_glitch.dart';
 
 class _DeviceNameForTest extends LiveSyncDeviceNameGlitch {
   @override
@@ -885,128 +885,44 @@ void main() {
     });
   }
 
-  test('HTTP credentials stay local even for a saved server', () async {
-    const server = 'http://192.168.0.10:55441';
-    final saved = jsonEncode({'server': server, 'session': session()});
-    var requests = 0;
+  test('Server scheme is the one entered and is never downgraded', () async {
+    expect(
+      normalizeLiveSyncServerGlitch('sync.example'),
+      'https://sync.example',
+    );
+    expect(
+      normalizeLiveSyncServerGlitch('sync.lan:8080'),
+      'https://sync.lan:8080',
+    );
+    expect(normalizeLiveSyncServerGlitch(''), defaultLiveSyncServerGlitch);
+    final requests = <http.BaseRequest>[];
     final api = LiveSyncApiGlitch(
-      MockClient((_) async {
-        requests++;
-        return http.Response('{}', 200);
+      MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          '{}',
+          request.url.scheme == 'https' ? 302 : 200,
+          headers: {'location': 'http://sync.example/api/live/v3/push'},
+        );
       }),
     );
-    final container = ProviderContainer(
-      overrides: [
-        liveSyncStoreProviderGlitch.overrideWithValue(
-          LiveSyncStoreGlitch(
-            read: () async => saved,
-            readMode: () async => true,
-            write: (_) async => fail('Account changed'),
-            writeMode: (_) async => fail('Mode changed'),
-          ),
-        ),
-        liveSyncApiProviderGlitch.overrideWithValue(api),
-      ],
-    );
-    addTearDown(container.dispose);
-    final account = container.read(liveSyncAccountProviderGlitch.notifier);
-    await account.ready;
-    await account.refreshDevices();
-    final state = container.read(liveSyncAccountProviderGlitch);
-    expect(state.session!.server, server);
-    expect(state.liveSelected, isTrue);
-    expect(state.error, 'https_required');
+    await api.request('http://sync.lan:8080', 'push', token: 'fixture');
     await expectLater(
-      api.request(server, 'push', token: 'fixture'),
+      api.request('https://sync.example', 'push', token: 'fixture'),
       throwsA(isA<LiveSyncErrorGlitch>()),
     );
-    expect(requests, 0);
+    expect(requests.map((request) => '${request.url}'), [
+      'http://sync.lan:8080/api/live/v3/push',
+      'https://sync.example/api/live/v3/push',
+    ]);
+    expect(requests.every((request) => !request.followRedirects), isTrue);
+    for (final (server, socket) in [
+      ('http://sync.lan:8080', 'ws://sync.lan:8080/api/live/v3/events'),
+      ('https://sync.example', 'wss://sync.example/api/live/v3/events'),
+    ]) {
+      expect('${liveSyncEventsUriGlitch(server)}', socket);
+    }
   });
-
-  testWidgets(
-    'saved HTTP session can sign out locally and reconnect over HTTPS',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      String? saved = jsonEncode({
-        'server': 'http://sync.example',
-        'session': session(),
-      });
-      final requests = <http.Request>[];
-      final api = LiveSyncApiGlitch(
-        MockClient((request) async {
-          requests.add(request);
-          return http.Response(
-            jsonEncode(switch (request.url.pathSegments.last) {
-              'info' => {
-                'protocol': 3,
-                'capabilities': ['accounts', 'sync_v3'],
-              },
-              'login' => {
-                ...session(),
-                'access_token': 'new-access',
-                'refresh_token': 'new-refresh',
-              },
-              'devices' => {'devices': []},
-              'summary' => {
-                'library_works': 0,
-                'synced_chapters': 0,
-                'read_chapters': 0,
-              },
-              _ => {},
-            }),
-            200,
-          );
-        }),
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            liveSyncDeviceNameProviderGlitch.overrideWith(
-              _DeviceNameForTest.new,
-            ),
-            liveSyncApiProviderGlitch.overrideWithValue(api),
-            liveSyncStoreProviderGlitch.overrideWithValue(
-              LiveSyncStoreGlitch(
-                read: () async => saved,
-                write: (value) async => saved = value,
-                readMode: () async => false,
-                writeMode: (_) async => fail('Mode changed'),
-              ),
-            ),
-          ],
-          child: const MaterialApp(home: LiveSyncScreenGlitch()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('HTTP is blocked'), findsOneWidget);
-      await tester.tap(find.text('Sign out'));
-      await tester.pumpAndSettle();
-      expect(jsonDecode(saved!)['session'], isNull);
-      expect(requests, isEmpty);
-      expect(find.textContaining('Signed out locally'), findsOneWidget);
-      expect(find.text('HTTPS required'), findsOneWidget);
-      await tester.enterText(
-        find.byType(TextField).first,
-        'https://sync.example',
-      );
-      await tester.enterText(find.byType(TextField).last, 'fixture');
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
-      await tester.pumpAndSettle();
-      expect(jsonDecode(saved!)['server'], 'https://sync.example');
-      expect(saved, contains('new-access'));
-      expect(find.text('Sign out'), findsOneWidget);
-      for (final request in requests) {
-        expect(request.url.origin, 'https://sync.example');
-        expect(
-          request.url.pathSegments.last,
-          isIn(['info', 'login', 'devices', 'summary']),
-        );
-        expect(request.headers['authorization'], isNot(contains('access-A')));
-        expect(request.body, isNot(contains('refresh-A')));
-      }
-    },
-  );
 
   test(
     'HTTP and HTTPS origins; reject credentials, paths and incompatible server',

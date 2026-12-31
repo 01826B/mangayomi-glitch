@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/glitch_settings_backup_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/app_settings_glitch.dart';
-import 'package:mangayomi/glitch/services/live_sync/client_settings_glitch.dart';
+import 'package:mangayomi/modules/more/data_and_storage/providers/glitch_settings_backup_glitch.dart';
+import 'package:mangayomi/services/live_sync/app_settings_glitch.dart';
+import 'package:mangayomi/services/live_sync/client_settings_glitch.dart';
 
 const _device = 'differs by device';
 
@@ -121,10 +121,7 @@ void main() {
   test('every glitch setting file is backed up or says why not', () {
     final name = RegExp(r"""['/](glitch_[A-Za-z0-9_]+(?:\.json)?)'""");
     final found = <String>{
-      for (final file in [
-        ...Directory('lib/glitch').listSync(recursive: true),
-        File('lib/services/http/hls_proxy.dart'),
-      ])
+      for (final file in [...Directory('lib').listSync(recursive: true)])
         if (file is File && file.path.endsWith('.dart'))
           for (final match in name.allMatches(file.readAsStringSync()))
             match[1]!,

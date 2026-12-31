@@ -1,5 +1,5 @@
 // GLITCH
-import 'package:mangayomi/glitch/services/trackers/expiring_oauth_tracker_glitch.dart';
+import 'package:mangayomi/services/trackers/expiring_oauth_tracker.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,7 +15,6 @@ import 'package:mangayomi/services/http/m_client.dart';
 import 'package:mangayomi/utils/log/logger.dart';
 
 import 'base_tracker.dart';
-import 'expiring_oauth_tracker.dart';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mangayomi/utils/error_toast.dart';
@@ -23,7 +22,7 @@ part 'trakt_tv.g.dart';
 
 @riverpod
 class TraktTv extends _$TraktTv
-    with ExpiringOAuthTracker, ExpiringOAuthTrackerGlitch // GLITCH
+    with ExpiringOAuthTracker // GLITCH
     implements BaseTracker {
   final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
   static const _baseOAuthUrl = 'https://api.trakt.tv/oauth';
@@ -495,13 +494,6 @@ class TraktTv extends _$TraktTv
 
     return result;
   }
-
-  @override
-  String get trackerName => "Trakt.tv";
-
-  @override
-  Future<void> saveRefreshedOAuth(OAuth oAuth) async =>
-      _saveOAuth(await _getUserName(oAuth.accessToken!), oAuth);
 
   @override
   Future<OAuth?> refreshOAuth(OAuth oldOAuth) async {

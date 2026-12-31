@@ -1,4 +1,4 @@
-import 'package:mangayomi/glitch/modules/more/data_and_storage/providers/extensions_backup_glitch.dart'; // GLITCH
+import 'package:mangayomi/modules/more/data_and_storage/providers/extensions_backup_glitch.dart'; // GLITCH
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
